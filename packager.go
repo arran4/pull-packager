@@ -25,7 +25,7 @@ import (
 
 //go:generate go run github.com/arran4/go-subcommand/cmd/gosubc@v0.0.36 generate --emit-go-generate=false
 
-const indexName = "pull-packager.json"
+const indexName = "pull-packager-index.json"
 var repoPattern = regexp.MustCompile("^[-A-Za-z0-9_.]+/[-A-Za-z0-9_.]+$")
 var namePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.+-]*$")
 
@@ -265,7 +265,7 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
   dest,err:=destination(target,cfg.ID,d.Version,filename);if err!=nil{return err}
   b,err:=render(body,d);if err!=nil{return fmt.Errorf("%s: %w",target,err)}
   assetName:=strings.ReplaceAll(recipe.Asset,"NAME",cfg.ID)
-  if used[assetName]{return fmt.Errorf("duplicate output asset %s",assetName)};used[assetName]=true
+  if assetName==indexName||used[assetName]{return fmt.Errorf("reserved or duplicate output asset %s",assetName)};used[assetName]=true
   for _,a:=range rel.Assets{if a.Name==assetName{return fmt.Errorf("release asset already exists: %s",assetName)}}
   if err=writeOutput(root,assetName,b);err!=nil{return err}
   index.Files=append(index.Files,File{target,assetName,dest,digest(b)})

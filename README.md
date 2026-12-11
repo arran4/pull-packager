@@ -1,6 +1,6 @@
 # Pull Packager
 
-**Private bootstrap: development implementation, not yet compiled or integration-tested.** CI is gated while private; no production publishing verified. Standalone Action for existing GitHub Releases; no GoReleaser or Fastforge dependency. AGPL-3.0-only. Starter templates are intentionally small and must be reviewed/replaced per application.
+**Early development: initial release not yet compiled or integration-tested.** CI is gated while private; no production publishing verified. Standalone Action for existing GitHub Releases; no GoReleaser or Fastforge dependency. AGPL-3.0-only. Starter templates are intentionally small and must be reviewed/replaced per application.
 
 ## Producer
 
@@ -27,7 +27,7 @@ Example application packaging.
 }
 ```
 
-Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, richer automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names are optional when exactly one platform-specific candidate matches. Binary casks (type: binary) accept multiple Linux/macOS archives and generate platform-specific URL/checksum blocks. Package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets contains the selected hashed assets. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the index is named pull-packager.json.
+Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, richer automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names are optional when exactly one platform-specific candidate matches. Binary casks (type: binary) accept multiple Linux/macOS archives and generate platform-specific URL/checksum blocks. Package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets contains the selected hashed assets. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the transport index is named pull-packager-index.json.
 
 After uploading application assets into an existing draft, run:
 ```yaml
@@ -69,7 +69,7 @@ Choose one configuration example; these shell redirections overwrite the output 
 
 ## Homebrew pilot
 
-After the first stable public release, the tap can list `arran4/pull-packager` in `sources.txt` and use the manual [Homebrew pilot workflow](examples/homebrew-pull.yml). The receiver examples run daily at 19:00 UTC (05:00 AEST / 06:00 AEDT) after activation. They stage only; review the resulting Casks/pull-packager.rb, test it on Linux and macOS, and commit to the tap separately with owner approval. Existing casks and publishing workflows remain untouched. Scoop uses the existing arran4/scoop-bucket; its first manifest is bucket/pull-packager.json. Binary Scoop supports Windows AMD64 and ARM64 via architecture-specific URLs and hashes.
+After the first stable public release, the tap can list `arran4/pull-packager` in `sources.txt` and use the manual [Homebrew pilot workflow](examples/homebrew-pull.yml). The receiver examples run daily at 19:00 UTC (05:00 AEST / 06:00 AEDT) after activation via the destination repository Actions variable `PULL_PACKAGER_ENABLED=true`. Manual dispatch is available after the first release. They stage only; review the resulting Casks/pull-packager.rb, test it on Linux and macOS, and commit to the tap separately with owner approval. Existing casks and publishing workflows remain untouched. Scoop uses the existing arran4/scoop-bucket; its first manifest is bucket/pull-packager.json. Binary Scoop supports Windows AMD64 and ARM64 via architecture-specific URLs and hashes.
 
 ## Development
 

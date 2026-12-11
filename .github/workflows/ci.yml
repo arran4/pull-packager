@@ -137,6 +137,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GORELEASER_CURRENT_TAG: ${{ needs.route.outputs.tag }}
       - name: Attach own package files and finalise draft
         shell: bash
         env:
@@ -149,4 +150,7 @@ jobs:
           gh release download "$tag" --pattern "pull-packager_${tag#v}_linux_amd64.tar.gz" --pattern checksums.txt --dir "$tmp"
           (cd "$tmp"; awk -v name="pull-packager_${tag#v}_linux_amd64.tar.gz" '$2 == name {print}' checksums.txt > selected.sha256; test "$(wc -l < selected.sha256)" -eq 1; sha256sum -c selected.sha256; tar -xzf "pull-packager_${tag#v}_linux_amd64.tar.gz" pull-packager)
           "$tmp/pull-packager" release --tag "$tag" --upload --output "$tmp/candidate"
+          test -s "$tmp/candidate/pull-packager-cask.rb"
+          test -s "$tmp/candidate/pull-packager.json"
+          test -s "$tmp/candidate/pull-packager-index.json"
           if [[ "$tag" == *-* ]]; then gh release edit "$tag" --draft=false --prerelease --latest=false; else gh release edit "$tag" --draft=false --latest; fi

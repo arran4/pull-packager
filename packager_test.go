@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package pullpackager
-import("testing";"testing/fstest";"encoding/json")
+import("testing";"testing/fstest";"encoding/json";"strings")
 func TestConfig(t *testing.T){
  fsys:=fstest.MapFS{"config.txtar":{Data:[]byte("Description\n-- sources.txt --\narran4/gocdm\n")}}
  files,err:=load(fsys,"config.txtar");if err!=nil||string(files["sources.txt"])!="arran4/gocdm\n"{t.Fatalf("%v %q",err,files)}
@@ -32,4 +32,10 @@ func TestBinaryScoop(t *testing.T){
  var m struct{Architecture map[string]struct{Hash string};Bin string}
  if err=json.Unmarshal(result,&m);err!=nil{t.Fatal(err)}
  if m.Architecture["64bit"].Hash!="aaa"||m.Architecture["arm64"].Hash!="bbb"||m.Bin!="pull-packager.exe"{t.Fatalf("%+v",m)}
+}
+
+func TestSelfPackageNames(t *testing.T){
+ for _,recipe:=range recipes{
+  if strings.ReplaceAll(recipe.Asset,"NAME","pull-packager")==indexName{t.Fatal("package asset conflicts with reserved index")}
+ }
 }
