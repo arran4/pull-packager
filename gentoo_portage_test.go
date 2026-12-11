@@ -41,7 +41,7 @@ func TestGentooPortagePilot(t *testing.T) {
 	}
 	// Prebuilt archives may include a Makefile; Portage must not build it.
 	binaryAsset := Asset{Name: "binary-smoke_1.0.0_linux_amd64.tar.gz", URL: "https://example.invalid/binary-smoke.tar.gz"}
-	f, data, err := gentooRecipe(ctx, gentooTestSupplier{}, "owner/binary-smoke", ReleaseInfo{Tag: "v1.0.0", Assets: []Asset{binaryAsset}}, Config{Name: "binary-smoke", License: "MIT"}, Target{Type: "binary", Category: "app-misc"}, nil, map[string]string{})
+	f, data, err := gentooRecipe(ctx, gentooTestSupplier{}, "owner/binary-smoke", ReleaseInfo{Tag: "v1.0.0", Assets: []Asset{binaryAsset}}, Config{Name: "binary-smoke", Description: "Prebuilt archive fixture", Homepage: "https://example.invalid", License: "MIT"}, Target{Type: "binary", Category: "app-misc"}, nil, map[string]string{})
 	if err != nil {
 		t.Fatal(err)
 	}
