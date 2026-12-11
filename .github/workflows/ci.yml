@@ -79,6 +79,15 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Resolve module checksums for migration review
+        run: |
+          go mod tidy
+          echo MODULE_MOD_BEGIN
+          cat go.mod
+          echo MODULE_MOD_END
+          echo MODULE_SUM_BEGIN
+          cat go.sum
+          echo MODULE_SUM_END
       - name: Check source formatting
         run: |
           set -euo pipefail

@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/arran4/g2 v0.0.108
+	github.com/arran4/gentoo-overlay-publisher v0.0.3
 	golang.org/x/tools v0.53.0
 )
 

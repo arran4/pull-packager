@@ -2,10 +2,18 @@
 package pullpackager
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,7 +50,7 @@ func TestGentooRecipes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fsys := fstest.MapFS{"config": {Data: []byte("-- config.json --\n" + tc.config + "\n-- ebuild-source/ebuild.tmpl --\n" + source)}}
 			out := filepath.Join(t.TempDir(), "out")
-			supplier := gentooTestSupplier{ReleaseInfo{Tag: "v1.2.3", Assets: tc.assets}}
+			supplier := fixtureGentooSupplier(t, ReleaseInfo{Tag: "v1.2.3", Assets: tc.assets}, "app", "")
 			if err := release(context.Background(), supplier, fsys, "owner/app", "config", "v1.2.3", out, false, ""); err != nil {
 				t.Fatal(err)
 			}
@@ -153,14 +161,15 @@ func TestGentooBinaryArchitecturesAndConfiguration(t *testing.T) {
 	rel := ReleaseInfo{Tag: "v1.2.3", Assets: assets}
 	metadata := Config{Name: "app", License: "MIT"}
 	recipe := func(cfg Target, rel ReleaseInfo) ([]byte, error) {
-		_, data, err := gentooRecipe(context.Background(), gentooTestSupplier{}, "owner/app", rel, metadata, cfg, nil, map[string]string{})
+		supplier := fixtureGentooSupplier(t, rel, "app", "")
+		_, data, err := gentooRecipe(context.Background(), supplier, "owner/app", supplier.rel, metadata, cfg, nil, map[string]string{})
 		return data, err
 	}
 	data, err := recipe(target, rel)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"x86? (", "amd64? (", "arm64? (", "riscv? (", "SLOT='1'", "RESTRICT=''", "BDEPEND='dev-util/pkgconf'", "DEPEND='dev-libs/example'", "RDEPEND='dev-libs/base dev-util/github-cli'", "dosbin 'app'", "dodoc 'README.md'", "doman 'app.1'", "${P}-app_1.2.3_linux_386.tar.gz"} {
+	for _, want := range []string{"x86? (", "amd64? (", "arm64? (", "riscv? (", `SLOT="1"`, `RESTRICT=""`, `BDEPEND="dev-util/pkgconf"`, `DEPEND="dev-libs/example"`, `RDEPEND="dev-libs/base dev-util/github-cli"`, `dosbin "app"`, `dodoc "README.md"`, `doman "app.1"`, "app_1.2.3_linux_386.tar.gz"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("missing %q in:\n%s", want, data)
 		}
@@ -203,5 +212,106 @@ func TestGentooPlatform(t *testing.T) {
 				t.Fatalf("platform = %q/%q, %v; want %q/%q", a.OS, a.GentooArch, err, tc.os, tc.arch)
 			}
 		})
+	}
+}
+
+type gentooArchiveFixture struct {
+	gentooTestSupplier
+	archives map[string][]byte
+}
+
+func (s gentooArchiveFixture) Download(_ context.Context, _, _, name string, w io.Writer) error {
+	data, ok := s.archives[name]
+	if !ok {
+		return fs.ErrNotExist
+	}
+	_, err := w.Write(data)
+	return err
+}
+
+func (s *gentooArchiveFixture) addArchive(asset *Asset, data []byte) {
+	sum := sha256.Sum256(data)
+	asset.Size = int64(len(data))
+	asset.Digest = "sha256:" + hex.EncodeToString(sum[:])
+	s.archives[asset.Name] = data
+}
+
+func fixtureGentooSupplier(t *testing.T, rel ReleaseInfo, name, wrapper string) gentooArchiveFixture {
+	t.Helper()
+	rel.Assets = append([]Asset(nil), rel.Assets...)
+	s := gentooArchiveFixture{gentooTestSupplier: gentooTestSupplier{rel}, archives: map[string][]byte{}}
+	for i := range s.rel.Assets {
+		a := &s.rel.Assets[i]
+		machine, class := uint16(62), byte(2)
+		switch {
+		case strings.Contains(a.Name, "_386."):
+			machine, class = 3, 1
+		case strings.Contains(a.Name, "_arm64."):
+			machine = 183
+		case strings.Contains(a.Name, "_riscv64."):
+			machine = 243
+		}
+		header := make([]byte, 64)
+		copy(header, "\x7fELF")
+		header[4], header[5], header[6] = class, 1, 1
+		binary.LittleEndian.PutUint16(header[16:], 2)
+		binary.LittleEndian.PutUint16(header[18:], machine)
+		var buf bytes.Buffer
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		for _, file := range []struct {
+			name string
+			mode int64
+			data []byte
+		}{{name, 0755, header}, {"unselected", 0755, header}, {"README.md", 0644, []byte("docs")}, {"app.1", 0644, []byte("man")}} {
+			if err := tw.WriteHeader(&tar.Header{Name: path.Join(wrapper, file.name), Mode: file.mode, Size: int64(len(file.data))}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tw.Write(file.data); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := gz.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s.addArchive(a, buf.Bytes())
+	}
+	return s
+}
+
+func TestSharedGentooArchiveSelection(t *testing.T) {
+	rel := ReleaseInfo{Tag: "v1.2.3", Assets: []Asset{{Name: "app_1.2.3_linux_amd64.tar.gz", URL: "https://example.invalid/app.tar.gz"}}}
+	s := fixtureGentooSupplier(t, rel, "app", "wrapped")
+	cfg := Target{Type: "binary", Category: "app-misc", ArchiveWrapper: "wrapped"}
+	metadata := Config{Name: "app", License: "MIT"}
+	recipe := func(cfg Target, rel ReleaseInfo) ([]byte, error) {
+		_, data, err := gentooRecipe(context.Background(), s, "owner/app", rel, metadata, cfg, nil, map[string]string{})
+		return data, err
+	}
+	got, err := recipe(cfg, s.rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), `dobin "wrapped/app"`) || strings.Contains(string(got), "unselected") {
+		t.Fatalf("wrong install selection:\n%s", got)
+	}
+	cfg.Binary = "missing"
+	if _, err := recipe(cfg, s.rel); err == nil {
+		t.Fatal("accepted a missing executable")
+	}
+	cfg.Binary = "app"
+	bad := s.rel
+	bad.Assets = append([]Asset(nil), bad.Assets...)
+	bad.Assets[0].Digest = "sha256:bad"
+	if _, err := recipe(cfg, bad); err == nil {
+		t.Fatal("accepted a wrong archive digest")
+	}
+	cfg.Dobin = []string{}
+	got, err = recipe(cfg, s.rel)
+	if err != nil || strings.Contains(string(got), "dobin ") || strings.Contains(string(got), "doexe ") {
+		t.Fatalf("explicitly empty install was not preserved: %s (%v)", got, err)
 	}
 }

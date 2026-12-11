@@ -162,8 +162,8 @@ func gentooCandidateAssets(assets []Asset, project, tag string) []string {
 	return names
 }
 
-// Limited staging starter; replace its installation planning with the public
-// gentoo-overlay-publisher library when released (pull-packager #69).
+// Resolve Pull Packager defaults and validate the compatibility contract before
+// delegating default binary rendering to the shared library.
 func gentooBinaryDefaults(cfg *Target, assets []Asset) error {
 	if cfg.EAPI == "" {
 		cfg.EAPI = "8"
@@ -290,13 +290,8 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 		if len(body) == 0 {
 			body = files["ebuild-binary.tmpl"]
 		}
-		if len(body) == 0 {
-			body, err = defaults.ReadFile("defaults/ebuild-binary/ebuild.tmpl")
-			if err != nil {
-				return fail(err)
-			}
-		}
 	}
+	shared := cfg.Type == "binary" && len(body) == 0
 	sort.Strings(names)
 	platforms := map[string]bool{}
 	for _, name := range names {
@@ -322,7 +317,7 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 			a = platform(a)
 			cfg.SourceURL = a.URL
 		}
-		if hashes[name] == "" {
+		if !shared && hashes[name] == "" {
 			h := sha256.New()
 			if err := supplier.Download(ctx, repo, rel.Tag, name, h); err != nil {
 				return fail(err)
@@ -347,7 +342,12 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 	if len(assets) != 0 {
 		d.Asset = assets[0]
 	}
-	data, err := render(string(body), d)
+	var data []byte
+	if shared {
+		data, err = sharedGentooBinary(ctx, supplier, repo, rel.Tag, d, hashes)
+	} else {
+		data, err = render(string(body), d)
+	}
 	if err != nil {
 		return fail(err)
 	}
