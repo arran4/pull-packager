@@ -47,18 +47,23 @@ if git diff --cached --quiet; then
   echo "No package changes."
   exit 0
 fi
-notes=$(mktemp)
-trap 'rm -f "$notes"' EXIT
-{
-  printf '# Package updates\n\n'
-  git diff --cached --stat
-  printf '\n## Changed files\n\n'
-  git diff --cached --name-status
-  printf '\n## Package differences\n\n'
-  printf '~~~diff\n'
-  git diff --cached --no-ext-diff --unified=1
-  printf '~~~\n'
-} > "$notes"
+summary_dir=$(mktemp -d)
+trap 'rm -rf "$summary_dir"' EXIT
+mkdir -p "$summary_dir/before" "$summary_dir/after"
+while IFS= read -r -d '' file; do
+  for side in before after; do
+    ref="HEAD:$file"
+    if [[ "$side" == after ]]; then ref=":$file"; fi
+    if git cat-file -e "$ref" 2>/dev/null; then
+      mkdir -p "$summary_dir/$side/$(dirname "$file")"
+      git show "$ref" > "$summary_dir/$side/$file"
+    fi
+  done
+done < <(git diff --cached --name-only --no-renames -z)
+notes="$summary_dir/notes.md"
+args=(summarize --before "$summary_dir/before" --after "$summary_dir/after" --output "$notes")
+if [[ -n "${SUMMARY_TEMPLATE:-}" ]]; then args+=(--template-file "$SUMMARY_TEMPLATE"); fi
+"${PULL_PACKAGER_BIN:-$RUNNER_TEMP/pull-packager}" "${args[@]}"
 git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 if [[ "$PUBLICATION_MODE" == create-pr ]]; then
@@ -75,7 +80,14 @@ fi
 git commit -m "Update $TARGET packages"
 git push origin "HEAD:refs/heads/$base"
 if [[ "$PUBLICATION_MODE" == create-tag || "$PUBLICATION_MODE" == create-release ]]; then
-  tag="packages-$(git rev-parse --short=12 HEAD)"
+  # Calendar version using UTC, with unique SemVer build metadata for same-day updates.
+  date_tag=$(date -u +%Y.%-m.%-d)
+  tag="$date_tag"
+  n=1
+  while [[ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]]; do
+    n=$((n+1))
+    tag="$date_tag+$n"
+  done
   if [[ "$PUBLICATION_MODE" == create-tag ]]; then
     git tag "$tag"
     git push origin "refs/tags/$tag"

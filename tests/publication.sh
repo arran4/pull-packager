@@ -5,6 +5,7 @@ script="$(cd "$(dirname "$0")/.." && pwd)/publish.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export PATH="$tmp/bin:$PATH"
+: "${PULL_PACKAGER_BIN:?set path to built CLI}"
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'MOCK'
 #!/usr/bin/env bash
@@ -46,7 +47,7 @@ for mode in commit create-pr create-tag create-release; do
       *)
         git --git-dir="$tmp/$mode.git" show main:bucket/example.json | grep -q '1.0.0'
         if [[ "$mode" == create-tag ]]; then
-          git --git-dir="$tmp/$mode.git" tag --list 'packages-*' | grep -q .
+          git --git-dir="$tmp/$mode.git" tag --list | grep -q .
         elif [[ "$mode" == create-release ]]; then
           grep -q '^release create ' "$GH_TEST_LOG"
         fi
@@ -59,5 +60,5 @@ for mode in commit create-pr create-tag create-release; do
   )
 done
 cmp "$tmp/create-pr.notes" "$tmp/create-release.notes"
-grep -q 'example.json' "$tmp/create-pr.notes"
+grep -q '| example | — | 1.0.0 | Added |' "$tmp/create-pr.notes"
 echo 'Publication modes and identical PR/release notes verified'
