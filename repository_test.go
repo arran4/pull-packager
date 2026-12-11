@@ -27,3 +27,23 @@ func TestHydrateRepository(t *testing.T) {
 		})
 	}
 }
+
+func TestRepositoryPublicationFallback(t *testing.T) {
+	for _, mode := range []string{"create-release", "create-pr", "commit", "create-tag", "stage"} {
+		files, err := repositoryFiles(RepositoryTemplate{Target: "chocolatey", Repository: "owner/packages", Version: "v0.0.8", Publication: mode, Schedule: "0 19 * * *"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		workflow := string(files[".github/workflows/pull.yml"])
+		if mode == "stage" {
+			if strings.Contains(workflow, "  publish:") {
+				t.Fatal("stage has publication")
+			}
+		} else if !strings.Contains(workflow, "needs.verify.result == 'failure' && '"+mode+"' == 'create-release'") {
+			t.Errorf("incorrect fallback for %s", mode)
+		}
+		if !strings.Contains(string(files["README.md"]), "choco install") {
+			t.Fatal("missing user installation instructions")
+		}
+	}
+}

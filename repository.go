@@ -17,7 +17,7 @@ import (
 
 type RepositoryTemplate struct {
 	Target, Repository, Version, Publication, Schedule string
-	Title, Layout, Runner, Tap                         string
+	Title, Layout, Runner, Tap, Bucket                 string
 	Sources                                            []string
 }
 
@@ -55,10 +55,11 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	default:
 		return nil, fmt.Errorf("invalid publication mode")
 	}
-	if (data.Target == "flatpak" || data.Target == "chocolatey") && data.Publication != "stage" {
+	if data.Target == "flatpak" && data.Publication != "stage" {
 		return nil, fmt.Errorf("%s requires separate native publication; use stage", data.Target)
 	}
 	data.Title, data.Layout, data.Runner = profile.Title, profile.Layout, profile.Runner
+	data.Bucket = path.Base(data.Repository)
 	if data.Target == "homebrew" {
 		owner, name, _ := strings.Cut(data.Repository, "/")
 		if !strings.HasPrefix(name, "homebrew-") {
