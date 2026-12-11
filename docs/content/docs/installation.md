@@ -38,6 +38,10 @@ nix profile install --impure --expr 'let pkgs = import (builtins.getFlake "githu
 
 This uses the Nix CLI with flakes and nix-command enabled. The repository contains expressions, not a binary cache.
 
+## WinGet (Windows)
+
+Install using the [local manifest instructions](https://github.com/arran4/winget-pkgs#readme). Native installation has been verified, but an online WinGet source is not yet configured.
+
 ## Build from source
 
 Use Go 1.26 or later. The generated Go Subcommand CLI is tracked, so you can install directly: 
