@@ -122,14 +122,46 @@ func destination(target,id,version,filename string)(string,error){
  }
 }
 
+// inferAsset only accepts an unambiguous platform-specific match. Explicit selection wins.
+func inferAsset(assets []Asset, target string)(string,error){
+ var found []string
+ for _,a:=range assets{
+  n:=strings.ToLower(a.Name)
+  if a.Name==indexName {continue}
+  archive:=strings.HasSuffix(n,".zip")||strings.HasSuffix(n,".tar.gz")||strings.HasSuffix(n,".tgz")||strings.HasSuffix(n,".tar.xz")
+  linux:=strings.Contains(n,"linux")
+  mac:=strings.Contains(n,"darwin")||strings.Contains(n,"macos")||strings.Contains(n,"osx")
+  windows:=strings.Contains(n,"windows")||strings.Contains(n,"win64")||strings.Contains(n,"win32")
+  match:=false
+  switch target{
+  case "flatpak":match=strings.HasSuffix(n,".flatpak")
+  case "homebrew":match=mac&&archive
+  case "cask":match=mac&&(strings.HasSuffix(n,".dmg")||archive)
+  case "scoop":match=windows&&(archive||strings.HasSuffix(n,".exe"))
+  case "winget":match=windows&&strings.HasSuffix(n,".exe")
+  case "arch","nix":match=linux&&archive
+  }
+  if match{found=append(found,a.Name)}
+ }
+ if len(found)!=1{return "",fmt.Errorf("%s: expected one matching release asset; found %v; set asset explicitly",target,found)}
+ return found[0],nil
+}
+
 func chooseAsset(assets []Asset, name string)(Asset,error){
  var found []Asset
  for _,a:=range assets{if a.Name==name{found=append(found,a)}}
  if len(found)!=1{return Asset{},fmt.Errorf("expected exactly one asset named %q",name)}
  return found[0],nil
 }
+func rubyClass(name string)string{
+ var result strings.Builder
+ for _,part:=range strings.FieldsFunc(name,func(r rune)bool{return r=='-'||r=='_'||r=='.'||r=='+'}){
+  if part!=""{result.WriteString(strings.ToUpper(part[:1])+part[1:])}
+ }
+ return result.String()
+}
 func render(text string,d TemplateData)([]byte,error){
- t,err:=template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"json":func(v any)(string,error){b,e:=json.Marshal(v);return string(b),e},"asset":func(name string)(Asset,error){return chooseAsset(d.Assets,name)}}).Parse(text)
+ t,err:=template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass":rubyClass,"json":func(v any)(string,error){b,e:=json.Marshal(v);return string(b),e},"asset":func(name string)(Asset,error){return chooseAsset(d.Assets,name)}}).Parse(text)
  if err!=nil{return nil,err}
  var b bytes.Buffer
  err=t.Execute(&b,d);return b.Bytes(),err
@@ -159,6 +191,8 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
  if err=json.Unmarshal(files["config.json"],&c);err!=nil{return err}
  if c.Name==""{c.Name=path.Base(repo)}
  if c.Homepage==""{c.Homepage="https://github.com/"+repo}
+ if !namePattern.MatchString(c.Name){return fmt.Errorf("invalid application name")}
+ if c.Description==""{c.Description=c.Name}
  if tag==""{tag=os.Getenv("GITHUB_REF_NAME")}
  if tag==""{return fmt.Errorf("release tag required")}
  rel,err:=readRelease(ctx,repo,tag);if err!=nil{return err}
@@ -173,7 +207,7 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
  for _,target:=range keys{
   cfg:=c.Targets[target];if cfg.ID==""{cfg.ID=c.Name}
   if cfg.Asset==""{
-   return fmt.Errorf("%s: specify asset name until automatic discovery is implemented",target)
+   cfg.Asset,err=inferAsset(rel.Assets,target);if err!=nil{return err}
   }
   selected,err:=chooseAsset(rel.Assets,cfg.Asset);if err!=nil{return err}
   if hashes[selected.Name]==""{
@@ -235,6 +269,7 @@ func pull(ctx context.Context,fsys fs.FS,config,target,output string)error{
   if _,err=chooseAsset(rel.Assets,indexName);err!=nil{continue}
   var buf bytes.Buffer
   if err=download(ctx,repo,rel.Tag,indexName,&buf);err!=nil{return err}
+  if buf.Len()>1024*1024{return fmt.Errorf("package index exceeds 1 MiB")}
   var idx Index
   if err=json.Unmarshal(buf.Bytes(),&idx);err!=nil{return err}
   if idx.Version!=1||idx.Repository!=repo||idx.Tag!=rel.Tag{return fmt.Errorf("index identity mismatch")}

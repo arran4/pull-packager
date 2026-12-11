@@ -5,7 +5,7 @@ package pullpackager
 type Recipe struct { Filename, Asset, Body string }
 
 var recipes = map[string]Recipe{
- "homebrew": {"NAME.rb","NAME.rb",`class {{ .Name }} < Formula
+ "homebrew": {"NAME.rb","NAME.rb",`class {{ rubyClass .Target.ID }} < Formula
   desc {{ json .Description }}
   homepage {{ json .Homepage }}
   url {{ json .Asset.URL }}

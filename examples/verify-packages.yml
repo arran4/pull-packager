@@ -1,0 +1,14 @@
+# Starter: copy into .github/workflows/ and adapt to the package's native tools.
+name: Verify packages
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect packaging configuration
+        run: test -f .pull-packaging.txtar
+      # TODO: render against a disposable release; install/run in native environments.
+      # Do not give untrusted package recipes publishing credentials.

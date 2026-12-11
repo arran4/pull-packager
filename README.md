@@ -4,7 +4,7 @@
 
 ## Producer
 
-Create .pull-packaging.txtar (description optional). For now select the actual release asset by name explicitly:
+Create .pull-packaging.txtar (description optional). Select actual release assets explicitly if automatic selection is ambiguous:
 
 ```text
 Example application packaging.
@@ -27,7 +27,7 @@ Example application packaging.
 }
 ```
 
-Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names, package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets is the inventory. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the index is named pull-packager.json.
+Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, richer automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names are optional when exactly one platform-specific candidate matches. Package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets is the inventory. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the index is named pull-packager.json.
 
 After uploading application assets into an existing draft, run:
 ```yaml
