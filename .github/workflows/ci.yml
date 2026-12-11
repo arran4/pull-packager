@@ -83,13 +83,15 @@ jobs:
         run: |
           files=$(git ls-files '*.go' | xargs gofmt -l)
           if [[ -n "$files" ]]; then printf '%s\n' "$files"; exit 1; fi
+      - name: Build from pristine checkout
+        run: go build -o "$RUNNER_TEMP/pristine-pull-packager" ./cmd/pull-packager
       - name: Verify committed CLI regeneration
         run: |
           go generate ./...
-          gofmt -w cmd/pull-packager
-          git status --short -- cmd/pull-packager
-          git diff --exit-code -- cmd/pull-packager
-          test -z "$(git status --porcelain -- cmd/pull-packager)"
+          gofmt -w cmd
+          git status --short -- cmd
+          git diff --exit-code -- cmd
+          test -z "$(git status --porcelain -- cmd)"
       - run: go test -race ./...
       - run: go vet ./...
       - name: Snapshot build for native package verification
