@@ -59,7 +59,7 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
-	Dependencies        []string `json:"dependencies,omitempty"`
+	Dependencies        []string          `json:"dependencies,omitempty"`
 	EAPI                string            `json:"eapi,omitempty"`
 	Slot                string            `json:"slot,omitempty"`
 	Keywords            []string          `json:"keywords,omitempty"`

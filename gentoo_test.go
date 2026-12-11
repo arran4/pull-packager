@@ -148,7 +148,7 @@ func TestGentooBinaryArchitecturesAndConfiguration(t *testing.T) {
 	empty := ""
 	target := Target{Type: "binary", Category: "app-misc", Slot: "1", Restrict: &empty,
 		Keywords:          []string{"~x86", "~amd64", "~arm64", "~riscv"},
-		BuildDependencies: "dev-util/pkgconf", CompileDependencies: "dev-libs/example",
+		BuildDependencies: "dev-util/pkgconf", CompileDependencies: "dev-libs/example", RuntimeDependencies: "dev-libs/base", Dependencies: []string{"dev-util/github-cli"},
 		Dobin: []string{}, Dosbin: []string{"app"}, Dodoc: []string{"README.md"}, Doman: []string{"app.1"}}
 	rel := ReleaseInfo{Tag: "v1.2.3", Assets: assets}
 	metadata := Config{Name: "app", License: "MIT"}
@@ -160,7 +160,7 @@ func TestGentooBinaryArchitecturesAndConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"x86? (", "amd64? (", "arm64? (", "riscv? (", "SLOT='1'", "RESTRICT=''", "BDEPEND='dev-util/pkgconf'", "DEPEND='dev-libs/example'", "dosbin 'app'", "dodoc 'README.md'", "doman 'app.1'", "${P}-app_1.2.3_linux_386.tar.gz"} {
+	for _, want := range []string{"x86? (", "amd64? (", "arm64? (", "riscv? (", "SLOT='1'", "RESTRICT=''", "BDEPEND='dev-util/pkgconf'", "DEPEND='dev-libs/example'", "RDEPEND='dev-libs/base dev-util/github-cli'", "dosbin 'app'", "dodoc 'README.md'", "doman 'app.1'", "${P}-app_1.2.3_linux_386.tar.gz"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("missing %q in:\n%s", want, data)
 		}
