@@ -31,10 +31,21 @@ jobs:
 [[%if ne .Version "latest"%]]          version: [[%.Version%]]
 [[%end%]]          publish-mode: stage
       - id: candidate
+        shell: bash
         run: |
-          if [[ -n "$(find candidate -type f -print -quit)" ]]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          # Keep complete candidates for native verification, but skip identical updates.
+          changed=false
+          if [[ -d candidate ]]; then
+            while IFS= read -r -d '' file; do
+              dest=${file#candidate/}
+              if [[ -L "$dest" || ! -f "$dest" ]] || ! git ls-files --error-unmatch -- "$dest" >/dev/null 2>&1 || ! cmp -s -- "$file" "$dest"; then
+                changed=true
+                break
+              fi
+            done < <(find candidate -type f -print0)
           fi
+          echo "present=$changed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.candidate.outputs.present == 'true'
         with:
