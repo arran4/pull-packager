@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package pullpackager
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"text/template"
+)
+
+type RepositoryTemplate struct {
+	Target, Repository, Version, Publication, Schedule string
+	Title, Layout, Runner, Tap                           string
+	Sources                                              []string
+}
+
+var repositoryTemplates = map[string]RepositoryTemplate{
+	"homebrew":   {Title: "Homebrew tap", Layout: "Casks", Runner: "macos-latest"},
+	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest"},
+	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest"},
+	"nix":        {Title: "Nix package expressions", Layout: "packages", Runner: "ubuntu-latest"},
+	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest"},
+	"flatpak":    {Title: "Flatpak bundle intake", Layout: "bundles", Runner: "ubuntu-latest"},
+	"chocolatey": {Title: "Chocolatey package recipes", Layout: "packages", Runner: "windows-latest"},
+}
+
+var actionVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$`)
+
+func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
+	profile, ok := repositoryTemplates[data.Target]
+	if !ok {
+		return nil, fmt.Errorf("unsupported repository target %q", data.Target)
+	}
+	if !repoPattern.MatchString(data.Repository) || !actionVersionPattern.MatchString(data.Version) {
+		return nil, fmt.Errorf("repository must be owner/name and version must be a tagged Action version")
+	}
+	for _, source := range data.Sources {
+		if !repoPattern.MatchString(source) {
+			return nil, fmt.Errorf("invalid source %q", source)
+		}
+	}
+	switch data.Publication {
+	case "stage", "create-pr", "commit", "create-tag", "create-release":
+	default:
+		return nil, fmt.Errorf("invalid publication mode")
+	}
+	if (data.Target == "flatpak" || data.Target == "chocolatey") && data.Publication != "stage" {
+		return nil, fmt.Errorf("%s requires separate native publication; use stage", data.Target)
+	}
+	data.Title, data.Layout, data.Runner = profile.Title, profile.Layout, profile.Runner
+	if data.Target == "homebrew" {
+		owner, name, _ := strings.Cut(data.Repository, "/")
+		if !strings.HasPrefix(name, "homebrew-") {
+			return nil, fmt.Errorf("Homebrew repository must be named homebrew-<tap>")
+		}
+		data.Tap = owner + "/" + strings.TrimPrefix(name, "homebrew-")
+	}
+	files := map[string][]byte{path.Join(data.Layout, ".gitkeep"): {}}
+	if data.Target == "homebrew" {
+		files["Formula/.gitkeep"] = nil
+	}
+	names := map[string]string{
+		"readme.tmpl":      "README.md",
+		"config.tmpl":      ".pull-packaging.txtar",
+		"pull.tmpl":        ".github/workflows/pull.yml",
+		"verify.tmpl":      ".github/workflows/verify.yml",
+	}
+	for source, dest := range names {
+		body, err := defaults.ReadFile("defaults/repository/" + source)
+		if err != nil {
+			return nil, err
+		}
+		t, err := template.New(source).Delims("[[%", "%]]").Funcs(template.FuncMap{"quote": func(s string) string {
+			b, _ := json.Marshal(s)
+			return string(b)
+		}}).Parse(string(body))
+		if err != nil {
+			return nil, err
+		}
+		var buf bytes.Buffer
+		if err := t.Execute(&buf, data); err != nil {
+			return nil, err
+		}
+		files[dest] = buf.Bytes()
+	}
+	return files, nil
+}
+
+func writeRepository(output string, files map[string][]byte) error {
+	root, err := openOutput(output)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if !fs.ValidPath(name) {
+			return fmt.Errorf("invalid template path %q", name)
+		}
+		if err := writeOutput(root, name, files[name]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HydrateRepository is a subcommand `pull-packager hydrate repository` -- Generate a package receiver repository.
+// Flags:
+//
+//	target: --target (required)
+//	repository: --repository (required)
+//	output: --output (required)
+//	version: --version (required)
+//	sources: --sources
+//	publication: --publication (default: "stage")
+//	schedule: --schedule (default: "0 19 * * *")
+func HydrateRepository(target, repository, output, version, sources, publication, schedule string) error {
+	var sourceList []string
+	for _, source := range strings.Split(sources, ",") {
+		if source = strings.TrimSpace(source); source != "" {
+			sourceList = append(sourceList, source)
+		}
+	}
+	files, err := repositoryFiles(RepositoryTemplate{Target: target, Repository: repository, Version: version, Publication: publication, Schedule: schedule, Sources: sourceList})
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(output); err == nil {
+		return fmt.Errorf("output must be a new directory")
+	}
+	return writeRepository(output, files)
+}

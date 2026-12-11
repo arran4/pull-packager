@@ -1,0 +1,61 @@
+name: Pull packages
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: [[%quote .Schedule%]]
+permissions:
+  contents: read
+concurrency:
+  group: pull-packager
+  cancel-in-progress: false
+jobs:
+  pull:
+    if: ${{ !github.event.repository.private && (github.event_name == 'workflow_dispatch' || vars.PULL_PACKAGER_ENABLED == 'true') }}
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.candidate.outputs.present }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: arran4/pull-packager@[[%.Version%]]
+        with:
+          mode: pull
+          target: [[%.Target%]]
+          version: [[%.Version%]]
+          publish-mode: stage
+      - id: candidate
+        run: |
+          if [[ -n "$(find candidate -type f -print -quit)" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.candidate.outputs.present == 'true'
+        with:
+          name: candidate
+          path: candidate/
+  verify:
+    needs: pull
+    if: needs.pull.outputs.changed == 'true'
+    uses: ./.github/workflows/verify.yml
+    with:
+      candidate: true
+[[%if ne .Publication "stage"%]]  publish:
+    needs: verify
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+[[%if eq .Publication "create-pr"%]]      pull-requests: write
+[[%end%]]    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate
+          path: candidate
+      - uses: arran4/pull-packager@[[%.Version%]]
+        with:
+          mode: publish
+          target: [[%.Target%]]
+          publish-mode: [[%.Publication%]]
+[[%end%]]
