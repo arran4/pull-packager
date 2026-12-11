@@ -64,7 +64,7 @@ Flatpak is opt-in even for Flutter applications. The app ID, runtime, permission
 }
 ~~~
 
-The release index references small JSON records containing the original bundle URLs and SHA-256 checksums. For binary archives instead, select explicit Linux assets and add the TXTAR member `flatpak-binary/manifest.json.tmpl` (use the normal Go template data, including asset URLs and checksums). The rendered manifest must declare app-id, runtime, runtime-version, SDK and modules. AetherPak performs the native build or downloads the bundles itself.
+The release index references small JSON records containing the original bundle URLs and SHA-256 checksums. For binary archives instead, add the TXTAR member `flatpak-binary/manifest.json.tmpl` (use the normal Go template data, including asset URLs and checksums). If assets are omitted, conventional Linux tar.gz assets are selected; unknown or duplicate architectures fail. The rendered manifest must declare app-id, runtime, runtime-version, SDK and modules. AetherPak performs the native build or downloads the bundles itself.
 
 Use the Flatpak receiver template with `pull-packager hydrate package --target flatpak-receiver`. In the receiver, keep `aetherpak.yaml` in JSON syntax (valid YAML) so Pull Packager can preserve unowned applications and branding without a YAML dependency. `flatpak/apps/<id>.json` records the trusted producer ownership; `manifests/<id>.json` holds a rendered manifest. Never commit bundles. Existing manually configured application IDs are not adopted automatically. Existing legacy bundle indices must be replaced with a new producer release before use.
 
