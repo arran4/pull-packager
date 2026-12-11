@@ -18,6 +18,17 @@ archives:
         formats: [zip]
 checksum:
   name_template: checksums.txt
+nfpms:
+  - id: pull-packager
+    package_name: pull-packager
+    vendor: Ubels Software Development
+    homepage: https://arran4.github.io/pull-packager/
+    maintainer: Arran Ubels
+    description: Generate and distribute package definitions through release assets.
+    license: AGPL-3.0-only
+    formats: [apk, deb, rpm, archlinux]
+    bindir: /usr/bin
+    release: "1"
 release:
   draft: true
   replace_existing_draft: true
