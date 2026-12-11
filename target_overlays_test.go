@@ -8,7 +8,7 @@ import (
 
 func TestTargetConfigurationOverlay(t *testing.T) {
 	c, err := readConfig(map[string][]byte{
-		"config.json": []byte(`{"name":"app","targets":{"ebuild-binary":{"category":"app-misc","license":"MIT","dobin":["app"],"dodoc":["README"],"doman":[]}}}`),
+		"config.json":        []byte(`{"name":"app","targets":{"ebuild-binary":{"category":"app-misc","license":"MIT","dobin":["app"],"dodoc":["README"],"doman":[]}}}`),
 		"ebuild-config.json": []byte(`{"dobin":[],"dodoc":null,"license":"BSD","runtime-dependencies":"dev-util/github-cli"}`),
 	})
 	if err != nil {
@@ -28,7 +28,7 @@ func TestTargetConfigurationOverlay(t *testing.T) {
 
 func TestTargetConfigurationOptIn(t *testing.T) {
 	c, err := readConfig(map[string][]byte{
-		"arch-config.json": []byte(`{"dependencies":["git"]}`),
+		"arch-config.json":   []byte(`{"dependencies":["git"]}`),
 		"ebuild-config.json": []byte(`{"category":"app-misc"}`),
 	})
 	if err != nil || !c.autoTargets || !reflect.DeepEqual(c.Targets["arch-binary"].Dependencies, []string{"git"}) || c.Targets["ebuild-binary"].Category != "app-misc" {
