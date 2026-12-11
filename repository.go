@@ -121,9 +121,7 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		}
 		workflow := strings.ReplaceAll(string(raw), ".github/workflows/flatpak.yml", ".github/workflows/pull.yml")
 		workflow = strings.ReplaceAll(workflow, "arran4/pull-packager@main", "arran4/pull-packager@"+data.Version)
-		workflow = strings.ReplaceAll(workflow, "vars.PULL_PACKAGER_VERSION != '' && ", "")
-		workflow = strings.ReplaceAll(workflow, "${{ vars.PULL_PACKAGER_VERSION }}", data.Version)
-		workflow = strings.ReplaceAll(workflow, " and PULL_PACKAGER_VERSION to a compatible tagged release", "")
+		workflow = strings.ReplaceAll(workflow, "version: latest", "version: "+data.Version)
 		schedule, err := json.Marshal(data.Schedule)
 		if err != nil {
 			return nil, err
