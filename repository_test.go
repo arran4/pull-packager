@@ -112,6 +112,9 @@ func TestFlatpakRepositoryPublication(t *testing.T) {
 			t.Fatalf("missing workflow setting %q", want)
 		}
 	}
+	if _, exists := files[".github/workflows/pages.yml"]; exists {
+		t.Fatal("Flatpak publication must remain delegated to AetherPak")
+	}
 	if strings.Contains(string(files["README.md"]), "does not host package binaries") {
 		t.Fatal("recipe-only description on native Flatpak catalogue")
 	}
