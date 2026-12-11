@@ -42,6 +42,38 @@ func flatpakPath(p string) bool {
 	return flatpakID.MatchString(id) && (p == flatpakEntryPath(id) || p == flatpakManifestPath(id))
 }
 
+// selectFlatpakAssets permits upstream archives that omit an architecture in
+// their name, while requiring a deliberate per-architecture glob and a unique match.
+func selectFlatpakAssets(assets []Asset, selectors map[string]string) ([]string, map[string]string, error) {
+	var names []string
+	platforms := map[string]string{}
+	for arch, pattern := range selectors {
+		if (arch != "x86_64" && arch != "aarch64") || pattern == "" || strings.ContainsAny(pattern, "/\\\\") {
+			return nil, nil, fmt.Errorf("invalid Flatpak asset selector for %s", arch)
+		}
+		var matches []string
+		for _, a := range assets {
+			ok, err := path.Match(pattern, a.Name)
+			if err != nil {
+				return nil, nil, err
+			}
+			if ok {
+				matches = append(matches, a.Name)
+			}
+		}
+		if len(matches) != 1 {
+			return nil, nil, fmt.Errorf("Flatpak selector %q must match exactly one release asset, got %v", pattern, matches)
+		}
+		if _, exists := platforms[matches[0]]; exists {
+			return nil, nil, fmt.Errorf("Flatpak asset %s selected for multiple architectures", matches[0])
+		}
+		platforms[matches[0]] = arch
+		names = append(names, matches[0])
+	}
+	sort.Strings(names)
+	return names, platforms, nil
+}
+
 func flatpakArchitecture(a Asset) (string, error) {
 	switch a.Arch {
 	case "intel", "amd64", "x86_64":
