@@ -42,6 +42,32 @@ This uses the Nix CLI with flakes and nix-command enabled. The repository contai
 
 Install using the [local manifest instructions](https://github.com/arran4/winget-pkgs#readme). Native installation has been verified, but an online WinGet source is not yet configured.
 
+## Chocolatey (Windows)
+
+Use the [local Chocolatey recipe](https://arran4.github.io/chocolatey-packages/) in an elevated PowerShell terminal:
+
+~~~powershell
+git clone https://github.com/arran4/chocolatey-packages.git
+cd chocolatey-packages\packages\pull-packager
+choco pack
+choco install pull-packager --source . --yes
+~~~
+
+Review the nuspec and installation scripts before building. This is a local recipe, not a public Chocolatey package feed. To update, pull the recipe changes, run `choco pack` again and use `choco upgrade pull-packager --source . --yes`.
+
+## Flatpak (Linux)
+
+Install [Flatpak](https://flatpak.org/setup/) for your distribution (signed OCI remotes require 1.17.1 or newer). Add the [signed Arran Flatpak repository](https://arran4.github.io/flatpak-repo/) and Flathub for shared runtimes:
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists arran4-flatpak https://arran4.github.io/flatpak-repo/arran4-flatpak.flatpakrepo
+flatpak install --user arran4-flatpak io.github.arran4.PullPackager//master
+flatpak run --user --branch=master io.github.arran4.PullPackager help
+```
+
+Update with `flatpak update --user`. The Flatpak is available for x86_64 Linux. For host automation, prefer the native package because the Flatpak sandbox restricts filesystem access. See the [repository instructions](https://github.com/arran4/flatpak-repo#readme) for troubleshooting.
+
 ## mise (Linux, macOS and Windows)
 
 With [mise](https://mise.jdx.dev/) installed, use its native GitHub backend:
