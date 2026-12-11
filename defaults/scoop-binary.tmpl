@@ -1,0 +1,14 @@
+{
+  "version": {{ json .Version }},
+  "description": {{ json .Description }},
+  "homepage": {{ json .Homepage }},
+  "license": {{ json .License }},
+  "architecture": {
+    {{- range $i, $asset := .Assets }}{{if $i}},{{end}}
+    {{if eq $asset.Arch "intel"}}"64bit"{{else}}"arm64"{{end}}: {
+      "url": {{ json $asset.URL }},
+      "hash": {{ json $asset.SHA256 }}
+    }{{end}}
+  },
+  "bin": {{ json (printf "%s.exe" .Target.Binary) }}
+}

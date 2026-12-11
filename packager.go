@@ -134,7 +134,7 @@ func destination(target,id,version,filename string)(string,error){
 // inferAsset only accepts an unambiguous platform-specific match. Explicit selection wins.
 func platform(a Asset)Asset{
  n:=strings.ToLower(a.Name)
- switch{case strings.Contains(n,"darwin")||strings.Contains(n,"macos"):a.OS="macos";case strings.Contains(n,"linux"):a.OS="linux"}
+ switch{case strings.Contains(n,"darwin")||strings.Contains(n,"macos"):a.OS="macos";case strings.Contains(n,"linux"):a.OS="linux";case strings.Contains(n,"windows"):a.OS="windows"}
  switch{case strings.Contains(n,"amd64")||strings.Contains(n,"x86_64"):a.Arch="intel";case strings.Contains(n,"arm64")||strings.Contains(n,"aarch64"):a.Arch="arm"}
  return a
 }
@@ -224,7 +224,9 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
   if cfg.Asset!=""{if len(names)>0{return fmt.Errorf("asset and assets are mutually exclusive")};names=[]string{cfg.Asset}}
   if len(names)==0{
    if target=="cask"&&cfg.Type=="binary"{
-    for _,a:=range rel.Assets{a=platform(a);if a.OS!=""&&a.Arch!=""&&strings.HasSuffix(a.Name,".tar.gz"){names=append(names,a.Name)}}
+    for _,a:=range rel.Assets{a=platform(a);if (a.OS=="linux"||a.OS=="macos")&&a.Arch!=""&&strings.HasSuffix(a.Name,".tar.gz"){names=append(names,a.Name)}}
+   }else if target=="scoop"&&cfg.Type=="binary"{
+    for _,a:=range rel.Assets{a=platform(a);if a.OS=="windows"&&a.Arch!=""&&strings.HasSuffix(a.Name,".zip"){names=append(names,a.Name)}}
    }else{n,e:=inferAsset(rel.Assets,target);if e!=nil{return e};names=[]string{n}}
   }
   if len(names)==0{return fmt.Errorf("no matching assets for %s",target)}
@@ -233,12 +235,17 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
   platforms:=map[string]bool{}
   for _,n:=range names{
    a,e:=chooseAsset(rel.Assets,n);if e!=nil{return e};a=platform(a)
-   if target=="cask"&&cfg.Type=="binary"{key:=a.OS+"/"+a.Arch;if a.OS==""||a.Arch==""||platforms[key]{return fmt.Errorf("missing or duplicate cask platform %s",key)};platforms[key]=true}
+   if (target=="cask"||target=="scoop")&&cfg.Type=="binary"{
+    valid:=target=="cask"&&(a.OS=="macos"||a.OS=="linux")||target=="scoop"&&a.OS=="windows"
+    key:=a.OS+"/"+a.Arch
+    if !valid||a.Arch==""||platforms[key]{return fmt.Errorf("unsupported or duplicate %s platform %s",target,key)}
+    platforms[key]=true
+   }
    if hashes[a.Name]==""{h:=sha256.New();if err=download(ctx,repo,rel.Tag,a.Name,h);err!=nil{return err};hashes[a.Name]=hex.EncodeToString(h.Sum(nil))}
    a.SHA256=hashes[a.Name];selectedAssets=append(selectedAssets,a)
   }
   selected:=selectedAssets[0]
-  if len(selectedAssets)>1&&!(target=="cask"&&cfg.Type=="binary"){return fmt.Errorf("multiple assets currently supported only for binary cask")}
+  if len(selectedAssets)>1&&!((target=="cask"||target=="scoop")&&cfg.Type=="binary"){return fmt.Errorf("multiple assets require binary cask or scoop")}
   if target=="flatpak"{
    if !strings.HasSuffix(selected.Name,".flatpak"){return fmt.Errorf("flatpak needs an existing .flatpak bundle")}
    dest,err:=destination(target,cfg.ID,strings.TrimPrefix(rel.Tag,"v"),selected.Name);if err!=nil{return err}
@@ -249,7 +256,7 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
   
   recipe,ok:=recipes[target];if !ok{return fmt.Errorf("no starter recipe for %s",target)}
   templateName:=target+".tmpl"
-  if target=="cask"&&cfg.Type=="binary"{templateName="cask-binary.tmpl"}
+  if (target=="cask"||target=="scoop")&&cfg.Type=="binary"{templateName=target+"-binary.tmpl"}
   bodyBytes,err:=defaults.ReadFile("defaults/"+templateName);if err!=nil{return err}
   if b,ok:=files[target+".tmpl"];ok{bodyBytes=b}
   body:=string(bodyBytes)

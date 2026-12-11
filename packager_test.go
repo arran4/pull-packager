@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package pullpackager
-import("testing";"testing/fstest")
+import("testing";"testing/fstest";"encoding/json")
 func TestConfig(t *testing.T){
  fsys:=fstest.MapFS{"config.txtar":{Data:[]byte("Description\n-- sources.txt --\narran4/gocdm\n")}}
  files,err:=load(fsys,"config.txtar");if err!=nil||string(files["sources.txt"])!="arran4/gocdm\n"{t.Fatalf("%v %q",err,files)}
@@ -23,4 +23,13 @@ func TestBinaryCask(t *testing.T){
  b,err:=defaults.ReadFile("defaults/cask-binary.tmpl");if err!=nil{t.Fatal(err)}
  _,err=render(string(b),TemplateData{Name:"pull-packager",Target:Target{ID:"pull-packager",Binary:"pull-packager"},Assets:[]Asset{platform(Asset{Name:"pull-packager_linux_amd64.tar.gz",URL:"https://example.invalid/a",SHA256:"abc"})}})
  if err!=nil{t.Fatal(err)}
+}
+
+func TestBinaryScoop(t *testing.T){
+ b,err:=defaults.ReadFile("defaults/scoop-binary.tmpl");if err!=nil{t.Fatal(err)}
+ result,err:=render(string(b),TemplateData{Name:"pull-packager",Version:"0.0.1",Target:Target{Binary:"pull-packager"},Assets:[]Asset{platform(Asset{Name:"pull-packager_windows_amd64.zip",SHA256:"aaa"}),platform(Asset{Name:"pull-packager_windows_arm64.zip",SHA256:"bbb"})}})
+ if err!=nil{t.Fatal(err)}
+ var m struct{Architecture map[string]struct{Hash string};Bin string}
+ if err=json.Unmarshal(result,&m);err!=nil{t.Fatal(err)}
+ if m.Architecture["64bit"].Hash!="aaa"||m.Architecture["arm64"].Hash!="bbb"||m.Bin!="pull-packager.exe"{t.Fatalf("%+v",m)}
 }

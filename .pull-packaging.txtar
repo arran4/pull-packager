@@ -1,8 +1,13 @@
-Pull Packager itself: binary cask for Linux and macOS.
+Pull Packager uses this TXTAR file to configure package release or retrieval.
+Text before the first file marker is a human-readable description, not configuration.
+Documentation: https://github.com/arran4/pull-packager#readme
+Templates and examples: https://github.com/arran4/pull-packager/tree/main/defaults
+
+Self-packaging: binary Homebrew cask and Windows Scoop manifest.
 -- config.json --
 {
   "name": "pull-packager",
   "description": "Release and pull package definitions",
   "license": "AGPL-3.0-only",
-  "targets": {"cask": {"type": "binary"}}
+  "targets": {"cask": {"type": "binary"}, "scoop": {"type": "binary"}}
 }

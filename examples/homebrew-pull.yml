@@ -1,11 +1,15 @@
 # Starter for arran4/homebrew-tap; copy only after approval.
 # List arran4/pull-packager in .pull-packaging.txtar sources.txt.
 name: Pull package files (Homebrew pilot)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 19 * * *' # 05:00 AEST / 06:00 AEDT
 permissions:
   contents: read
 jobs:
   pull:
+    if: ${{ !github.event.repository.private && (github.event_name == 'workflow_dispatch' || vars.PULL_PACKAGER_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
