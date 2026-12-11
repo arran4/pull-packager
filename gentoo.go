@@ -4,12 +4,13 @@ package pullpackager
 import (
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/url"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
 	"testing/fstest"
@@ -22,52 +23,168 @@ type SourceArchiveSupplier interface {
 	SourceArchiveURL(repository, tag string) (string, error)
 }
 
-var gentooCategoryPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+_-]*-[a-z0-9][a-z0-9+_-]*$`)
-var gentooNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+_-]*$`)
-var gentooStableVersionPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+//go:embed gentoo-licenses.json
+var gentooLicenseData []byte
+
+// G2's strict repository-qualified atom validator is currently the public
+// entry point for category/package syntax. The staging qualifier is never
+// emitted; actual category membership is checked by the receiving overlay.
+func validGentooIdentity(category, name string) bool {
+	atom := category + "/" + name
+	qualified, err := g2.QualifyAtomForRepo(atom, "staging")
+	return err == nil && qualified == atom+"::staging" &&
+		!strings.ContainsAny(atom, ":[]<>!=~") && !strings.ContainsAny(category, "/") && !strings.ContainsAny(name, "/")
+}
+
+// Accept stable Gentoo versions, not prerelease suffixes or overlay revisions.
+func stableGentooVersion(version string) bool {
+	v := g2.ParseGentooVersion(version)
+	if !v.IsValid || v.Revision != 0 || v.String() != version {
+		return false
+	}
+	for _, suffix := range v.Suffixes {
+		if suffix.Name != "p" {
+			return false
+		}
+	}
+	return true
+}
 
 func permittedEbuild(p string) bool {
 	if !fs.ValidPath(p) || strings.Contains(p, "\\") {
 		return false
 	}
 	parts := strings.Split(p, "/")
-	if len(parts) != 3 || !gentooCategoryPattern.MatchString(parts[0]) || !gentooNamePattern.MatchString(parts[1]) {
+	if len(parts) != 3 || !validGentooIdentity(parts[0], parts[1]) {
 		return false
 	}
 	vars := g2.ParseEbuildVariables(parts[2])
-	return vars["PN"] == parts[1] && gentooStableVersionPattern.MatchString(vars["PV"]) && vars["PVR"] == vars["PV"]
+	return vars["PN"] == parts[1] && stableGentooVersion(vars["PV"]) &&
+		vars["PVR"] == vars["PV"] && parts[2] == vars["PF"]+".ebuild"
 }
 
-// Convert common SPDX identifiers without guessing an unknown license grant.
-// An explicit per-target license may use Gentoo's native license expression.
+// An explicit override is already a native Gentoo license expression.
 func gentooLicense(spdx, override string) (string, error) {
-	if override != "" {
-		spdx = override
-	}
-	switch spdx {
-	case "MIT", "Apache-2.0", "ISC", "MPL-2.0", "CC0-1.0":
-		return spdx, nil
-	case "GPL-2.0-only":
-		return "GPL-2", nil
-	case "GPL-2.0-or-later":
-		return "GPL-2+", nil
-	case "GPL-3.0-only":
-		return "GPL-3", nil
-	case "GPL-3.0-or-later":
-		return "GPL-3+", nil
-	case "AGPL-3.0-only":
-		return "AGPL-3", nil
-	case "AGPL-3.0-or-later":
-		return "AGPL-3+", nil
-	case "BSD-2-Clause":
-		return "BSD-2", nil
-	case "BSD-3-Clause":
-		return "BSD", nil
-	}
 	if override != "" {
 		return override, nil
 	}
+	var mapping map[string]string
+	if err := json.Unmarshal(gentooLicenseData, &mapping); err != nil {
+		return "", fmt.Errorf("decode embedded Gentoo license mapping: %w", err)
+	}
+	if license := mapping[spdx]; license != "" {
+		return license, nil
+	}
 	return "", fmt.Errorf("Gentoo license requires explicit target override for %q", spdx)
+}
+
+// Gentoo uses the original filename decoder's keywords, not the reduced
+// cross-platform aliases used by Homebrew and other package generators.
+func gentooPlatform(a Asset, project, tag string) (Asset, error) {
+	meanings := GenerateWordMeanings(project, []string{strings.TrimPrefix(tag, "v")}, []string{tag})
+	// Go release architecture spellings that are not exact decoder aliases.
+	meanings["386"] = &FilenamePartMeaning{Keyword: "~x86"}
+	meanings["riscv64"] = &FilenamePartMeaning{Keyword: "~riscv"}
+	var osName, keyword string
+	for _, part := range DecodeFilename(GroupAndSort(meanings), a.Name) {
+		if part.ProjectName || part.Version || part.Tag {
+			continue
+		}
+		if part.OS != "" {
+			if osName != "" && osName != part.OS {
+				return a, fmt.Errorf("ambiguous OS in Gentoo asset %s", a.Name)
+			}
+			osName = part.OS
+		}
+		if part.Keyword != "" {
+			if keyword != "" && keyword != part.Keyword {
+				return a, fmt.Errorf("ambiguous architecture in Gentoo asset %s", a.Name)
+			}
+			keyword = part.Keyword
+		}
+	}
+	if a.OS == "" {
+		a.OS = osName
+	} else if osName != "" && a.OS != osName {
+		return a, fmt.Errorf("conflicting OS in Gentoo asset %s", a.Name)
+	}
+	if a.Arch != "" {
+		// Legacy generic aliases are accepted only for matching metadata.
+		arch := a.Arch
+		if arch == "intel" {
+			arch = "amd64"
+		}
+		if arch == "arm" && keyword == "~arm64" {
+			arch = "arm64"
+		}
+		meaning := meanings[arch]
+		if meaning == nil || meaning.Keyword == "" || (keyword != "" && keyword != meaning.Keyword) {
+			return a, fmt.Errorf("conflicting or unknown architecture in Gentoo asset %s", a.Name)
+		}
+		keyword = meaning.Keyword
+	}
+	a.GentooArch = strings.TrimPrefix(keyword, "~")
+	return a, nil
+}
+
+func gentooCandidateAssets(assets []Asset, project, tag string) []string {
+	var names []string
+	for _, asset := range assets {
+		a, err := gentooPlatform(asset, project, tag)
+		if err == nil && a.OS == "linux" && a.GentooArch != "" && strings.HasSuffix(a.Name, ".tar.gz") {
+			names = append(names, a.Name)
+		}
+	}
+	return names
+}
+
+func gentooBinaryDefaults(cfg *Target, assets []Asset) error {
+	if cfg.EAPI == "" {
+		cfg.EAPI = "8"
+	}
+	if cfg.EAPI != "8" {
+		return fmt.Errorf("default binary ebuild supports EAPI 8")
+	}
+	if cfg.Slot == "" {
+		cfg.Slot = "0"
+	}
+	if cfg.Restrict == nil {
+		value := "strip test"
+		cfg.Restrict = &value
+	}
+	available := map[string]bool{}
+	for _, asset := range assets {
+		available[asset.GentooArch] = true
+	}
+	if len(cfg.Keywords) == 0 {
+		for arch := range available {
+			cfg.Keywords = append(cfg.Keywords, "~"+arch)
+		}
+		sort.Strings(cfg.Keywords)
+	} else {
+		seen := map[string]bool{}
+		for _, keyword := range cfg.Keywords {
+			arch := strings.TrimPrefix(keyword, "~")
+			if !available[arch] || seen[arch] {
+				return fmt.Errorf("Gentoo keyword %q does not identify a unique selected architecture", keyword)
+			}
+			seen[arch] = true
+		}
+		if len(seen) != len(available) {
+			return fmt.Errorf("Gentoo keywords must cover every selected architecture")
+		}
+	}
+	if cfg.Dobin == nil {
+		cfg.Dobin = []string{cfg.Binary}
+	}
+	for _, items := range [][]string{cfg.Dobin, cfg.Dosbin, cfg.Dodoc, cfg.Doman} {
+		for _, item := range items {
+			if !fs.ValidPath(item) || item == "." || strings.HasPrefix(item, "-") || strings.ContainsAny(item, "\\\r\n") {
+				return fmt.Errorf("invalid Gentoo installation source %q", item)
+			}
+		}
+	}
+	return nil
 }
 
 func safeSourceURL(s string) bool {
@@ -77,7 +194,7 @@ func safeSourceURL(s string) bool {
 
 func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel ReleaseInfo, metadata Config, cfg Target, files map[string][]byte, hashes map[string]string) (File, []byte, error) {
 	fail := func(err error) (File, []byte, error) { return File{}, nil, err }
-	if !gentooCategoryPattern.MatchString(cfg.Category) {
+	if cfg.Category == "" {
 		return fail(fmt.Errorf("Gentoo requires an explicit valid category"))
 	}
 	if cfg.ID == "" {
@@ -87,7 +204,7 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 		}
 	}
 	version := strings.TrimPrefix(rel.Tag, "v")
-	if !gentooNamePattern.MatchString(cfg.ID) || !gentooStableVersionPattern.MatchString(version) || cfg.Filename != "" {
+	if !validGentooIdentity(cfg.Category, cfg.ID) || !stableGentooVersion(version) || cfg.Filename != "" {
 		return fail(fmt.Errorf("invalid Gentoo identity or non-stable version"))
 	}
 	filename := cfg.ID + "-" + version + ".ebuild"
@@ -138,7 +255,7 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 			return fail(fmt.Errorf("source-url is for source ebuilds"))
 		}
 		if len(names) == 0 {
-			names = candidateAssets(rel.Assets, "arch", "binary")
+			names = gentooCandidateAssets(rel.Assets, metadata.Name, rel.Tag)
 		}
 		if len(names) == 0 {
 			return fail(fmt.Errorf("no compatible Linux binary archives"))
@@ -164,12 +281,17 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 		if !namePattern.MatchString(a.Name) || !safeSourceURL(a.URL) {
 			return fail(fmt.Errorf("invalid Gentoo asset name or URL"))
 		}
-		a = platform(a)
 		if cfg.Type == "binary" {
-			if a.OS != "linux" || (a.Arch != "intel" && a.Arch != "arm") || platforms[a.Arch] || !strings.HasSuffix(a.Name, ".tar.gz") {
+			a, err = gentooPlatform(a, metadata.Name, rel.Tag)
+			if err != nil {
+				return fail(err)
+			}
+			if a.OS != "linux" || a.GentooArch == "" || platforms[a.GentooArch] || !strings.HasSuffix(a.Name, ".tar.gz") {
 				return fail(fmt.Errorf("unsupported or duplicate Gentoo binary asset %s", name))
 			}
-			platforms[a.Arch] = true
+			platforms[a.GentooArch] = true
+			// Preserve the generic aliases for existing custom templates.
+			a = platform(a)
 		} else {
 			cfg.SourceURL = a.URL
 		}
@@ -185,6 +307,11 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 	}
 	if cfg.SourceURL != "" && !safeSourceURL(cfg.SourceURL) {
 		return fail(fmt.Errorf("invalid source URL"))
+	}
+	if cfg.Type == "binary" {
+		if err := gentooBinaryDefaults(&cfg, assets); err != nil {
+			return fail(err)
+		}
 	}
 	d := TemplateData{Name: metadata.Name, Description: metadata.Description, Homepage: metadata.Homepage, License: license, Repository: repo, Tag: rel.Tag, Version: version, Target: cfg, Assets: assets}
 	if len(assets) != 0 {

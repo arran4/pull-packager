@@ -19,6 +19,12 @@ Target names can use an explicit build-kind suffix: cask-binary, scoop-binary, a
 
 Override a starter with the matching target-binary.tmpl member in TXTAR. Older target.tmpl overrides are accepted for binary targets. The specific template takes precedence. Virtual TXTAR paths such as cask-binary/NAME.rb.tmpl and winget-binary/installer.yaml.tmpl take precedence over legacy flat names. WinGet supports winget-binary/version.yaml.tmpl, winget-binary/installer.yaml.tmpl and winget-binary/locale.en-US.yaml.tmpl. See the [embedded templates](https://github.com/arran4/pull-packager/tree/main/defaults).
 
+## Gentoo binary starter
+
+The default template derives unstable keywords from selected Linux release archives using the filename decoder's Gentoo architecture vocabulary. Select assets explicitly when several archives target the same architecture. Override `keywords` to choose stable keywords only when the corresponding selected architectures are supported; the list must cover the selected architectures exactly.
+
+Optional target fields: `slot` (default `0`), `eapi` (currently `8`), `restrict` (default `strip test`, empty string disables restrictions), `iuse`, `build-dependencies` (BDEPEND), `compile-dependencies` (DEPEND), and `runtime-dependencies` (RDEPEND). Installation lists `dobin`, `dosbin`, `dodoc`, and `doman` use archive-relative paths; omit `dobin` to install the configured binary, or set it to an empty list to disable that default. For more complex build/install phases, supply a custom template. Native Gentoo license expressions can be set per target; automatic SPDX conversion uses a deliberately finite embedded mapping and refuses unknown expressions. The candidate uses literal supplier URLs and `${P}`-qualified distfile names. Category membership, eclass-aware validation, revisions, Manifest and publication belong to later overlay integration.
+
 ## Action
 
 | Input | Purpose |
