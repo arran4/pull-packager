@@ -67,6 +67,7 @@ type Target struct {
 	Category    string   `json:"category"`
 	Filename    string   `json:"filename"`
 	Branch      string   `json:"branch"`
+	FlatpakAssets map[string]string `json:"flatpak-assets,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
@@ -400,6 +401,16 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		flatpakTemplate := files["flatpak-binary/manifest.json.tmpl"]
 		names := cfg.Assets
+		var explicitFlatpakPlatforms map[string]string
+		if len(cfg.FlatpakAssets) != 0 {
+			if target != "flatpak" || len(names) != 0 || cfg.Asset != "" {
+				return fmt.Errorf("flatpak-assets requires Flatpak and is mutually exclusive with asset/assets")
+			}
+			names, explicitFlatpakPlatforms, err = selectFlatpakAssets(rel.Assets, cfg.FlatpakAssets)
+			if err != nil {
+				return err
+			}
+		}
 		if cfg.Asset != "" {
 			if len(names) > 0 {
 				return fmt.Errorf("asset and assets are mutually exclusive")
@@ -435,6 +446,18 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 				return e
 			}
 			a = platform(a)
+			if arch, ok := explicitFlatpakPlatforms[a.Name]; ok {
+				if a.OS != "" && a.OS != "linux" {
+					return fmt.Errorf("Flatpak asset %s is not Linux", a.Name)
+				}
+				if a.Arch != "" {
+					detected, e := flatpakArchitecture(a)
+					if e != nil || detected != arch {
+						return fmt.Errorf("Flatpak asset %s architecture conflicts with %s", a.Name, arch)
+					}
+				}
+				a.OS, a.Arch = "linux", arch
+			}
 			if cfg.Type == "binary" && target != "flatpak" {
 				valid := (target == "cask" || target == "homebrew") && (a.OS == "macos" || a.OS == "linux") || (target == "scoop" || target == "winget" || target == "chocolatey") && a.OS == "windows" || (target == "arch" || target == "nix") && a.OS == "linux"
 				key := a.OS + "/" + a.Arch
