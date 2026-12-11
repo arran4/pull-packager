@@ -16,5 +16,5 @@ for format in deb rpm apk pkg.tar.zst; do
       if [[ "$arch" != amd64 ]]; then echo "Arch Linux official container only tested on AMD64"; continue; fi
       image=archlinux:base; install='pacman -U --noconfirm "/packages/$1"'; remove='pacman -R --noconfirm pull-packager';;
   esac
-  docker run --rm --network none -v "$dir:/packages:ro" "$image" sh -euc "$install; pull-packager help; $remove; ! command -v pull-packager" sh "$file"
+  docker run --rm --network none -v "$dir:/packages:ro" "$image" sh -euc "$install; pull-packager help; $remove; hash -r; test ! -e /usr/bin/pull-packager; ! command -v pull-packager" sh "$file"
 done
