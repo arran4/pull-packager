@@ -99,3 +99,21 @@ func TestFlatpakPaths(t *testing.T) {
 		t.Fatal("rejected metadata path")
 	}
 }
+
+func TestFlatpakAssetSelectors(t *testing.T) {
+	assets := []Asset{{Name: "flutter_google_datastore-0.1.49-linux.zip"}, {Name: "flutter_google_datastore-0.1.49-windows.zip"}}
+	names, platforms, err := selectFlatpakAssets(assets, map[string]string{"x86_64": "flutter_google_datastore-*-linux.zip"})
+	if err != nil || len(names) != 1 || platforms[names[0]] != "x86_64" {
+		t.Fatalf("names=%v platforms=%v error=%v", names, platforms, err)
+	}
+	for _, selectors := range []map[string]string{
+		{"x86_64": "*.zip"},
+		{"aarch64": "missing-*.zip"},
+		{"x86_64": "*-linux.zip", "aarch64": "*-linux.zip"},
+		{"riscv64": "*-linux.zip"},
+	} {
+		if _, _, err := selectFlatpakAssets(assets, selectors); err == nil {
+			t.Fatalf("accepted %v", selectors)
+		}
+	}
+}
