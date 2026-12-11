@@ -11,7 +11,7 @@ jobs:
     steps:
       - run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak
+          sudo apt-get install -y flatpak dbus-daemon
       - name: Discover and retrieve a real public OCI Flatpak without Pages
         shell: bash
         run: |
@@ -25,11 +25,12 @@ jobs:
           curl -fsSL "$base/index/static" -o "$RUNNER_TEMP/index.json"
           jq -e '.Registry == "https://ghcr.io"' "$RUNNER_TEMP/index.json"
           flatpak --version
-          flatpak remote-add --user --no-gpg-verify probe "oci+$base"
+          flatpak remote-add --user --no-gpg-verify --authenticator-name=org.flatpak.Authenticator.Oci probe "oci+$base"
           flatpak remote-ls --user --app --columns=application probe | tee "$RUNNER_TEMP/apps"
           grep -Fx org.tunaos.tavern "$RUNNER_TEMP/apps"
-          flatpak remote-info --user probe org.tunaos.tavern
-          flatpak install --user --noninteractive --no-deps --no-related probe org.tunaos.tavern
+          # remote-info has a documented OCI token-handshake limitation; test
+          # the real install path with an OCI authenticator and D-Bus session.
+          dbus-run-session -- flatpak install --user --noninteractive --no-deps --no-related probe org.tunaos.tavern
           flatpak info --user org.tunaos.tavern
           flatpak uninstall --user --noninteractive org.tunaos.tavern
           flatpak remote-delete --user probe
