@@ -49,16 +49,53 @@ The default opens a PR when package files change. Give the publishing job conten
 
 ## Install the CLI
 
-Download a matching archive from [GitHub Releases](https://github.com/arran4/pull-packager/releases). For Homebrew or Scoop:
+Download the archive for your operating system and architecture from [GitHub Releases](https://github.com/arran4/pull-packager/releases) and verify its SHA-256 checksum before extracting the executable.
+
+### Homebrew (Linux and macOS)
 
 ~~~sh
 brew install --cask arran4/tap/pull-packager
 ~~~
 
+### Scoop (Windows)
+
 ~~~powershell
 scoop bucket add scoop-bucket https://github.com/arran4/scoop-bucket
 scoop install scoop-bucket/pull-packager
 ~~~
+
+### Arch Linux
+
+~~~sh
+git clone https://github.com/arran4/arch-packages.git
+cd arch-packages/packages/pull-packager
+makepkg -si
+~~~
+
+Review the PKGBUILD before building and run makepkg as an unprivileged user. This is a recipe repository, not a pacman binary repository.
+
+### Nix (Linux)
+
+~~~sh
+git clone https://github.com/arran4/nix-packages.git
+cd nix-packages
+nix profile install --impure --expr 'let pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/nixos-unstable") {}; in pkgs.callPackage ./packages/pull-packager/default.nix {}'
+~~~
+
+This uses the Nix CLI with flakes and nix-command enabled. The repository contains expressions, not a binary cache.
+
+### Build from source
+
+Use Go 1.26 or later and the Go Subcommand generator pinned by the repository:
+
+~~~sh
+git clone https://github.com/arran4/pull-packager.git
+cd pull-packager
+go generate ./...
+go build -o pull-packager ./cmd/pull-packager
+~~~
+
+The generated command-line source is not committed, so run generation before building. Prebuilt releases do not require Go or the generator.
 
 Use `pull-packager hydrate config --kind producer` or `--kind receiver` to print example TXTAR configurations. Templates are also [available directly](https://github.com/arran4/pull-packager/tree/main/defaults).
 
