@@ -1,0 +1,24 @@
+# Starter for arran4/homebrew-tap; copy only after approval.
+# List arran4/pull-packager in .pull-packaging.txtar sources.txt.
+name: Pull package files (Homebrew pilot)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: arran4/pull-packager@main
+        with:
+          mode: pull
+          target: homebrew
+      - name: Check candidate
+        run: |
+          test -s candidate/Casks/pull-packager.rb
+          ruby -c candidate/Casks/pull-packager.rb
+          diff -u /dev/null candidate/Casks/pull-packager.rb || test "$?" -eq 1
+      # Native cask install/run checks on Linux and macOS, and reviewed
+      # reconciliation, are separate acceptance steps before publication.

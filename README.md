@@ -27,7 +27,7 @@ Example application packaging.
 }
 ```
 
-Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, richer automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names are optional when exactly one platform-specific candidate matches. Binary casks (type: binary) accept multiple Linux/macOS archives and generate platform-specific URL/checksum blocks. Package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets is the inventory. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the index is named pull-packager.json.
+Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, richer automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names are optional when exactly one platform-specific candidate matches. Binary casks (type: binary) accept multiple Linux/macOS archives and generate platform-specific URL/checksum blocks. Package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets contains the selected hashed assets. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the index is named pull-packager.json.
 
 After uploading application assets into an existing draft, run:
 ```yaml
@@ -59,12 +59,17 @@ The target belongs in the Action, not sources.txt. Pull stages files into a new 
 The embedded defaults/config.json supplies schema version 1 and an empty targets map. User config.json is overlaid on it; unsupported versions fail. Embedded starter files are directly downloadable from defaults/ in the repository.
 
 ```sh
+pull-packager hydrate config --kind defaults # show default JSON
 pull-packager hydrate config --kind producer > .pull-packaging.txtar
 pull-packager hydrate config --kind receiver > .pull-packaging.txtar
 pull-packager hydrate package --target cask-binary > cask.tmpl
 ```
 
 Choose one configuration example; these shell redirections overwrite the output file. The template output is intended for inclusion as a target override in TXTAR. The configuration for this repository itself demonstrates a multi-platform binary cask.
+
+## Homebrew pilot
+
+After the first stable public release, the tap can list `arran4/pull-packager` in `sources.txt` and use the manual [Homebrew pilot workflow](examples/homebrew-pull.yml). It stages only; review the resulting Casks/pull-packager.rb, test it on Linux and macOS, and commit to the tap separately with owner approval. Existing casks and publishing workflows remain untouched.
 
 ## Development
 

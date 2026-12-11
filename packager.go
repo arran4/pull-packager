@@ -245,7 +245,7 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
    index.Files=append(index.Files,File{target,selected.Name,dest,selected.SHA256});continue
   }
   d:=TemplateData{c.Name,c.Description,c.Homepage,c.License,repo,rel.Tag,strings.TrimPrefix(rel.Tag,"v"),cfg,selectedAssets,selected}
-  // Only the selected artifact is hashed. The asset helper exposes the inventory.
+  // The selected assets are hashed before template rendering.
   
   recipe,ok:=recipes[target];if !ok{return fmt.Errorf("no starter recipe for %s",target)}
   templateName:=target+".tmpl"
@@ -330,7 +330,7 @@ func readConfig(files map[string][]byte)(Config,error){
 //   kind: --kind (default: "producer")
 func HydrateConfig(kind string)error{
  name:="defaults/"+kind+".txtar"
- if kind!="producer"&&kind!="receiver"{return fmt.Errorf("unknown example %q",kind)}
+ if kind=="defaults"{name="defaults/config.json"}else if kind!="producer"&&kind!="receiver"{return fmt.Errorf("unknown example %q",kind)}
  b,err:=defaults.ReadFile(name);if err!=nil{return err};_,err=os.Stdout.Write(b);return err
 }
 
