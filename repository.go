@@ -16,8 +16,8 @@ import (
 
 type RepositoryTemplate struct {
 	Target, Repository, Version, Publication, Schedule string
-	Title, Layout, Runner, Tap                           string
-	Sources                                              []string
+	Title, Layout, Runner, Tap                         string
+	Sources                                            []string
 }
 
 var repositoryTemplates = map[string]RepositoryTemplate{
@@ -66,10 +66,10 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		files["Formula/.gitkeep"] = nil
 	}
 	names := map[string]string{
-		"readme.tmpl":      "README.md",
-		"config.tmpl":      ".pull-packaging.txtar",
-		"pull.tmpl":        ".github/workflows/pull.yml",
-		"verify.tmpl":      ".github/workflows/verify.yml",
+		"readme.tmpl": "README.md",
+		"config.tmpl": ".pull-packaging.txtar",
+		"pull.tmpl":   ".github/workflows/pull.yml",
+		"verify.tmpl": ".github/workflows/verify.yml",
 	}
 	for source, dest := range names {
 		body, err := defaults.ReadFile("defaults/repository/" + source)
