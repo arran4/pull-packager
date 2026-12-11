@@ -3,7 +3,7 @@ Text before the first file marker is a human-readable description, not configura
 Documentation: https://github.com/arran4/pull-packager#readme
 Templates and examples: https://github.com/arran4/pull-packager/tree/main/defaults
 
-Self-packaging: preserve the binary targets and explicitly opt into the verified x86_64 Flatpak. Repository metadata supplies license, name and description when available.
+Self-packaging: preserve the supported binary targets, stage Gentoo ebuilds, and opt into the verified x86_64 Flatpak.
 -- config.json --
 {
   "description": "Release and pull package definitions",
@@ -15,6 +15,10 @@ Self-packaging: preserve the binary targets and explicitly opt into the verified
     "nix": {},
     "winget": {},
     "chocolatey": {},
+    "ebuild-binary": {
+      "category": "app-misc",
+      "runtime-dependencies": "dev-util/github-cli"
+    },
     "flatpak": {
       "id": "io.github.arran4.PullPackager",
       "branch": "master",

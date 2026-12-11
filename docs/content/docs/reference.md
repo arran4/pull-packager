@@ -15,9 +15,23 @@ The default configuration version is 1. The producer JSON overrides embedded def
 
 Target metadata fields name, description, homepage and license override the corresponding global values only when supplied. An omitted or empty field inherits the global value. The executable name remains independent (binary). Target keys: id, asset (one exact release asset name), assets (selected names), type, binary (executable name), filename, category. The application version comes from the release tag.
 
-Target names can use an explicit build-kind suffix: cask-binary, scoop-binary, arch-binary, nix-binary, winget-binary or homebrew-binary. An unsuffixed key defaults to binary; type may also be specified explicitly. Do not configure two aliases for the same variant. Source packaging is not supported yet; explicit source selections fail rather than silently generating binary metadata. Flatpak requires a native bundle. Package names follow each ecosystem's rules, not the variant key.
+Target names can use an explicit build-kind suffix: cask-binary, scoop-binary, arch-binary, nix-binary, winget-binary or homebrew-binary. An unsuffixed key defaults to binary; type may also be specified explicitly. Do not configure two aliases for the same variant. Gentoo ebuild source and binary variants require explicit selection and a category. A source variant requires the application-specific TXTAR member ebuild-source/ebuild.tmpl; its source-url can override the supplier's tagged archive URL, or select an exact source release asset. Binary uses the -bin package name by default. The generated ebuild is staged only: Manifest reconciliation and revision handling are required before overlay publication. Flatpak bundle transport is explicit opt-in. Other source packaging is not supported yet. Package names follow each ecosystem's rules, not the variant key.
 
 Override a starter with the matching target-binary.tmpl member in TXTAR. Older target.tmpl overrides are accepted for binary targets. The specific template takes precedence. Virtual TXTAR paths such as cask-binary/NAME.rb.tmpl and winget-binary/installer.yaml.tmpl take precedence over legacy flat names. WinGet supports winget-binary/version.yaml.tmpl, winget-binary/installer.yaml.tmpl and winget-binary/locale.en-US.yaml.tmpl. See the [embedded templates](https://github.com/arran4/pull-packager/tree/main/defaults).
+
+## Gentoo binary starter
+
+The default template derives unstable keywords from selected Linux release archives using the filename decoder's Gentoo architecture vocabulary. Select assets explicitly when several archives target the same architecture. Override `keywords` to choose stable keywords only when the corresponding selected architectures are supported; the list must cover the selected architectures exactly.
+
+Optional target fields: `slot` (default `0`), `eapi` (currently `8`), `restrict` (default `strip test`, empty string disables restrictions), `iuse`, `build-dependencies` (BDEPEND), `compile-dependencies` (DEPEND), and `runtime-dependencies` (RDEPEND). Installation lists `dobin`, `dosbin`, `dodoc`, and `doman` use archive-relative paths; omit `dobin` to install the configured binary, or set it to an empty list to disable that default. For more complex build/install phases, supply a custom template. Native Gentoo license expressions can be set per target; automatic SPDX conversion uses a deliberately finite embedded mapping and refuses unknown expressions. The candidate uses literal supplier URLs and `${P}`-qualified distfile names. Category membership, eclass-aware validation, revisions, Manifest and publication belong to later overlay integration.
+
+### When to provide an ebuild
+
+The starter covers Linux tar.gz archives with one selected archive per architecture, archive-relative installation paths and ordinary executable, documentation and manual-page installation. It does not compile the archive. Archive layouts are not inspected by the starter: the producer must supply correct paths. Use a custom `ebuild-binary/ebuild.tmpl` when the archive needs bespoke install steps, unpacking or different destinations. Supply `ebuild-source/ebuild.tmpl` for source builds; there is no generic source recipe.
+
+Binary overrides currently retain the same asset selection and static SRC_URI constraints as the starter. Overrides involving inherited eclasses, unsupported archive formats, multiple same-architecture archives, auxiliary files or non-authoritative source lists are not fully supported yet. A staged candidate is not proof that Portage can install every selected architecture.
+
+The starter is intentionally limited pending the released shared [Gentoo overlay publisher library](https://github.com/arran4/gentoo-overlay-publisher/pull/15). [Pull Packager #69](https://github.com/arran4/pull-packager/issues/69) tracks adoption of that library, expansion of the override contract and removal of the temporary local install planning. No new competing installation engine is planned. [G2 #650](https://github.com/arran4/g2/issues/650) tracks the public identity validator; [#6](https://github.com/arran4/pull-packager/issues/6) tracks receiver-side publication.
 
 ## Action
 
@@ -42,6 +56,7 @@ pull-packager hydrate config --kind producer
 pull-packager hydrate config --kind receiver
 pull-packager hydrate config --kind defaults
 pull-packager hydrate package --target cask-binary
+pull-packager hydrate package --target ebuild-binary
 ~~~
 
 ## Target support
@@ -51,6 +66,7 @@ pull-packager hydrate package --target cask-binary
 | Homebrew cask, Scoop | Binary archives; tested self-package |
 | Homebrew formula, Arch, Nix, WinGet | Binary starter templates; native validation required |
 | Flatpak | Existing native bundle transport |
-| Chocolatey, Gentoo source/binary | Not supported yet |
+| Chocolatey | Checked Windows ZIP install recipes |
+| Gentoo source/binary | Explicit ebuild generation and staging; overlay publication not yet supported |
 
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
