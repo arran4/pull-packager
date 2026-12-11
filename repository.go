@@ -17,18 +17,21 @@ import (
 
 type RepositoryTemplate struct {
 	Target, Repository, Version, Publication, Schedule string
-	Title, Layout, Runner, Tap, Bucket                 string
+	Title, Layout, Runner, Tap, Bucket, CatalogueURL   string
 	Sources                                            []string
+
+	CatalogueAction  string
+	CatalogueWrapped bool
 }
 
 var repositoryTemplates = map[string]RepositoryTemplate{
 	"homebrew":   {Title: "Homebrew tap", Layout: "Casks", Runner: "macos-latest"},
 	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest"},
-	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest"},
+	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest", CatalogueAction: "arran4/arch-site-action@latest"},
 	"nix":        {Title: "Nix package expressions", Layout: "packages", Runner: "ubuntu-latest"},
-	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest"},
-	"flatpak":    {Title: "Flatpak bundle intake", Layout: "bundles", Runner: "ubuntu-latest"},
-	"chocolatey": {Title: "Chocolatey package recipes", Layout: "packages", Runner: "windows-latest"},
+	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest", CatalogueAction: "arran4/fork-winget-search@latest", CatalogueWrapped: true},
+	"flatpak":    {Title: "Signed Flatpak catalogue", Layout: "manifests", Runner: "ubuntu-latest"},
+	"chocolatey": {Title: "Chocolatey package recipes", Layout: "packages", Runner: "windows-latest", CatalogueAction: "arran4/chocolatey-site-action@latest"},
 }
 
 var actionVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$`)
@@ -55,8 +58,8 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	default:
 		return nil, fmt.Errorf("invalid publication mode")
 	}
-	if data.Target == "flatpak" && data.Publication != "stage" {
-		return nil, fmt.Errorf("%s requires separate native publication; use stage", data.Target)
+	if data.Target == "flatpak" && data.Publication != "stage" && data.Publication != "create-pr" {
+		return nil, fmt.Errorf("Flatpak requires stage or create-pr publication")
 	}
 	data.Title, data.Layout, data.Runner = profile.Title, profile.Layout, profile.Runner
 	data.Bucket = path.Base(data.Repository)
@@ -77,6 +80,23 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		"pull.tmpl":   ".github/workflows/pull.yml",
 		"verify.tmpl": ".github/workflows/verify.yml",
 	}
+	if data.Target == "flatpak" {
+		owner, name, _ := strings.Cut(data.Repository, "/")
+		data.CatalogueURL = "https://" + owner + ".github.io/" + name + "/"
+		catalogue := map[string]any{"remote_name": owner + "-" + name, "repo_title": data.Title, "pages_url": strings.TrimSuffix(data.CatalogueURL, "/"), "apps": []any{}}
+		body, err := flatpakJSON(catalogue)
+		if err != nil {
+			return nil, err
+		}
+		files["aetherpak.yaml"] = body
+		files["flatpak/apps/.gitkeep"] = nil
+	}
+	data.CatalogueAction, data.CatalogueWrapped = profile.CatalogueAction, profile.CatalogueWrapped
+	if data.CatalogueAction != "" {
+		owner, name, _ := strings.Cut(data.Repository, "/")
+		data.CatalogueURL = "https://" + owner + ".github.io/" + name + "/"
+		names["pages.tmpl"] = ".github/workflows/pages.yml"
+	}
 	for source, dest := range names {
 		body, err := defaults.ReadFile("defaults/repository/" + source)
 		if err != nil {
@@ -94,6 +114,24 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 			return nil, err
 		}
 		files[dest] = buf.Bytes()
+	}
+	if data.Target == "flatpak" && data.Publication == "create-pr" {
+		raw, err := defaults.ReadFile("defaults/flatpak-receiver.tmpl")
+		if err != nil {
+			return nil, err
+		}
+		workflow := strings.ReplaceAll(string(raw), ".github/workflows/flatpak.yml", ".github/workflows/pull.yml")
+		workflow = strings.ReplaceAll(workflow, "arran4/pull-packager@main", "arran4/pull-packager@" + data.Version)
+		workflow = strings.ReplaceAll(workflow, "vars.PULL_PACKAGER_VERSION != '' && ", "")
+		workflow = strings.ReplaceAll(workflow, "${{ vars.PULL_PACKAGER_VERSION }}", data.Version)
+		workflow = strings.ReplaceAll(workflow, " and PULL_PACKAGER_VERSION to a compatible tagged release", "")
+		schedule, err := json.Marshal(data.Schedule)
+		if err != nil {
+			return nil, err
+		}
+		workflow = strings.ReplaceAll(workflow, "'17 19 * * *'", string(schedule))
+		files[".github/workflows/pull.yml"] = []byte(workflow)
+		delete(files, ".github/workflows/verify.yml")
 	}
 	return files, nil
 }
