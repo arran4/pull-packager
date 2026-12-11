@@ -2,7 +2,7 @@ name: Pull Packager
 description: Render and release package files or stage files from upstream releases
 inputs:
   mode:
-    description: release or pull
+    description: release, pull, or publish (previously staged candidate)
     required: true
   target:
     description: Destination target (pull mode)
@@ -22,6 +22,9 @@ inputs:
   version:
     description: Release tag or latest
     default: latest
+  publish-mode:
+    description: stage, commit, create-pr, create-tag, or create-release
+    default: stage
   build-from-source:
     description: Compile from the checked-out Action revision instead of downloading a release
     default: 'false'
@@ -32,7 +35,7 @@ runs:
   using: composite
   steps:
     - uses: actions/setup-go@v7
-      if: ${{ inputs.build-from-source == 'true' }}
+      if: ${{ inputs.mode != 'publish' && inputs.build-from-source == 'true' }}
       with:
         go-version-file: ${{ github.action_path }}/go.mod
         cache: ${{ inputs.cache == 'true' }}
@@ -46,7 +49,7 @@ runs:
         go generate ./...
         go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
     - name: Install released executable
-      if: ${{ inputs.build-from-source != 'true' }}
+      if: ${{ inputs.mode != 'publish' && inputs.build-from-source != 'true' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -69,6 +72,7 @@ runs:
         tar -xzf "$archive" pull-packager
         install -m 0755 pull-packager "$RUNNER_TEMP/pull-packager"
     - name: Run
+      if: ${{ inputs.mode != 'publish' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -88,3 +92,13 @@ runs:
           *) echo 'Invalid mode' >&2; exit 1;;
         esac
         "$RUNNER_TEMP/pull-packager" "${args[@]}"
+
+    - name: Publish staged packages
+      if: ${{ (inputs.mode == 'pull' || inputs.mode == 'publish') && inputs.publish-mode != 'stage' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PUBLICATION_MODE: ${{ inputs.publish-mode }}
+        TARGET: ${{ inputs.target }}
+        OUTPUT: ${{ inputs.output }}
+      run: bash "$GITHUB_ACTION_PATH/publish.sh"
