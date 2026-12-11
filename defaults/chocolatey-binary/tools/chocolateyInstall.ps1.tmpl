@@ -1,0 +1,14 @@
+$ErrorActionPreference = 'Stop'
+$toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
+$arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+switch ($arch) {
+{{range .Assets}}  '{{if eq .Arch "intel"}}X64{{else}}Arm64{{end}}' {
+    $url = {{psQuote .URL}}
+    $checksum = {{psQuote .SHA256}}
+  }
+{{end}}  default { throw "Unsupported architecture: $arch" }
+}
+Install-ChocolateyZipPackage -PackageName {{psQuote .Target.ID}} -Url $url -Checksum $checksum -ChecksumType 'sha256' -UnzipLocation $toolsDir
+if (-not (Test-Path (Join-Path $toolsDir {{psQuote (printf "%s.exe" .Target.Binary)}}) -PathType Leaf)) {
+  throw 'Expected executable missing from downloaded archive'
+}
