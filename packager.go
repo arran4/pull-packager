@@ -54,13 +54,17 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
-	Assets   []string `json:"assets"`
-	Binary   string   `json:"binary"`
-	ID       string   `json:"id"`
-	Asset    string   `json:"asset"`
-	Type     string   `json:"type"`
-	Category string   `json:"category"`
-	Filename string   `json:"filename"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Homepage    string   `json:"homepage"`
+	License     string   `json:"license"`
+	Assets      []string `json:"assets"`
+	Binary      string   `json:"binary"`
+	ID          string   `json:"id"`
+	Asset       string   `json:"asset"`
+	Type        string   `json:"type"`
+	Category    string   `json:"category"`
+	Filename    string   `json:"filename"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
@@ -366,6 +370,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return e
 		}
 		cfg.Type = kind
+		metadata := targetMetadata(c, cfg)
 		if kind == "source" {
 			return fmt.Errorf("%s-source: source packaging is not supported yet", target)
 		}
@@ -373,9 +378,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return fmt.Errorf("ebuild packaging is not supported yet")
 		}
 		if cfg.ID == "" {
-			cfg.ID = c.Name
+			cfg.ID = metadata.Name
 			if target == "winget" {
-				cfg.ID = strings.Split(repo, "/")[0] + "." + c.Name
+				cfg.ID = strings.Split(repo, "/")[0] + "." + metadata.Name
 			}
 		}
 		if cfg.Binary == "" {
@@ -440,7 +445,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if target == "flatpak" && len(selectedAssets) > 1 {
 			return fmt.Errorf("multiple Flatpak bundles not yet supported")
 		}
-		if (target == "arch" || target == "winget") && c.License == "" {
+		if (target == "arch" || target == "winget") && metadata.License == "" {
 			if automatic {
 				fmt.Fprintf(os.Stderr, "Skipping %s: license not detected\n", target)
 				continue
@@ -458,7 +463,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			index.Files = append(index.Files, File{target, selected.Name, dest, selected.SHA256})
 			continue
 		}
-		d := TemplateData{c.Name, c.Description, c.Homepage, c.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected}
+		d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected}
 		// The selected assets are hashed before template rendering.
 
 		recipe, ok := recipes[target]
@@ -495,6 +500,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 				}
 			}
 			if b, ok := files[part.Template]; ok {
+				bodyBytes = b
+			}
+			if b, ok := files[prefixedTemplate(target, kind, part.Template, part.Filename)]; ok {
 				bodyBytes = b
 			}
 			body := string(bodyBytes)

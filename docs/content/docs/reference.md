@@ -13,11 +13,11 @@ The default configuration version is 1. The producer JSON overrides embedded def
 | targets | Map of target variants; omit for automatic compatible binary targets |
 | version | Configuration schema version (1), not application version |
 
-Target keys: id, asset (one exact release asset name), assets (selected names), type, binary (executable name), filename, category. The application version comes from the release tag.
+Target metadata fields name, description, homepage and license override the corresponding global values only when supplied. An omitted or empty field inherits the global value. The executable name remains independent (binary). Target keys: id, asset (one exact release asset name), assets (selected names), type, binary (executable name), filename, category. The application version comes from the release tag.
 
 Target names can use an explicit build-kind suffix: cask-binary, scoop-binary, arch-binary, nix-binary, winget-binary or homebrew-binary. An unsuffixed key defaults to binary; type may also be specified explicitly. Do not configure two aliases for the same variant. Source packaging is not supported yet; explicit source selections fail rather than silently generating binary metadata. Flatpak requires a native bundle. Package names follow each ecosystem's rules, not the variant key.
 
-Override a starter with the matching target-binary.tmpl member in TXTAR. Older target.tmpl overrides are accepted for binary targets. The specific template takes precedence. See the [embedded templates](https://github.com/arran4/pull-packager/tree/main/defaults).
+Override a starter with the matching target-binary.tmpl member in TXTAR. Older target.tmpl overrides are accepted for binary targets. The specific template takes precedence. Virtual TXTAR paths such as cask-binary/NAME.rb.tmpl and winget-binary/installer.yaml.tmpl take precedence over legacy flat names. WinGet supports winget-binary/version.yaml.tmpl, winget-binary/installer.yaml.tmpl and winget-binary/locale.en-US.yaml.tmpl. See the [embedded templates](https://github.com/arran4/pull-packager/tree/main/defaults).
 
 ## Action
 
