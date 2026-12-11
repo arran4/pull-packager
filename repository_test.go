@@ -26,8 +26,17 @@ func TestHydrateRepository(t *testing.T) {
 				if !exists {
 					t.Fatal("missing catalogue workflow")
 				}
+				wantAction := "arran4/arch-site-action@latest"
+				otherAction := "arran4/chocolatey-site-action@latest"
+				if target == "chocolatey" {
+					wantAction, otherAction = otherAction, wantAction
+				}
+				if strings.Contains(string(pages), otherAction) || strings.Count(string(pages), "-site-action@") != 1 {
+					t.Fatal("catalogue workflow must select exactly one supported site action")
+				}
 				for _, want := range []string{
-					"arran4/" + target + "-site-action@v0.1.1",
+					wantAction,
+					"branches: [main, test, 'test/**']",
 					"pull_request:",
 					"workflow_dispatch:",
 					"schedule:",
