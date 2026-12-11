@@ -78,6 +78,28 @@ func gentooLicense(spdx, override string) (string, error) {
 	return "", fmt.Errorf("Gentoo license requires explicit target override for %q", spdx)
 }
 
+// The shared decoder also recognises prefixes. Require a complete filename
+// token before using its result to advertise a binary architecture or OS.
+func gentooFilenameToken(filename, token string) bool {
+	if token == "" {
+		return false
+	}
+	for offset := 0; offset < len(filename); {
+		i := strings.Index(filename[offset:], token)
+		if i < 0 {
+			return false
+		}
+		i += offset
+		end := i + len(token)
+		if (i == 0 || strings.ContainsRune("-_.", rune(filename[i-1]))) &&
+			(end == len(filename) || strings.ContainsRune("-_.", rune(filename[end]))) {
+			return true
+		}
+		offset = i + 1
+	}
+	return false
+}
+
 // Gentoo uses the original filename decoder's keywords, not the reduced
 // cross-platform aliases used by Homebrew and other package generators.
 func gentooPlatform(a Asset, project, tag string) (Asset, error) {
@@ -87,7 +109,7 @@ func gentooPlatform(a Asset, project, tag string) (Asset, error) {
 	meanings["riscv64"] = &FilenamePartMeaning{Keyword: "~riscv"}
 	var osName, keyword string
 	for _, part := range DecodeFilename(GroupAndSort(meanings), a.Name) {
-		if part.ProjectName || part.Version || part.Tag {
+		if part.ProjectName || part.Version || part.Tag || !gentooFilenameToken(a.Name, part.Captured) {
 			continue
 		}
 		if part.OS != "" {

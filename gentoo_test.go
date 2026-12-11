@@ -183,3 +183,25 @@ func TestGentooBinaryArchitecturesAndConfiguration(t *testing.T) {
 		}
 	})
 }
+
+func TestGentooPlatform(t *testing.T) {
+	for _, tc := range []struct {
+		name, os, arch string
+	}{
+		{"app_1.0_linux_amd64.tar.gz", "linux", "amd64"},
+		{"app_1.0_linux_arm64.tar.gz", "linux", "arm64"},
+		{"app_1.0_linux_386.tar.gz", "linux", "x86"},
+		{"app_1.0_linux_riscv64.tar.gz", "linux", "riscv"},
+		{"app_1.0_linux_powerpc64le.tar.gz", "linux", "ppc64"},
+		{"app_1.0_linux_amd64unknown.tar.gz", "linux", ""},
+		{"app_1.0_linux_mips64.tar.gz", "linux", ""},
+		{"app_1.0_linux_arm64ec.tar.gz", "linux", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, err := gentooPlatform(Asset{Name: tc.name}, "app", "v1.0")
+			if err != nil || a.OS != tc.os || a.GentooArch != tc.arch {
+				t.Fatalf("platform = %q/%q, %v; want %q/%q", a.OS, a.GentooArch, err, tc.os, tc.arch)
+			}
+		})
+	}
+}
