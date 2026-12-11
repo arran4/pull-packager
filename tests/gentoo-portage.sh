@@ -7,7 +7,7 @@ printf '%s\n' pull-packager-smoke > "$overlay/profiles/repo_name"
 printf '%s\n' 8 > "$overlay/profiles/eapi"
 printf '%s\n' app-misc > "$overlay/profiles/categories"
 printf '%s\n' 'masters = gentoo' 'thin-manifests = true' 'manifest-hashes = BLAKE2B SHA512' 'manifest-required-hashes = BLAKE2B SHA512' > "$overlay/metadata/layout.conf"
-PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilot -v .
+PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilot
 for version in 0.0.8 0.0.9; do
   asset="pull-packager_${version}_linux_amd64.tar.gz"
   gh release download "v$version" --repo arran4/pull-packager --pattern "$asset" --output "$distfiles/pull-packager-bin-$version-$asset"
@@ -44,8 +44,7 @@ docker run --rm --volumes-from "$container:ro" \
     done
     emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-source-smoke-1.0.0::pull-packager-smoke"
     /usr/bin/pull-packager-source-smoke | grep -Fx "source smoke"
-  '
- -v .
+  ' -v .
 for version in 0.0.8 0.0.9; do
   asset="pull-packager_${version}_linux_amd64.tar.gz"
   gh release download "v$version" --repo arran4/pull-packager --pattern "$asset" --output "$distfiles/pull-packager-bin-$version-$asset"
