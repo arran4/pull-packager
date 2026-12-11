@@ -28,7 +28,7 @@ type goReleaserBuild struct {
 }
 
 type goReleaserArchive struct {
-	IDs []string `yaml:"ids"`
+	IDs    []string `yaml:"ids"`
 	Builds []string `yaml:"builds"`
 }
 
