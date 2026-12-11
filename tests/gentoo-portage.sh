@@ -17,7 +17,8 @@ printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("binary smoke"); retur
 cc -o "$binary/binary-smoke" "$binary/binary-smoke.c"
 printf '%s\n' 'all:' $'\tfalse' > "$binary/Makefile"
 tar -C "$binary" -czf "$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" binary-smoke Makefile
-PULL_PACKAGER_GENTOO_ARCHIVE="$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilotsrc="$RUNNER_TEMP/source"
+PULL_PACKAGER_GENTOO_ARCHIVE="$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilot$' -v .
+src="$RUNNER_TEMP/source"
 mkdir -p "$src/pull-packager-source-smoke-1.0.0"
 printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("source smoke"); return 0; }' > "$src/pull-packager-source-smoke-1.0.0/main.c"
 printf '%s\n' 'all: pull-packager-source-smoke' 'pull-packager-source-smoke: main.c' $'\t$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<' > "$src/pull-packager-source-smoke-1.0.0/Makefile"
