@@ -1,0 +1,66 @@
+{
+  "app-id": "io.github.arran4.PullPackager",
+  "runtime": "org.freedesktop.Platform",
+  "runtime-version": "25.08",
+  "sdk": "org.freedesktop.Sdk",
+  "command": "pull-packager",
+  "finish-args": [
+    "--share=network"
+  ],
+  "modules": [
+    {
+      "name": "pull-packager",
+      "buildsystem": "simple",
+      "build-commands": [
+        "install -Dm755 pull-packager /app/bin/pull-packager"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/arran4/pull-packager/releases/download/v0.0.9/pull-packager_0.0.9_linux_amd64.tar.gz",
+          "sha256": "eee465558699663638bbe6f5525c9348544817307a302695fb1d25f8c8339e78",
+          "strip-components": 0,
+          "only-arches": [
+            "x86_64"
+          ]
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/arran4/pull-packager/releases/download/v0.0.9/pull-packager_0.0.9_linux_arm64.tar.gz",
+          "sha256": "6ef0ca68b121a65664f123568dd7b874c0abe6d2b0036d85350dc2fac5e03b14",
+          "strip-components": 0,
+          "only-arches": [
+            "aarch64"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "github-cli",
+      "buildsystem": "simple",
+      "build-commands": [
+        "install -Dm755 bin/gh /app/bin/gh"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_amd64.tar.gz",
+          "sha256": "3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270",
+          "strip-components": 1,
+          "only-arches": [
+            "x86_64"
+          ]
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_arm64.tar.gz",
+          "sha256": "2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f",
+          "strip-components": 1,
+          "only-arches": [
+            "aarch64"
+          ]
+        }
+      ]
+    }
+  ]
+}

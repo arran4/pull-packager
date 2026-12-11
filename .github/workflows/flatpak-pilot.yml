@@ -1,0 +1,23 @@
+name: Verify native Pull Packager Flatpak
+on:
+  push:
+    branches: [flatpak-native-build-probe]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder dbus-daemon
+      - run: dbus-run-session -- bash scripts/build-pilot.sh manifests/io.github.arran4.PullPackager.json bundles-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-bundle
+          path: bundles-out/pull-packager.flatpak
+          if-no-files-found: error
