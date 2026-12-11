@@ -15,6 +15,8 @@ func selectGentooARMVariant(assets []Asset, names []string, project, tag, prefer
 	}
 	var selected, family, variant string
 	var armNames []string
+	seen := map[string]bool{}
+	unknown := false
 	var result []string
 	for _, name := range names {
 		a, err := chooseAsset(assets, name)
@@ -42,8 +44,13 @@ func selectGentooARMVariant(assets []Asset, names []string, project, tag, prefer
 			}
 		}
 		if token == "" {
+			unknown = true
 			continue
 		}
+		if seen[token] {
+			return nil, fmt.Errorf("duplicate ARM variant %s", token)
+		}
+		seen[token] = true
 		// A differing build name or ABI must not be hidden by the preference.
 		stem := strings.Replace(name, token, "{GOARM}", 1)
 		if family != "" && family != stem {
@@ -59,8 +66,6 @@ func selectGentooARMVariant(assets []Asset, names []string, project, tag, prefer
 			}
 		} else if selected == "" || rank[token] < rank[variant] {
 			selected, variant = name, token
-		} else if token == variant {
-			return nil, fmt.Errorf("duplicate ARM variant %s", token)
 		}
 	}
 	if len(armNames) == 0 {
@@ -75,16 +80,8 @@ func selectGentooARMVariant(assets []Asset, names []string, project, tag, prefer
 	if selected == "" {
 		return nil, fmt.Errorf("requested or unambiguous ARM variant not found; select assets explicitly")
 	}
-	for _, name := range armNames {
-		matched := false
-		for token := range rank {
-			if strings.Replace(name, token, "{GOARM}", 1) == family {
-				matched = true
-			}
-		}
-		if !matched {
-			return nil, fmt.Errorf("ambiguous ARM archive %s; select assets explicitly", name)
-		}
+	if unknown {
+		return nil, fmt.Errorf("ambiguous ARM archive without explicit GOARM; select assets explicitly")
 	}
 	return append(result, selected), nil
 }
