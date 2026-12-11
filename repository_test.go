@@ -28,6 +28,17 @@ func TestHydrateRepository(t *testing.T) {
 	}
 }
 
+func TestFlatpakVerifyRequiresBundle(t *testing.T) {
+	files, err := repositoryFiles(RepositoryTemplate{Target: "flatpak", Repository: "owner/flatpak-repo", Version: "v0.0.8", Publication: "stage", Schedule: "0 19 * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(files[".github/workflows/verify.yml"])
+	if !strings.Contains(workflow, `if [[ "$imported" -eq 0 ]]; then`) {
+		t.Fatal("flatpak verify accepts an intake with no bundles")
+	}
+}
+
 func TestRepositoryPublicationFallback(t *testing.T) {
 	for _, mode := range []string{"create-release", "create-pr", "commit", "create-tag", "stage"} {
 		files, err := repositoryFiles(RepositoryTemplate{Target: "chocolatey", Repository: "owner/packages", Version: "v0.0.8", Publication: mode, Schedule: "0 19 * * *"})

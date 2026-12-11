@@ -113,9 +113,15 @@ jobs:
           sudo apt-get install -y flatpak ostree
           repo=$(mktemp -d)
           ostree --repo="$repo" init --mode=archive-z2
+          imported=0
           while IFS= read -r -d '' bundle; do
             flatpak build-import-bundle "$repo" "$bundle"
+            imported=$((imported + 1))
           done < <(find "$PACKAGE_ROOT/bundles" -type f -name '*.flatpak' -print0)
+          if [[ "$imported" -eq 0 ]]; then
+            echo "No .flatpak bundles found under bundles/" >&2
+            exit 1
+          fi
           ostree --repo="$repo" refs
 [[%else if eq .Target "chocolatey"%]]      - shell: pwsh
         run: |
