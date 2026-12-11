@@ -1,0 +1,111 @@
+# Generated using:
+# https://arran4.github.io/blog/post/2026/043-canonical-github-actions-ci-cd-super-reference/
+name: CI/CD
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize]
+  schedule:
+    - cron: '0 19 1 * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [build, publish-tag]
+        default: build
+      tag:
+        description: Existing immutable tag for publish-tag
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  route:
+    # No runners allocated while private, including manual dispatch.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.route.outputs.ref }}
+      publish: ${{ steps.route.outputs.publish }}
+    steps:
+      - id: route
+        shell: bash
+        env:
+          MODE: ${{ inputs.mode }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ref="$GITHUB_REF"
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == publish-tag ]]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+            ref="refs/tags/$TAG"
+            publish=true
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$ref" == refs/tags/v* ]]; then
+            publish=true
+          fi
+          if [[ "$publish" == true && "$ref" == *-test* ]]; then publish=false; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+  verify:
+    needs: route
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.route.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go generate ./...
+      - run: go test -race ./...
+      - run: go vet ./...
+      - run: go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
+      - run: |
+          "$RUNNER_TEMP/pull-packager" help
+          "$RUNNER_TEMP/pull-packager" hydrate config --kind producer
+          "$RUNNER_TEMP/pull-packager" hydrate package --target cask-binary
+  publisher:
+    needs: [route, verify]
+    if: ${{ needs.route.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish-${{ needs.route.outputs.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.route.outputs.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: latest
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Attach own binary cask and finalise draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REF: ${{ needs.route.outputs.ref }}
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_REF#refs/tags/}"
+          tmp=$(mktemp -d)
+          gh release download "$tag" --pattern "pull-packager_${tag#v}_linux_amd64.tar.gz" --pattern checksums.txt --dir "$tmp"
+          (cd "$tmp"; awk -v name="pull-packager_${tag#v}_linux_amd64.tar.gz" '$2 == name {print}' checksums.txt > selected.sha256; test "$(wc -l < selected.sha256)" -eq 1; sha256sum -c selected.sha256; tar -xzf "pull-packager_${tag#v}_linux_amd64.tar.gz" pull-packager)
+          "$tmp/pull-packager" release --tag "$tag" --upload --output "$tmp/candidate"
+          gh release edit "$tag" --draft=false

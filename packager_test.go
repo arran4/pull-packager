@@ -13,3 +13,14 @@ func TestRender(t *testing.T){
  b,err:=render("{{ .Version }} {{ json .Name }}",TemplateData{Version:"1.2.3",Name:"app"})
  if err!=nil||string(b)!="1.2.3 \"app\""{t.Fatalf("%s %v",b,err)}
 }
+
+func TestDefaults(t *testing.T){
+ c,err:=readConfig(map[string][]byte{"config.json":[]byte(`{"targets":{"cask":{"type":"binary"}}}`)})
+ if err!=nil||c.Version!=1||c.Targets["cask"].Type!="binary"{t.Fatalf("%+v %v",c,err)}
+ if _,err:=readConfig(map[string][]byte{"config.json":[]byte(`{"version":2}`)});err==nil{t.Fatal("accepted unknown version")}
+}
+func TestBinaryCask(t *testing.T){
+ b,err:=defaults.ReadFile("defaults/cask-binary.tmpl");if err!=nil{t.Fatal(err)}
+ _,err=render(string(b),TemplateData{Name:"pull-packager",Target:Target{ID:"pull-packager",Binary:"pull-packager"},Assets:[]Asset{platform(Asset{Name:"pull-packager_linux_amd64.tar.gz",URL:"https://example.invalid/a",SHA256:"abc"})}})
+ if err!=nil{t.Fatal(err)}
+}
