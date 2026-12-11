@@ -2,11 +2,17 @@
 # Create .pull-packaging.txtar with trusted sources and aetherpak.yaml in JSON
 # syntax (e.g. {"remote_name":"my-flatpak","apps":[]}).
 # Set AETHERPAK_ENABLED=true after configuring Pages and signing secrets.
+# Set PULL_PACKAGER_ENABLED=true and PULL_PACKAGER_VERSION to a compatible tagged release.
 name: Pull and publish Flatpak
 on:
   schedule:
     - cron: '17 19 * * *'
   workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [pull, publish]
+        default: pull
   pull_request:
     branches: [main]
     paths: ['aetherpak.yaml', 'manifests/**', 'flatpak/apps/**', '.github/workflows/flatpak.yml']
@@ -15,9 +21,12 @@ on:
     paths: ['aetherpak.yaml', 'manifests/**', 'flatpak/apps/**', '.github/workflows/flatpak.yml']
 permissions:
   contents: read
+concurrency:
+  group: flatpak-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   pull:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch && vars.PULL_PACKAGER_ENABLED == 'true' && vars.PULL_PACKAGER_VERSION != '' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'pull')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -26,6 +35,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: arran4/pull-packager@main
         with:
+          version: ${{ vars.PULL_PACKAGER_VERSION }}
           mode: pull
           target: flatpak
           publish-mode: create-pr
@@ -38,7 +48,7 @@ jobs:
       dry-run: true
       deploy: false
   signing-preflight:
-    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch && github.event_name == 'push' && vars.AETHERPAK_ENABLED == 'true' }}
+    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')) && vars.AETHERPAK_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify signing key and passphrase
@@ -69,7 +79,7 @@ jobs:
           echo "Signing preflight passed."
   publish:
     needs: signing-preflight
-    if: ${{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && !github.event.repository.private && vars.AETHERPAK_ENABLED == 'true' }}
+    if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')) && github.ref_name == github.event.repository.default_branch && !github.event.repository.private && vars.AETHERPAK_ENABLED == 'true' }}
     permissions:
       contents: read
       packages: write
@@ -79,6 +89,8 @@ jobs:
     with:
       config: aetherpak.yaml
       workflow-path: .github/workflows/flatpak.yml
+      pages-url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+      force-all: true
       deploy: true
       signing: gpg
     secrets:
