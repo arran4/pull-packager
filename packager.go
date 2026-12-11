@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"text/template"
+	"time"
 
 	"golang.org/x/tools/txtar"
 )
@@ -37,10 +38,12 @@ type Asset struct {
 	SHA256 string `json:"sha256"`
 }
 type ReleaseInfo struct {
-	Tag        string  `json:"tagName"`
-	Draft      bool    `json:"isDraft"`
-	Prerelease bool    `json:"isPrerelease"`
-	Assets     []Asset `json:"assets"`
+	Tag         string  `json:"tagName"`
+	Draft       bool    `json:"isDraft"`
+	Prerelease  bool    `json:"isPrerelease"`
+	Assets      []Asset `json:"assets"`
+	CreatedAt   string  `json:"createdAt"`
+	PublishedAt string  `json:"publishedAt"`
 }
 
 //go:embed defaults/*
@@ -74,6 +77,7 @@ type TemplateData struct {
 	Target                                                         Target
 	Assets                                                         []Asset
 	Asset                                                          Asset
+	ReleaseDate                                                    string
 }
 type File struct {
 	Target string `json:"target"`
@@ -289,6 +293,17 @@ func openOutput(output string) (*os.Root, error) {
 func Release(config, tag, output string, upload bool, targets string) error {
 	return release(context.Background(), githubSupplier{}, os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets)
 }
+// releaseDate uses the published release timestamp, or its creation timestamp
+// when the producer is preparing a draft. Never substitute the receiver's date.
+func releaseDate(rel ReleaseInfo) string {
+	for _, value := range []string{rel.PublishedAt, rel.CreatedAt} {
+		if stamp, err := time.Parse(time.RFC3339, value); err == nil {
+			return stamp.UTC().Format("2006-01-02")
+		}
+	}
+	return ""
+}
+
 func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, tag, output string, upload bool, targets string) error {
 	files, err := load(fsys, config)
 	if err != nil && !os.IsNotExist(err) {
@@ -488,7 +503,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return fmt.Errorf("%s: license not detected; specify the actual license", target)
 		}
 		if target == "flatpak" {
-			d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected}
+			d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected, releaseDate(rel)}
 			generated, err := flatpakRecipe(root, repo, rel, d, flatpakTemplate, used)
 			if err != nil {
 				return err
@@ -496,7 +511,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			index.Files = append(index.Files, generated...)
 			continue
 		}
-		d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected}
+		d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected, releaseDate(rel)}
 		// The selected assets are hashed before template rendering.
 
 		recipe, ok := recipes[target]
