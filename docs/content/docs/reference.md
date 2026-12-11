@@ -78,3 +78,7 @@ pull-packager hydrate package --target ebuild-binary
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
 
 The built-in Chocolatey nuspec starter uses `{{ nuspec . }}` to render a typed XML document. Custom templates can call the same function or retain their own XML structure using the existing `xml` escaping helper.
+
+### Gentoo ARM variant preference
+
+Automatic binary asset selection chooses the lowest numbered GOARM variant among otherwise equivalent ARM32 archive names (v5, v6, v7). Set `"arm-variant": "armv7"` on an ebuild binary target to choose a different available variant. This option cannot be combined with explicit asset selection. Distinct archive families remain ambiguous and require explicit assets. ARM64 is independent. The archive verifier checks ELF architecture, not the exact instruction-set baseline.
