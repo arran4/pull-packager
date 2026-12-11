@@ -130,3 +130,19 @@ func TestPlatformClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionedReleaseInventory(t *testing.T) {
+	assets := []Asset{
+		{Name: "pull-packager_0.0.4_darwin_amd64.tar.gz"},
+		{Name: "pull-packager_0.0.4_darwin_arm64.tar.gz"},
+		{Name: "pull-packager_0.0.4_linux_amd64.tar.gz"},
+		{Name: "pull-packager_0.0.4_linux_arm64.tar.gz"},
+		{Name: "pull-packager_0.0.4_windows_amd64.zip"},
+		{Name: "pull-packager_0.0.4_windows_arm64.zip"},
+	}
+	for target, want := range map[string]int{"cask": 4, "scoop": 2, "arch": 2, "nix": 2, "winget": 2} {
+		if got := candidateAssets(assets, target, "binary"); len(got) != want {
+			t.Errorf("%s: got %v, want %d assets", target, got, want)
+		}
+	}
+}
