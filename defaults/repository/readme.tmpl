@@ -2,6 +2,9 @@
 
 [[%.Title%]] for applications published by the repository's listed upstream projects. This collection is for anyone who wants to install those applications.
 
+[[%if .CatalogueURL%]]
+Once GitHub Pages is enabled, [browse the searchable package catalogue]([[%.CatalogueURL%]]). The catalogue documents these recipes; it does not host a package feed.
+[[%end%]]
 ## Get the packages
 
 [[%if eq .Target "homebrew"%]]Install [Homebrew](https://brew.sh/) on a supported system, then add the tap:
@@ -76,5 +79,8 @@ Required runtimes must be available from a trusted remote. Run with `flatpak run
 See [package update releases](https://github.com/[[%.Repository%]]/releases) and [packaging issues](https://github.com/[[%.Repository%]]/issues). Report application defects to the respective upstream project.
 
 ## Maintainers
+[[%if .CatalogueURL%]]
+Enable GitHub Pages in Settings → Pages → Source: GitHub Actions. The catalogue workflow builds previews on pull requests and manual branch runs; it deploys only from main. It also runs daily to catch automated package updates. The site action follows its latest verified stable release; pin a numbered tag for reproducible generation.
+[[%end%]]
 
 [Pull Packager](https://arran4.github.io/pull-packager/) retrieves trusted upstream package definitions listed in .pull-packaging.txtar. Candidate verification uses native tools before publication. Configured publication: [[%.Publication%]]. Run manually or set PULL_PACKAGER_ENABLED=true to activate scheduled retrieval. Failed verification opens a review PR only in create-release mode; other publication modes stop. A separate native hosting service may be needed.
