@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/arran4/gentoo-overlay-publisher/config"
-	"github.com/arran4/gentoo-overlay-publisher/ebuild/render"
-	"github.com/arran4/gentoo-overlay-publisher/release"
+	publisherrender "github.com/arran4/gentoo-overlay-publisher/ebuild/render"
+	publisherrelease "github.com/arran4/gentoo-overlay-publisher/release"
 	"github.com/arran4/gentoo-overlay-publisher/release/archive"
 )
 
@@ -22,32 +22,32 @@ type releaseAssetMetadataSupplier interface {
 // boundedArchiveBuffer limits the download before it reaches the shared
 // inspector. Supplier implementations must propagate writer errors.
 type boundedArchiveBuffer struct {
-	bytes.Buffer
-	max int64
+	buffer bytes.Buffer
+	max    int64
 }
 
 func (b *boundedArchiveBuffer) Write(p []byte) (int, error) {
-	if int64(len(p)) > b.max-int64(b.Len()) {
+	if int64(len(p)) > b.max-int64(b.buffer.Len()) {
 		return 0, fmt.Errorf("release asset exceeds its declared size")
 	}
-	return b.Buffer.Write(p)
+	return b.buffer.Write(p)
 }
 
-func verifiedGentooArchive(ctx context.Context, supplier Supplier, repo, tag string, a Asset, wrapper string, binaries []string) (release.Archive, error) {
+func verifiedGentooArchive(ctx context.Context, supplier Supplier, repo, tag string, a Asset, wrapper string, binaries []string) (publisherrelease.Archive, error) {
 	if a.Size <= 0 || a.Digest == "" {
 		if s, ok := supplier.(releaseAssetMetadataSupplier); ok {
 			meta, err := s.ReleaseAssetMetadata(ctx, repo, tag, a.Name)
 			if err != nil {
-				return release.Archive{}, err
+				return publisherrelease.Archive{}, err
 			}
 			if meta.Name != a.Name || (a.Size > 0 && meta.Size != a.Size) || (a.Digest != "" && !strings.EqualFold(meta.Digest, a.Digest)) {
-				return release.Archive{}, fmt.Errorf("conflicting release archive metadata")
+				return publisherrelease.Archive{}, fmt.Errorf("conflicting release archive metadata")
 			}
 			a.Size, a.Digest = meta.Size, meta.Digest
 		}
 	}
 	if a.Size <= 0 || a.Size > archive.MaxSize || a.Digest == "" {
-		return release.Archive{}, fmt.Errorf("Gentoo archive %s needs a bounded published size and SHA256 digest", a.Name)
+		return publisherrelease.Archive{}, fmt.Errorf("Gentoo archive %s needs a bounded published size and SHA256 digest", a.Name)
 	}
 	arch := a.GentooArch
 	switch arch {
@@ -61,14 +61,14 @@ func verifiedGentooArchive(ctx context.Context, supplier Supplier, repo, tag str
 		arch = "s390x"
 	case "amd64", "arm64", "arm":
 	default:
-		return release.Archive{}, fmt.Errorf("unsupported shared archive architecture %s; use an explicit ebuild override", arch)
+		return publisherrelease.Archive{}, fmt.Errorf("unsupported shared archive architecture %s; use an explicit ebuild override", arch)
 	}
 	buf := &boundedArchiveBuffer{max: a.Size}
 	if err := supplier.Download(ctx, repo, tag, a.Name, buf); err != nil {
-		return release.Archive{}, err
+		return publisherrelease.Archive{}, err
 	}
 	strip := false
-	return archive.InspectBytes(buf.Bytes(), archive.Options{
+	return archive.InspectBytes(buf.buffer.Bytes(), archive.Options{
 		ID: "default", Name: a.Name, URL: a.URL, Architecture: arch, Format: "tar.gz",
 		Size: a.Size, Digest: a.Digest, Wrapper: wrapper, BinaryPaths: binaries,
 		StripBinaryDirectory: &strip,
@@ -88,7 +88,7 @@ func sharedGentooBinary(ctx context.Context, supplier Supplier, repo, tag string
 		// the verified executable must not be installed automatically.
 		inspect = []string{cfg.Binary}
 	}
-	published := release.Release{Identity: release.Identity{Repository: repo, Tag: tag, Version: d.Version}}
+	published := publisherrelease.Release{Identity: publisherrelease.Identity{Repository: repo, Tag: tag, Version: d.Version}}
 	for _, asset := range d.Assets {
 		verified, err := verifiedGentooArchive(ctx, supplier, repo, tag, asset, cfg.ArchiveWrapper, inspect)
 		if err != nil {
@@ -141,7 +141,7 @@ func sharedGentooBinary(ctx context.Context, supplier Supplier, repo, tag string
 			Dodoc: wrappedPaths(cfg.Dodoc), Doman: wrappedPaths(cfg.Doman),
 		},
 	}}
-	candidate, err := render.Generate(policy, published, d.Version, nil)
+	candidate, err := publisherrender.Generate(policy, published, d.Version, nil)
 	if err != nil {
 		return nil, err
 	}
