@@ -3,7 +3,8 @@
   "description": {{ json .Description }},
   "homepage": {{ json .Homepage }},
   "license": {{ json .License }},
-  "architecture": {
+{{if .Target.Dependencies}}  "depends": {{json .Target.Dependencies}},
+{{end}}  "architecture": {
     {{- range $i, $asset := .Assets }}{{if $i}},{{end}}
     {{if eq $asset.Arch "intel"}}"64bit"{{else}}"arm64"{{end}}: {
       "url": {{ json $asset.URL }},

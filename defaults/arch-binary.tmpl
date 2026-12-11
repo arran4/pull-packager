@@ -6,7 +6,8 @@ pkgdesc={{ shellQuote .Description }}
 arch=({{range .Assets}}{{if eq .Arch "intel"}}'x86_64'{{else}}'aarch64'{{end}} {{end}})
 url={{ shellQuote .Homepage }}
 license=({{ shellQuote .License }})
-{{range .Assets}}{{if eq .Arch "intel"}}source_x86_64{{else}}source_aarch64{{end}}=({{shellQuote .URL}})
+{{if .Target.Dependencies}}depends=({{range .Target.Dependencies}}{{shellQuote .}} {{end}})
+{{end}}{{range .Assets}}{{if eq .Arch "intel"}}source_x86_64{{else}}source_aarch64{{end}}=({{shellQuote .URL}})
 {{if eq .Arch "intel"}}sha256sums_x86_64{{else}}sha256sums_aarch64{{end}}=({{shellQuote .SHA256}})
 {{end}}
 package() {

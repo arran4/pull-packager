@@ -19,6 +19,10 @@ Target names can use an explicit build-kind suffix: cask-binary, scoop-binary, a
 
 Override a starter with the matching target-binary.tmpl member in TXTAR. Older target.tmpl overrides are accepted for binary targets. The specific template takes precedence. Virtual TXTAR paths such as cask-binary/NAME.rb.tmpl and winget-binary/installer.yaml.tmpl take precedence over legacy flat names. WinGet supports winget-binary/version.yaml.tmpl, winget-binary/installer.yaml.tmpl and winget-binary/locale.en-US.yaml.tmpl. See the [embedded templates](https://github.com/arran4/pull-packager/tree/main/defaults).
 
+## Native runtime dependencies
+
+Each binary target can declare additive native runtime dependencies in `config.json`, for example `"arch": {"dependencies": ["github-cli"]}` and `"scoop": {"dependencies": ["gh"]}`. Names are ecosystem-specific; no automatic translation is performed. Built-in Cask, Homebrew formula, Arch, Nix, Scoop, WinGet and Chocolatey binary templates emit native dependency declarations. The Nix starter wraps the installed executable with a PATH containing the named packages. Nix names must be simple package attributes. Gentoo appends unversioned category/package atoms to the existing `runtime-dependencies` expression. Use the latter for versioned or conditional Gentoo expressions. Custom templates own their dependency handling and can use `.Target.Dependencies` (Gentoo also exposes the effective `.Target.RuntimeDependencies`). Flatpak runtime dependencies are not supported by this field. Omission leaves the existing starter unchanged; dependency replacement/removal is deferred.
+
 ## Gentoo binary starter
 
 The default template derives unstable keywords from selected Linux release archives using the filename decoder's Gentoo architecture vocabulary. Select assets explicitly when several archives target the same architecture. Override `keywords` to choose stable keywords only when the corresponding selected architectures are supported; the list must cover the selected architectures exactly.

@@ -146,3 +146,39 @@ func TestVersionedReleaseInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeDependencyMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		target, template, name, want string
+	}{
+		{"cask", "cask-binary.tmpl", "gh", `depends_on formula: ["gh"]`},
+		{"homebrew", "homebrew-binary.tmpl", "gh", `depends_on "gh"`},
+		{"arch", "arch-binary.tmpl", "github-cli", "depends=('github-cli' )"},
+		{"nix", "nix-binary.tmpl", "gh", "lib.makeBinPath [ gh ]"},
+		{"scoop", "scoop-binary.tmpl", "gh", `"depends": ["gh"]`},
+		{"winget", "winget-installer.tmpl", "GitHub.cli", `PackageIdentifier: "GitHub.cli"`},
+		{"chocolatey", "chocolatey-binary/package.nuspec.tmpl", "gh", `<dependency id="gh" />`},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			deps, err := nativeDependencies(tc.target, []string{tc.name, tc.name})
+			if err != nil || len(deps) != 1 {
+				t.Fatalf("dependencies: %v %v", deps, err)
+			}
+			body, err := defaults.ReadFile("defaults/" + tc.template)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := render(string(body), TemplateData{Name: "app", Target: Target{ID: "app", Binary: "app", Dependencies: deps}})
+			if err != nil || !strings.Contains(string(got), tc.want) {
+				t.Fatalf("missing %q: %s (%v)", tc.want, got, err)
+			}
+		})
+	}
+	for _, tc := range []struct{ target, name string }{
+		{"nix", "gh; evil"}, {"nix", "lib"}, {"arch", "bad name"}, {"ebuild", "../app"}, {"flatpak", "gh"},
+	} {
+		if _, err := nativeDependencies(tc.target, []string{tc.name}); err == nil {
+			t.Errorf("accepted %s dependency %q", tc.target, tc.name)
+		}
+	}
+}

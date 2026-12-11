@@ -9,15 +9,15 @@ Self-packaging: preserve the supported binary targets, stage Gentoo ebuilds, and
   "description": "Release and pull package definitions",
   "license": "AGPL-3.0-only",
   "targets": {
-    "cask": {},
-    "scoop": {},
-    "arch": {},
-    "nix": {},
-    "winget": {},
-    "chocolatey": {},
+    "cask": {"dependencies": ["gh"]},
+    "scoop": {"dependencies": ["gh"]},
+    "arch": {"dependencies": ["github-cli"]},
+    "nix": {"dependencies": ["gh"]},
+    "winget": {"dependencies": ["GitHub.cli"]},
+    "chocolatey": {"dependencies": ["gh"]},
     "ebuild-binary": {
       "category": "app-misc",
-      "runtime-dependencies": "dev-util/github-cli"
+      "dependencies": ["dev-util/github-cli"]
     },
     "flatpak": {
       "id": "io.github.arran4.PullPackager",
