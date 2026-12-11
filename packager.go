@@ -469,7 +469,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if !namePattern.MatchString(cfg.Binary) {
 			return fmt.Errorf("invalid binary name")
 		}
-		flatpakTemplate, err := selectFlatpakTemplate(files)
+		flatpakTemplate, err := selectPackageTemplate(files, "flatpak-binary/manifest.json")
 		if target == "flatpak" && err != nil {
 			return err
 		}
@@ -619,10 +619,14 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			if b, ok := files[part.Template]; ok {
 				bodyBytes = b
 			}
-			if b, ok := files[prefixedTemplate(target, kind, part.Template, part.Filename)]; ok {
-				bodyBytes = b
+			outputTemplate := strings.TrimSuffix(prefixedTemplate(target, kind, part.Template, part.Filename), ".tmpl")
+			selectedTemplate, err := selectPackageTemplate(files, outputTemplate)
+			if err != nil {
+				return err
 			}
-			body := string(bodyBytes)
+			if selectedTemplate != "" {
+				bodyBytes = files[selectedTemplate]
+			}
 			filename := strings.ReplaceAll(part.Filename, "NAME", cfg.ID)
 			if cfg.Filename != "" {
 				filename = cfg.Filename
@@ -631,7 +635,12 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			if err != nil {
 				return err
 			}
-			b, err := render(body, d)
+			var b []byte
+			if selectedTemplate != "" {
+				b, err = renderPackageTemplate(selectedTemplate, outputTemplate, files, d)
+			} else {
+				b, err = renderWithFiles(string(bodyBytes), d, files)
+			}
 			if err != nil {
 				return fmt.Errorf("%s: %w", target, err)
 			}
