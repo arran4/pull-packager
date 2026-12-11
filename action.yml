@@ -22,6 +22,9 @@ inputs:
   version:
     description: Release tag or latest
     default: latest
+  targets:
+    description: Optional comma-separated producer targets (default automatic or TXTAR selection)
+    default: ''
   build-from-source:
     description: Compile from the checked-out Action revision instead of downloading a release
     default: 'false'
@@ -74,6 +77,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         MODE: ${{ inputs.mode }}
         TARGET: ${{ inputs.target }}
+        TARGETS: ${{ inputs.targets }}
         CONFIG: ${{ inputs.config }}
         TAG: ${{ inputs.tag }}
         OUTPUT: ${{ inputs.output }}
@@ -81,7 +85,7 @@ runs:
       run: |
         case "$MODE" in
           release)
-            args=(release --config "$CONFIG" --tag "$TAG" --output "$OUTPUT")
+            args=(release --config "$CONFIG" --tag "$TAG" --output "$OUTPUT" --targets "$TARGETS")
             if [[ "$UPLOAD" == true ]]; then args+=(--upload); fi
             ;;
           pull) args=(pull --config "$CONFIG" --target "$TARGET" --output "$OUTPUT");;

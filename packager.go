@@ -45,6 +45,13 @@ type ReleaseInfo struct {
 //go:embed defaults/*
 var defaults embed.FS
 
+type repositoryInfo struct {
+ Name string `json:"name"`
+ Description string `json:"description"`
+ Homepage string `json:"homepageUrl"`
+ License struct { SPDXID string `json:"spdxId"` } `json:"licenseInfo"`
+}
+
 type Config struct {
  Version int `json:"version"`
  Name string `json:"name"`
@@ -138,6 +145,26 @@ func platform(a Asset)Asset{
  switch{case strings.Contains(n,"amd64")||strings.Contains(n,"x86_64"):a.Arch="intel";case strings.Contains(n,"arm64")||strings.Contains(n,"aarch64"):a.Arch="arm"}
  return a
 }
+// candidateAssets chooses conventional binary archives. Unrecognized assets are never
+// advertised as another platform or installer type.
+func candidateAssets(assets []Asset,target,kind string)[]string{
+ var names []string
+ for _,a:=range assets{
+  a=platform(a)
+  n:=strings.ToLower(a.Name)
+  if a.Arch==""&&target!="flatpak"{continue}
+  match:=false
+  switch target{
+  case "cask","homebrew":match=kind=="binary"&&(a.OS=="linux"||a.OS=="macos")&&strings.HasSuffix(n,".tar.gz")
+  case "scoop","winget":match=a.OS=="windows"&&strings.HasSuffix(n,".zip")
+  case "arch","nix":match=a.OS=="linux"&&strings.HasSuffix(n,".tar.gz")
+  case "flatpak":match=strings.HasSuffix(n,".flatpak")
+  }
+  if match{names=append(names,a.Name)}
+ }
+ sort.Strings(names)
+ return names
+}
 func inferAsset(assets []Asset, target string)(string,error){
  var found []string
  for _,a:=range assets{
@@ -176,7 +203,7 @@ func rubyClass(name string)string{
  return result.String()
 }
 func render(text string,d TemplateData)([]byte,error){
- t,err:=template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass":rubyClass,"json":func(v any)(string,error){b,e:=json.Marshal(v);return string(b),e},"asset":func(name string)(Asset,error){return chooseAsset(d.Assets,name)}}).Parse(text)
+ t,err:=template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass":rubyClass,"shellQuote":func(v string)string{return "\u0027"+strings.ReplaceAll(v,"\u0027","\u0027\"\u0027\"\u0027")+"\u0027"},"json":func(v any)(string,error){b,e:=json.Marshal(v);return string(b),e},"asset":func(name string)(Asset,error){return chooseAsset(d.Assets,name)}}).Parse(text)
  if err!=nil{return nil,err}
  var b bytes.Buffer
  err=t.Execute(&b,d);return b.Bytes(),err
@@ -197,12 +224,24 @@ func openOutput(output string)(*os.Root,error){
 //   tag: --tag
 //   output: --output (default: "candidate")
 //   upload: --upload
-func Release(config,tag,output string,upload bool)error{
- return release(context.Background(),os.DirFS("."),os.Getenv("GITHUB_REPOSITORY"),config,tag,output,upload)
+//   targets: --targets Comma-separated target selection; empty uses configuration or automatic defaults
+func Release(config,tag,output string,upload bool,targets string)error{
+ return release(context.Background(),os.DirFS("."),os.Getenv("GITHUB_REPOSITORY"),config,tag,output,upload,targets)
 }
-func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,upload bool)error{
- files,err:=load(fsys,config);if err!=nil{return err}
+func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,upload bool,targets string)error{
+ files,err:=load(fsys,config);if err!=nil&&!os.IsNotExist(err){return err}
  c,err:=readConfig(files);if err!=nil{return err}
+ if !repoPattern.MatchString(repo){return fmt.Errorf("invalid repository %q",repo)}
+ if c.Name==""||c.Description==""||c.Homepage==""||c.License==""{
+  var buf bytes.Buffer
+  if err:=gh(ctx,&buf,"repo","view",repo,"--json","name,description,homepageUrl,licenseInfo");err!=nil{return err}
+  var info repositoryInfo
+  if err:=json.Unmarshal(buf.Bytes(),&info);err!=nil{return err}
+  if c.Name==""{c.Name=info.Name}
+  if c.Description==""{c.Description=info.Description}
+  if c.Homepage==""{c.Homepage=info.Homepage}
+  if c.License==""&&info.License.SPDXID!="NOASSERTION"&&info.License.SPDXID!="OTHER"{c.License=info.License.SPDXID}
+ }
  if c.Name==""{c.Name=path.Base(repo)}
  if c.Homepage==""{c.Homepage="https://github.com/"+repo}
  if !namePattern.MatchString(c.Name){return fmt.Errorf("invalid application name")}
@@ -214,20 +253,28 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
  for _,a:=range rel.Assets{if a.Name==indexName{return fmt.Errorf("release already has a completed package index")}}
  root,err:=openOutput(output);if err!=nil{return err};defer root.Close()
  index:=Index{Version:1,Repository:repo,Tag:rel.Tag}
+ automatic:=len(c.Targets)==0&&strings.TrimSpace(targets)==""
+ if c.Targets==nil{c.Targets=map[string]Target{}}
+ if strings.TrimSpace(targets)!=""{
+  selected:=map[string]Target{}
+  for _,t:=range strings.Split(targets,","){t=strings.TrimSpace(t);if t!=""{selected[t]=c.Targets[t]}}
+  c.Targets=selected
+ }else if automatic{
+  for _,t:=range []string{"cask","scoop","arch","nix","winget","flatpak"}{
+   if len(candidateAssets(rel.Assets,t,"binary"))>0{c.Targets[t]=Target{}}
+  }
+ }
  keys:=make([]string,0,len(c.Targets));for k:=range c.Targets{keys=append(keys,k)};sort.Strings(keys)
- if len(keys)==0{return fmt.Errorf("no targets configured")}
+ if len(keys)==0{return fmt.Errorf("no compatible targets found")}
  used:=map[string]bool{}
  hashes:=map[string]string{}
  for _,target:=range keys{
-  cfg:=c.Targets[target];if cfg.ID==""{cfg.ID=c.Name};if cfg.Binary==""{cfg.Binary=c.Name};if !namePattern.MatchString(cfg.Binary){return fmt.Errorf("invalid binary name")}
+  cfg:=c.Targets[target];if cfg.Type==""{cfg.Type="binary"};if cfg.ID==""{cfg.ID=c.Name;if target=="winget"{cfg.ID=strings.Split(repo,"/")[0]+"."+c.Name}};if cfg.Binary==""{cfg.Binary=c.Name};if !namePattern.MatchString(cfg.Binary){return fmt.Errorf("invalid binary name")}
   names:=cfg.Assets
   if cfg.Asset!=""{if len(names)>0{return fmt.Errorf("asset and assets are mutually exclusive")};names=[]string{cfg.Asset}}
   if len(names)==0{
-   if target=="cask"&&cfg.Type=="binary"{
-    for _,a:=range rel.Assets{a=platform(a);if (a.OS=="linux"||a.OS=="macos")&&a.Arch!=""&&strings.HasSuffix(a.Name,".tar.gz"){names=append(names,a.Name)}}
-   }else if target=="scoop"&&cfg.Type=="binary"{
-    for _,a:=range rel.Assets{a=platform(a);if a.OS=="windows"&&a.Arch!=""&&strings.HasSuffix(a.Name,".zip"){names=append(names,a.Name)}}
-   }else{n,e:=inferAsset(rel.Assets,target);if e!=nil{return e};names=[]string{n}}
+   if cfg.Type=="binary"{names=candidateAssets(rel.Assets,target,cfg.Type)}
+   if len(names)==0{n,e:=inferAsset(rel.Assets,target);if e!=nil{return e};names=[]string{n}}
   }
   if len(names)==0{return fmt.Errorf("no matching assets for %s",target)}
   sort.Strings(names)
@@ -235,8 +282,8 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
   platforms:=map[string]bool{}
   for _,n:=range names{
    a,e:=chooseAsset(rel.Assets,n);if e!=nil{return e};a=platform(a)
-   if (target=="cask"||target=="scoop")&&cfg.Type=="binary"{
-    valid:=target=="cask"&&(a.OS=="macos"||a.OS=="linux")||target=="scoop"&&a.OS=="windows"
+   if cfg.Type=="binary"&&target!="flatpak"{
+    valid:=(target=="cask"||target=="homebrew")&&(a.OS=="macos"||a.OS=="linux")||(target=="scoop"||target=="winget")&&a.OS=="windows"||(target=="arch"||target=="nix")&&a.OS=="linux"
     key:=a.OS+"/"+a.Arch
     if !valid||a.Arch==""||platforms[key]{return fmt.Errorf("unsupported or duplicate %s platform %s",target,key)}
     platforms[key]=true
@@ -245,7 +292,9 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
    a.SHA256=hashes[a.Name];selectedAssets=append(selectedAssets,a)
   }
   selected:=selectedAssets[0]
-  if len(selectedAssets)>1&&!((target=="cask"||target=="scoop")&&cfg.Type=="binary"){return fmt.Errorf("multiple assets require binary cask or scoop")}
+  if len(selectedAssets)>1&&cfg.Type!="binary"{return fmt.Errorf("multiple assets require binary target")}
+  if target=="flatpak"&&len(selectedAssets)>1{return fmt.Errorf("multiple Flatpak bundles not yet supported")}
+  if (target=="arch"||target=="winget")&&c.License==""{if automatic{fmt.Fprintf(os.Stderr,"Skipping %s: license not detected\n",target);continue};return fmt.Errorf("%s: license not detected; specify the actual license",target)}
   if target=="flatpak"{
    if !strings.HasSuffix(selected.Name,".flatpak"){return fmt.Errorf("flatpak needs an existing .flatpak bundle")}
    dest,err:=destination(target,cfg.ID,strings.TrimPrefix(rel.Tag,"v"),selected.Name);if err!=nil{return err}
@@ -256,7 +305,7 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
   
   recipe,ok:=recipes[target];if !ok{return fmt.Errorf("no starter recipe for %s",target)}
   templateName:=target+".tmpl"
-  if (target=="cask"||target=="scoop")&&cfg.Type=="binary"{templateName=target+"-binary.tmpl"}
+  if cfg.Type=="binary"&&(target=="cask"||target=="scoop"||target=="homebrew"||target=="arch"||target=="nix"||target=="winget"){templateName=target+"-binary.tmpl"}
   bodyBytes,err:=defaults.ReadFile("defaults/"+templateName);if err!=nil{return err}
   if b,ok:=files[target+".tmpl"];ok{bodyBytes=b}
   body:=string(bodyBytes)
@@ -270,6 +319,7 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
   if err=writeOutput(root,assetName,b);err!=nil{return err}
   index.Files=append(index.Files,File{target,assetName,dest,digest(b)})
  }
+ if len(index.Files)==0{return fmt.Errorf("no package files generated")}
  b,err:=json.MarshalIndent(index,"","  ");if err!=nil{return err}
  if err=writeOutput(root,indexName,append(b,'\n'));err!=nil{return err}
  if !upload{return nil}

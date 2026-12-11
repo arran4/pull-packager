@@ -6,6 +6,8 @@
 
 ## Producer
 
+Omit targets to automatically generate compatible binary package definitions (cask, Scoop, Arch, Nix, WinGet, existing Flatpak bundle). An explicit targets map or Action `targets: cask,scoop` selects targets instead. Binary is the default type; Formula is opt-in to avoid duplicating the same Homebrew name. Missing metadata is read from GitHub, including a recognized SPDX license; unknown licenses are never guessed. Templates assume compatible prebuilt archives and are starter recipes requiring verification. Chocolatey and Gentoo are not generated automatically yet.
+
 Create .pull-packaging.txtar (description optional). Select actual release assets explicitly if automatic selection is ambiguous:
 
 ```text
