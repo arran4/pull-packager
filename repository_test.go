@@ -11,6 +11,8 @@ func TestHydrateRepository(t *testing.T) {
 	catalogues := map[string]string{
 		"arch":       "arran4/arch-site-action@latest",
 		"chocolatey": "arran4/chocolatey-site-action@latest",
+		"homebrew":   "arran4/homebrew-site-action@latest",
+		"scoop":      "arran4/scoop-site-action@latest",
 		"winget":     "arran4/fork-winget-search@latest",
 	}
 	for target := range repositoryTemplates {
@@ -109,6 +111,12 @@ func TestFlatpakRepositoryPublication(t *testing.T) {
 		if !strings.Contains(workflow, want) {
 			t.Fatalf("missing workflow setting %q", want)
 		}
+	}
+	if _, exists := files[".github/workflows/pages.yml"]; exists {
+		t.Fatal("Flatpak publication must remain delegated to AetherPak")
+	}
+	if strings.Contains(string(files["README.md"]), "does not host package binaries") {
+		t.Fatal("recipe-only description on native Flatpak catalogue")
 	}
 	if !strings.Contains(string(files["aetherpak.yaml"]), "https://owner.github.io/flatpak-repo") {
 		t.Fatal("incorrect catalogue URL")
