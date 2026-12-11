@@ -1,0 +1,35 @@
+name: Probe GHCR Flatpak discovery through raw GitHub index
+on:
+  push:
+    branches: [flatpak-ghcr-index-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak
+      - name: Discover and retrieve a real public OCI Flatpak without Pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/flatpak-data"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/flatpak-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+          # Disposable transport experiment only; no publisher credentials,
+          # signing trust changes on user's machine, or app execution.
+          base=https://raw.githubusercontent.com/tuna-os/docs/main/static/flatpak
+          curl -fsSL "$base/index/static" -o "$RUNNER_TEMP/index.json"
+          jq -e '.Registry == "https://ghcr.io"' "$RUNNER_TEMP/index.json"
+          flatpak --version
+          flatpak remote-add --user --no-gpg-verify probe "oci+$base"
+          flatpak remote-ls --user --app --columns=application probe | tee "$RUNNER_TEMP/apps"
+          grep -Fx org.tunaos.tavern "$RUNNER_TEMP/apps"
+          flatpak remote-info --user probe org.tunaos.tavern
+          flatpak install --user --noninteractive --no-deps --no-related probe org.tunaos.tavern
+          flatpak info --user org.tunaos.tavern
+          flatpak uninstall --user --noninteractive org.tunaos.tavern
+          flatpak remote-delete --user probe
