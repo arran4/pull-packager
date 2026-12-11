@@ -210,7 +210,14 @@ jobs:
           test -s "$tmp/candidate/pull-packager-cask.rb"
           test -s "$tmp/candidate/pull-packager.json"
           test -s "$tmp/candidate/pull-packager-index.json"
-          if [[ "$tag" == *-* ]]; then gh release edit "$tag" --draft=false --prerelease --latest=false; else gh release edit "$tag" --draft=false --latest; fi
+          if [[ "$tag" == *-* ]]; then
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$tag" --draft=false --latest
+            # Move the Action alias only after successful stable publication.
+            previous=$(git ls-remote origin refs/tags/latest | cut -f1)
+            git push --force-with-lease="refs/tags/latest:$previous" origin "HEAD:refs/tags/latest"
+          fi
 
   docs-build:
     needs: route

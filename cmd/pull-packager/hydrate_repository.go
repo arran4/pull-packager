@@ -121,7 +121,6 @@ func (c *HydrateRepository) Execute(args []string) (err error) {
 				c.output = value
 
 			case "version":
-				seenFlags["version"] = true
 				if !hasValue {
 					if i+1 < len(args) {
 						value = args[i+1]
@@ -210,9 +209,6 @@ func (c *HydrateRepository) Execute(args []string) (err error) {
 		if !seenFlags["output"] {
 			return c.usageError(cmd.UsageMissingRequiredFlag, "output", nil, "required flag --output not provided")
 		}
-		if !seenFlags["version"] {
-			return c.usageError(cmd.UsageMissingRequiredFlag, "version", nil, "required flag --version not provided")
-		}
 	}
 
 	if !dashDashSeen && len(remainingArgs) > 0 {
@@ -252,7 +248,7 @@ func (c *Hydrate) NewHydrateRepository() *HydrateRepository {
 
 	set.StringVar(&v.output, "output", "", "TODO: Add usage text")
 
-	set.StringVar(&v.version, "version", "", "TODO: Add usage text")
+	set.StringVar(&v.version, "version", "latest", "TODO: Add usage text")
 
 	set.StringVar(&v.sources, "sources", "", "TODO: Add usage text")
 

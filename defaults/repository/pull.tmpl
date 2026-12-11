@@ -22,8 +22,8 @@ jobs:
         with:
           mode: pull
           target: [[%.Target%]]
-          version: [[%.Version%]]
-          publish-mode: stage
+[[%if ne .Version "latest"%]]          version: [[%.Version%]]
+[[%end%]]          publish-mode: stage
       - id: candidate
         run: |
           if [[ -n "$(find candidate -type f -print -quit)" ]]; then
@@ -56,7 +56,8 @@ jobs:
       - uses: arran4/pull-packager@[[%.Version%]]
         with:
           mode: publish
-          target: [[%.Target%]]
+[[%if ne .Version "latest"%]]          version: [[%.Version%]]
+[[%end%]]          target: [[%.Target%]]
           publish-mode: ${{ needs.verify.result == 'failure' && 'create-pr' || '[[%.Publication%]]' }}
           verification-result: ${{ needs.verify.result }}
 [[%end%]]

@@ -48,10 +48,12 @@ The default binary path uses [Gentoo Overlay Publisher v0.0.3](https://github.co
 | target | Receiver ecosystem |
 | output | New staging directory, or existing candidate for publish |
 | upload | Attach producer assets (default false) |
-| version | Executable release tag or latest |
+| version | Executable release tag; defaults to latest stable |
 | build-from-source | Compile Action revision instead |
 | cache | Cache Go build and modules in source mode |
 | publish-mode | create-pr (default), stage, commit, create-tag, create-release |
+
+The standard Action reference is `arran4/pull-packager@latest`, a moving tag updated after stable publication. To reproduce an exact release, use its numbered Action tag and the same `version` input.
 
 ## Hydration
 

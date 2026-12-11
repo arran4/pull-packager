@@ -1,8 +1,5 @@
-name: Verify mise installation
+name: Optional mise installation smoke test
 on:
-  pull_request:
-    branches: [main]
-    paths: ['.github/workflows/mise.yml', 'docs/content/docs/installation.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,4 +21,4 @@ jobs:
       - name: Install release and run CLI
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
-        run: mise exec github:arran4/pull-packager@0.0.8 -- pull-packager help
+        run: mise exec github:arran4/pull-packager@latest -- pull-packager help

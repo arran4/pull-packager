@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published release tag to test
-        required: true
-        default: v0.0.8
+        description: Published release tag to test (latest stable by default)
+        required: false
+        default: latest
 permissions:
   contents: read
 jobs:
@@ -29,9 +29,10 @@ jobs:
       - name: Download published package assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || 'v0.0.8' }}
+          TAG: ${{ inputs.tag || 'latest' }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
+          if [[ "$TAG" == latest ]]; then TAG=$(gh release view --repo arran4/pull-packager --json tagName --jq .tagName); fi
           gh release download "$TAG" --repo arran4/pull-packager --dir "$RUNNER_TEMP/packages" --pattern checksums.txt --pattern "*_linux_${ARCH}.deb" --pattern "*_linux_${ARCH}.rpm" --pattern "*_linux_${ARCH}.apk" --pattern "*_linux_${ARCH}.pkg.tar.zst"
       - run: bash tests/native-packages.sh "$RUNNER_TEMP/packages" "${{ matrix.arch }}"

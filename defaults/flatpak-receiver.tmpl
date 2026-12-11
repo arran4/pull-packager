@@ -33,9 +33,8 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
-      - uses: arran4/pull-packager@main
+      - uses: arran4/pull-packager@latest
         with:
-          version: latest
           mode: pull
           target: flatpak
           publish-mode: create-pr

@@ -26,4 +26,4 @@ Supported targets include Homebrew, Scoop, Arch Linux, Nix, WinGet and Chocolate
 
 [Try a read-only pull](docs/getting-started/) from Pull Packager's own public release, [package your application](docs/producer/) or [generate a starter package repository](docs/repository/).
 
-See the [full documentation](docs/), [releases](https://github.com/arran4/pull-packager/releases) and [source](https://github.com/arran4/pull-packager). This is a pre-1.0 project; pin a tested version of the Action and executable.
+See the [full documentation](docs/), [releases](https://github.com/arran4/pull-packager/releases) and [source](https://github.com/arran4/pull-packager). This is a pre-1.0 project; the default follows the latest stable release. Pin the Action and executable together when an exact version is required.

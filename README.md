@@ -44,17 +44,16 @@ Application packaging configuration.
 
 Omit targets for automatic binary target selection. Flatpak is always explicit opt-in; see below. The repository name, description, homepage and license are inferred from GitHub metadata where available. Override ambiguous assets and unknown licenses. Starter templates assume compatible binary archives; validate them before distribution.
 
-After uploading binaries to a draft GitHub Release:
+After uploading binaries to a draft GitHub Release from a tag-triggered workflow:
 
 ~~~yaml
-- uses: arran4/pull-packager@v0.0.11
+- uses: arran4/pull-packager@latest
   with:
     mode: release
-    version: v0.0.11
     upload: 'true'
 ~~~
 
-Pin both the Action and executable to a tested release for production; the examples use v0.0.11. Grant contents: write to the publishing job. Publish the draft after the completion index is attached.
+The Action follows the latest stable release by default. If reproducibility or a compatibility workaround requires an exact release, set both the Action ref and `version` to that release. For branch-triggered release workflows, pass the actual release tag via `tag` (for example, from the release step's output). Grant contents: write to the publishing job. Publish the draft after the completion index is attached.
 
 ## Receive
 
@@ -65,10 +64,9 @@ https://github.com/arran4/pull-packager
 ~~~
 
 ~~~yaml
-- uses: arran4/pull-packager@v0.0.11
+- uses: arran4/pull-packager@latest
   with:
     mode: pull
-    version: v0.0.11
     target: homebrew
     publish-mode: create-pr
 ~~~
@@ -161,4 +159,4 @@ Use `pull-packager hydrate config --kind producer` or `--kind receiver` to print
 
 ## License
 
-AGPL-3.0-only. Early 0.x releases may change interfaces; consult the documentation and pin the release you test.
+AGPL-3.0-only. Early 0.x releases may change interfaces; consult the documentation; pin a release if you need to reproduce an earlier run or work around an incompatibility.
