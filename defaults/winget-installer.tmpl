@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: {{ json .Target.ID }}
+PackageVersion: {{ json .Version }}
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: {{json (printf "%s.exe" .Target.Binary)}}
+    PortableCommandAlias: {{json .Target.Binary}}
+Installers:
+{{range .Assets}}  - Architecture: {{if eq .Arch "intel"}}x64{{else}}arm64{{end}}
+    InstallerUrl: {{json .URL}}
+    InstallerSha256: {{.SHA256}}
+{{end}}ManifestType: installer
+ManifestVersion: 1.6.0
