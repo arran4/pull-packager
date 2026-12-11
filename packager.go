@@ -55,18 +55,18 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Homepage    string   `json:"homepage"`
-	License     string   `json:"license"`
-	Assets      []string `json:"assets"`
-	Binary      string   `json:"binary"`
-	ID          string   `json:"id"`
-	Asset       string   `json:"asset"`
-	Type        string   `json:"type"`
-	Category    string   `json:"category"`
-	Filename    string   `json:"filename"`
-	Branch      string   `json:"branch"`
+	Name          string            `json:"name"`
+	Description   string            `json:"description"`
+	Homepage      string            `json:"homepage"`
+	License       string            `json:"license"`
+	Assets        []string          `json:"assets"`
+	Binary        string            `json:"binary"`
+	ID            string            `json:"id"`
+	Asset         string            `json:"asset"`
+	Type          string            `json:"type"`
+	Category      string            `json:"category"`
+	Filename      string            `json:"filename"`
+	Branch        string            `json:"branch"`
 	FlatpakAssets map[string]string `json:"flatpak-assets,omitempty"`
 }
 type TemplateData struct {
