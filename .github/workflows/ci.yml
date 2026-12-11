@@ -83,7 +83,13 @@ jobs:
         run: |
           files=$(git ls-files '*.go' | xargs gofmt -l)
           if [[ -n "$files" ]]; then printf '%s\n' "$files"; exit 1; fi
-      - run: go generate ./...
+      - name: Verify committed CLI regeneration
+        run: |
+          go generate ./...
+          gofmt -w cmd/pull-packager
+          git status --short -- cmd/pull-packager
+          git diff --exit-code -- cmd/pull-packager
+          test -z "$(git status --porcelain -- cmd/pull-packager)"
       - run: go test -race ./...
       - run: go vet ./...
       - name: Snapshot build for native package verification

@@ -22,7 +22,7 @@ import (
 	"golang.org/x/tools/txtar"
 )
 
-//go:generate go run github.com/arran4/go-subcommand/cmd/gosubc@v0.0.36 generate --emit-go-generate=false
+//go:generate go run github.com/arran4/go-subcommand/cmd/gosubc@v0.0.36 generate --emit-go-generate=false --timestamp=false --project-provenance=false
 
 const indexName = "pull-packager-index.json"
 

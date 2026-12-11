@@ -1,8 +1,5 @@
 version: 2
 project_name: pull-packager
-before:
-  hooks:
-    - go generate ./...
 builds:
   - main: ./cmd/pull-packager
     binary: pull-packager

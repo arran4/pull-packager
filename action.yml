@@ -58,7 +58,6 @@ runs:
       working-directory: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        go generate ./...
         go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
     - name: Install released executable
       if: ${{ inputs.build-from-source != 'true' }}
