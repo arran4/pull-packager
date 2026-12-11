@@ -1,5 +1,8 @@
 name: Pull Packager
-description: Render and release package files or stage files from upstream releases
+description: Generate and pull package recipes from GitHub Releases across package managers.
+branding:
+  icon: package
+  color: blue
 inputs:
   mode:
     description: release, pull, or publish (previously staged candidate)
