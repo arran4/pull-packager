@@ -1,0 +1,54 @@
+name: Pull Packager
+description: Render and release package files or stage files from upstream releases
+inputs:
+  mode:
+    description: release or pull
+    required: true
+  target:
+    description: Destination target (pull mode)
+    default: ''
+  config:
+    description: TXTAR configuration
+    default: .pull-packaging.txtar
+  tag:
+    description: Existing release tag (release mode)
+    default: ''
+  output:
+    description: New candidate directory
+    default: candidate
+  upload:
+    description: Upload package assets to an existing draft (release mode)
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - name: Build development executable
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        go generate ./...
+        go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
+    - name: Run
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MODE: ${{ inputs.mode }}
+        TARGET: ${{ inputs.target }}
+        CONFIG: ${{ inputs.config }}
+        TAG: ${{ inputs.tag }}
+        OUTPUT: ${{ inputs.output }}
+        UPLOAD: ${{ inputs.upload }}
+      run: |
+        case "$MODE" in
+          release)
+            args=(release --config "$CONFIG" --tag "$TAG" --output "$OUTPUT")
+            if [[ "$UPLOAD" == true ]]; then args+=(--upload); fi
+            ;;
+          pull) args=(pull --config "$CONFIG" --target "$TARGET" --output "$OUTPUT");;
+          *) echo 'Invalid mode' >&2; exit 1;;
+        esac
+        "$RUNNER_TEMP/pull-packager" "${args[@]}"

@@ -1,1 +1,61 @@
-# pull-packager
+# Pull Packager
+
+**Private bootstrap: development implementation, not yet compiled or integration-tested.** No scheduled CI, no production publishing. Standalone Action for existing GitHub Releases; no GoReleaser or Fastforge dependency. AGPL-3.0-only. Starter templates are intentionally small and must be reviewed/replaced per application.
+
+## Producer
+
+Create .pull-packaging.txtar (description optional). For now select the actual release asset by name explicitly:
+
+```text
+Example application packaging.
+-- config.json --
+{
+  "name": "example",
+  "description": "Example CLI",
+  "license": "MIT",
+  "targets": {
+    "scoop": {"asset": "example-windows-amd64.zip"},
+    "homebrew": {"asset": "example-darwin-arm64.tar.gz"}
+  }
+}
+-- scoop.tmpl --
+{
+  "version": {{ json .Version }},
+  "url": {{ json .Asset.URL }},
+  "hash": {{ json .Asset.SHA256 }},
+  "bin": "example.exe"
+}
+```
+
+Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names, package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets is the inventory. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the index is named pull-packager.json.
+
+After uploading application assets into an existing draft, run:
+```yaml
+- uses: arran4/pull-packager@main
+  with:
+    mode: release
+    upload: 'true'
+```
+Requires contents: write. The default upload=false stages a candidate only. Publish the draft after the index is uploaded last. Existing assets are not overwritten; partial upload recovery and repeated release support are pending. No cross-repo credentials. Use public releases for receivers.
+
+## Receiver
+
+```text
+Trusted producers.
+-- sources.txt --
+arran4/gocdm
+arran4/flutter_google_datastore
+```
+```yaml
+- uses: arran4/pull-packager@main
+  with:
+    mode: pull
+    target: scoop
+```
+The target belongs in the Action, not sources.txt. Pull stages files into a new candidate/ directory; review before commit, import or publish. It reads latest stable release, skips missing index, checks index identity and SHA256, rejects path traversal and collisions. It does not execute package recipes or alter the destination Git repository. Homebrew includes casks. Flatpak bundles are streamed to disk for separate signed OSTree import. No automatic deletion or PRs yet.
+
+## Development
+
+Go 1.26; gh CLI installed and authenticated using GH_TOKEN. `go generate ./...` invokes pinned go-subcommand v0.0.36. `go build ./cmd/pull-packager`, `go test ./...`. Generated CLI and binary not committed in this bootstrap; verify generation and commit policy with coding agent. The Action currently builds from its own source; pinned binary installation fallback is pending. The standard upstream TXTAR reader is sufficient; no fork or replace needed unless benefits become concrete.
+
+Manual-only CI until public. Do not modify gocdm, flutter_google_datastore, existing Gentoo overlay, Homebrew tap or Scoop bucket without separate permission. Native package validation and official distribution registration are separate issues. Debian/RPM source and binary repository tooling deferred; no universal source builds.
