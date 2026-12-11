@@ -10,14 +10,14 @@ The default publication mode is create-pr. Choose stage for read-only retrieval,
 For validation before publishing, use mode: pull and publish-mode: stage in a read-only job. Upload the candidate, install/test in separate read-only jobs, then download the candidate in a trusted write-authorized job:
 
 ~~~yaml
-- uses: arran4/pull-packager@main
+- uses: arran4/pull-packager@latest
   with:
     mode: publish
     target: homebrew
     publish-mode: create-release
 ~~~
 
-Use a pinned tested Action version in production. Push modes need contents: write and checkout credentials; PR mode also needs pull-requests: write and the repository's permission to create PRs. Never execute downloaded recipes in a publishing job. Configure a daily cron if desired (for example '0 19 * * *'). Serialize publication to avoid racing updates.
+The Action and executable follow the latest stable release by default. Pin both only when you need an exact version, such as for compatibility or reproducibility. Push modes need contents: write and checkout credentials; PR mode also needs pull-requests: write and the repository's permission to create PRs. Never execute downloaded recipes in a publishing job. Configure a daily cron if desired (for example '0 19 * * *'). Serialize publication to avoid racing updates.
 
 Homebrew and Scoop consume text files from Git; WinGet sources and Flatpak remotes require separate infrastructure. Only public sources are accessible with the default repository token.
 

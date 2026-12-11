@@ -25,12 +25,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: arran4/pull-packager@v0.0.11
+      - uses: arran4/pull-packager@latest
         with:
           mode: pull
           publish-mode: stage
           target: homebrew
-          version: v0.0.11
       - run: ruby -c candidate/Casks/pull-packager.rb
 ~~~
 
@@ -50,4 +49,4 @@ Configure a public receiving repository with GitHub Actions Pages, a trusted pro
 
 The workflow references both AETHERPAK_GPG_PRIVATE_KEY and AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE. Both must be populated with matching nonempty values; an empty key, a literal placeholder or a dummy passphrase is not sufficient. Never include these credentials in a TXTAR file, Git commit, CI logs or issue. Use signed publication only after the signing preflight succeeds. GHCR holds the OCI images; Pages holds the catalogue and signature metadata.
 
-Use a tested Pull Packager release with AetherPak metadata support, and review the generated package PR before publishing. Verify anonymous registry access, signed installation and upgrades from the receiving repository.
+Use the latest stable Pull Packager release, and review the generated package PR before publishing. Verify anonymous registry access, signed installation and upgrades from the receiving repository.

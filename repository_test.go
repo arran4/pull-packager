@@ -122,3 +122,34 @@ func TestFlatpakRepositoryPublication(t *testing.T) {
 		t.Fatal("incorrect catalogue URL")
 	}
 }
+
+func TestRepositoryDefaultVersion(t *testing.T) {
+	for _, target := range []string{"homebrew", "flatpak"} {
+		for _, version := range []string{"", "latest", "v0.1.0", "main"} {
+			files, err := repositoryFiles(RepositoryTemplate{Target: target, Repository: "owner/homebrew-test", Version: version, Publication: "create-pr", Schedule: "0 19 * * *"})
+			if version == "main" {
+				if err == nil {
+					t.Fatal("accepted non-release version")
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			workflow := string(files[".github/workflows/pull.yml"])
+			if version == "" || version == "latest" {
+				if !strings.Contains(workflow, "arran4/pull-packager@latest") || strings.Contains(workflow, "version: latest") || strings.Contains(workflow, "PULL_PACKAGER_VERSION") {
+					t.Fatalf("unexpected latest workflow for %s: %s", target, workflow)
+				}
+			} else {
+				want := 2
+				if target == "flatpak" {
+					want = 1
+				}
+				if strings.Count(workflow, "arran4/pull-packager@"+version) != want || strings.Count(workflow, "version: "+version) != want {
+					t.Fatalf("inconsistent pinned workflow for %s: %s", target, workflow)
+				}
+			}
+		}
+	}
+}

@@ -8,7 +8,7 @@ Flags:
     {{formatFlagRow 22 25 "--target string" "(required)" ""}}
     {{formatFlagRow 22 25 "--repository string" "(required)" ""}}
     {{formatFlagRow 22 25 "--output string" "(required)" ""}}
-    {{formatFlagRow 22 25 "--version string" "(required)" ""}}
+    {{formatFlagRow 22 25 "--version string" "(default: \"latest\")" ""}}
     {{formatFlagRow 22 25 "--sources string" "" ""}}
     {{formatFlagRow 22 25 "--publication string" "(default: \"stage\")" ""}}
     {{formatFlagRow 22 25 "--schedule string" "(default: \"0 19 * * *\")" ""}}

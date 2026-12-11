@@ -50,10 +50,10 @@ With [mise](https://mise.jdx.dev/) installed, use its native GitHub backend:
 mise use -g github:arran4/pull-packager@latest
 ~~~
 
-Or execute a pinned release without changing your global tool configuration:
+Or execute the latest release without changing your global tool configuration:
 
 ~~~sh
-mise exec github:arran4/pull-packager@0.0.8 -- pull-packager help
+mise exec github:arran4/pull-packager@latest -- pull-packager help
 ~~~
 
 ## Build from source

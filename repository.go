@@ -40,8 +40,11 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("unsupported repository target %q", data.Target)
 	}
-	if !repoPattern.MatchString(data.Repository) || !actionVersionPattern.MatchString(data.Version) {
-		return nil, fmt.Errorf("repository must be owner/name and version must be a tagged Action version")
+	if data.Version == "" {
+		data.Version = "latest"
+	}
+	if !repoPattern.MatchString(data.Repository) || (data.Version != "latest" && !actionVersionPattern.MatchString(data.Version)) {
+		return nil, fmt.Errorf("repository must be owner/name and version must be latest or a tagged Action version")
 	}
 	for i, source := range data.Sources {
 		if repoPattern.MatchString(source) {
@@ -120,10 +123,10 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 			return nil, err
 		}
 		workflow := strings.ReplaceAll(string(raw), ".github/workflows/flatpak.yml", ".github/workflows/pull.yml")
-		workflow = strings.ReplaceAll(workflow, "arran4/pull-packager@main", "arran4/pull-packager@"+data.Version)
-		workflow = strings.ReplaceAll(workflow, "vars.PULL_PACKAGER_VERSION != '' && ", "")
-		workflow = strings.ReplaceAll(workflow, "${{ vars.PULL_PACKAGER_VERSION }}", data.Version)
-		workflow = strings.ReplaceAll(workflow, " and PULL_PACKAGER_VERSION to a compatible tagged release", "")
+		if data.Version != "latest" {
+			workflow = strings.ReplaceAll(workflow, "arran4/pull-packager@latest", "arran4/pull-packager@"+data.Version)
+			workflow = strings.ReplaceAll(workflow, "        with:\n          mode: pull", "        with:\n          version: "+data.Version+"\n          mode: pull")
+		}
 		schedule, err := json.Marshal(data.Schedule)
 		if err != nil {
 			return nil, err
@@ -163,7 +166,7 @@ func writeRepository(output string, files map[string][]byte) error {
 //	target: --target (required)
 //	repository: --repository (required)
 //	output: --output (required)
-//	version: --version (required)
+//	version: --version (default: "latest")
 //	sources: --sources
 //	publication: --publication (default: "stage")
 //	schedule: --schedule (default: "0 19 * * *")
