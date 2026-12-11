@@ -20,8 +20,7 @@ type RepositoryTemplate struct {
 	Title, Layout, Runner, Tap, Bucket, CatalogueURL   string
 	Sources                                            []string
 
-	CatalogueAction  string
-	CatalogueWrapped bool
+	CatalogueAction string
 }
 
 var repositoryTemplates = map[string]RepositoryTemplate{
@@ -29,7 +28,7 @@ var repositoryTemplates = map[string]RepositoryTemplate{
 	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest"},
 	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest", CatalogueAction: "arran4/arch-site-action@latest"},
 	"nix":        {Title: "Nix package expressions", Layout: "packages", Runner: "ubuntu-latest"},
-	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest", CatalogueAction: "arran4/fork-winget-search@latest", CatalogueWrapped: true},
+	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest", CatalogueAction: "arran4/fork-winget-search@latest"},
 	"flatpak":    {Title: "Signed Flatpak catalogue", Layout: "manifests", Runner: "ubuntu-latest"},
 	"chocolatey": {Title: "Chocolatey package recipes", Layout: "packages", Runner: "windows-latest", CatalogueAction: "arran4/chocolatey-site-action@latest"},
 }
@@ -91,7 +90,7 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		files["aetherpak.yaml"] = body
 		files["flatpak/apps/.gitkeep"] = nil
 	}
-	data.CatalogueAction, data.CatalogueWrapped = profile.CatalogueAction, profile.CatalogueWrapped
+	data.CatalogueAction = profile.CatalogueAction
 	if data.CatalogueAction != "" {
 		owner, name, _ := strings.Cut(data.Repository, "/")
 		data.CatalogueURL = "https://" + owner + ".github.io/" + name + "/"

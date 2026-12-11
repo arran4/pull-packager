@@ -8,12 +8,10 @@ import (
 
 func TestHydrateRepository(t *testing.T) {
 	// Independent expectations: do not derive these from production profiles.
-	catalogues := map[string]struct {
-		action, check string
-	}{
-		"arch":       {"arran4/arch-site-action@latest", "jq -e 'type == \"array\"'"},
-		"chocolatey": {"arran4/chocolatey-site-action@latest", "jq -e 'type == \"array\"'"},
-		"winget":     {"arran4/fork-winget-search@latest", "jq -e '.packages | type == \"array\"'"},
+	catalogues := map[string]string{
+		"arch":       "arran4/arch-site-action@latest",
+		"chocolatey": "arran4/chocolatey-site-action@latest",
+		"winget":     "arran4/fork-winget-search@latest",
 	}
 	for target := range repositoryTemplates {
 		t.Run(target, func(t *testing.T) {
@@ -35,13 +33,13 @@ func TestHydrateRepository(t *testing.T) {
 					t.Fatal("missing catalogue workflow")
 				}
 				for _, other := range catalogues {
-					if other.action != catalogue.action && strings.Contains(string(pages), other.action) {
+					if other != catalogue && strings.Contains(string(pages), other) {
 						t.Fatal("catalogue workflow contains an unexpected action")
 					}
 				}
 				for _, want := range []string{
-					catalogue.action,
-					catalogue.check,
+					catalogue,
+					"jq -e 'if type == \"array\" then true elif type == \"object\" then (.packages | type == \"array\") else false end'",
 					"branches: [main]",
 					"pull_request:",
 					"workflow_dispatch:",
