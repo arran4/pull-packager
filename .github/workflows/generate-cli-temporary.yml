@@ -1,0 +1,27 @@
+name: Generate CLI on review branch
+on:
+  push:
+    branches: [commit-generated-cli]
+permissions:
+  contents: write
+jobs:
+  generate:
+    if: github.repository == 'arran4/pull-packager'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          set -euo pipefail
+          go generate ./...
+          gofmt -w cmd/pull-packager
+          go build ./cmd/pull-packager
+          git add cmd/pull-packager
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Commit generated Go Subcommand CLI'
+          git push origin HEAD:refs/heads/commit-generated-cli
