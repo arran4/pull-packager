@@ -82,6 +82,7 @@ type Target struct {
 	License             string            `json:"license"`
 	Assets              []string          `json:"assets"`
 	Binary              string            `json:"binary"`
+	Binaries            []string          `json:"binaries,omitempty"`
 	ID                  string            `json:"id"`
 	Asset               string            `json:"asset"`
 	Type                string            `json:"type"`
@@ -349,6 +350,23 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	if err != nil {
 		return err
 	}
+	if tag == "" {
+		tag = os.Getenv("GITHUB_REF_NAME")
+	}
+	if tag == "" {
+		return fmt.Errorf("release tag required")
+	}
+	rel, err := supplier.Release(ctx, repo, tag)
+	if err != nil {
+		return err
+	}
+	hints, err := readGoReleaserHints(ctx, supplier, fsys, repo, rel.Tag)
+	if err != nil {
+		return err
+	}
+	if c.Name == "" {
+		c.Name = hints.Project
+	}
 	if err := resolveMetadata(ctx, supplier, repo, &c); err != nil {
 		return err
 	}
@@ -360,16 +378,6 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	}
 	if c.Description == "" {
 		c.Description = c.Name
-	}
-	if tag == "" {
-		tag = os.Getenv("GITHUB_REF_NAME")
-	}
-	if tag == "" {
-		return fmt.Errorf("release tag required")
-	}
-	rel, err := supplier.Release(ctx, repo, tag)
-	if err != nil {
-		return err
 	}
 	if c.License == "" {
 		c.License, err = resolveLicense(ctx, supplier, repo, rel.Tag)
@@ -428,6 +436,14 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return e
 		}
 		cfg.Type = kind
+		if kind == "binary" {
+			if e := resolveBinaries(hints, c.Name, &cfg); e != nil {
+				return fmt.Errorf("%s: %w", target, e)
+			}
+			if target == "flatpak" && len(cfg.BinaryNames()) != 1 {
+				return fmt.Errorf("flatpak requires an explicit command for multi-binary archives")
+			}
+		}
 		cfg.Dependencies, e = nativeDependencies(target, cfg.Dependencies)
 		if e != nil {
 			return e

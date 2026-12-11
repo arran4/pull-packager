@@ -11,5 +11,5 @@
       "hash": {{ json $asset.SHA256 }}
     }{{end}}
   },
-  "bin": {{ json (printf "%s.exe" .Target.Binary) }}
+  "bin": {{ json .Target.ScoopBinary }}
 }

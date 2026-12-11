@@ -12,7 +12,9 @@ in stdenvNoCC.mkDerivation {
 {{if .Target.Dependencies}}  nativeBuildInputs = [ makeWrapper ];
 {{end}}  installPhase = ''
     mkdir -p "$out/bin"
-    install -m755 {{ .Target.Binary }} "$out/bin/{{ .Target.Binary }}"
-{{if .Target.Dependencies}}    wrapProgram "$out/bin/{{.Target.Binary}}" --prefix PATH : "${lib.makeBinPath [ {{range .Target.Dependencies}}{{.}} {{end}}]}"
+{{range .Target.BinaryNames}}    install -m755 {{ . }} "$out/bin/{{ . }}"
+{{end}}
+{{if .Target.Dependencies}}{{range .Target.BinaryNames}}    wrapProgram "$out/bin/{{.}}" --prefix PATH : "${lib.makeBinPath [ {{range $.Target.Dependencies}}{{.}} {{end}}]}"
+{{end}}
 {{end}}  '';
 }

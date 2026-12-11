@@ -12,5 +12,6 @@ cask {{ json .Target.ID }} do
   end
 {{ end }}
 {{ if .Target.Dependencies }}  depends_on formula: {{ json .Target.Dependencies }}
-{{ end }}  binary {{ json .Target.Binary }}
+{{ end }}{{range .Target.BinaryNames}}  binary {{ json . }}
+{{end}}
 end

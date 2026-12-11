@@ -9,6 +9,7 @@ switch ($arch) {
 {{end}}  default { throw "Unsupported architecture: $arch" }
 }
 Install-ChocolateyZipPackage -PackageName {{psQuote .Target.ID}} -Url $url -Checksum $checksum -ChecksumType 'sha256' -UnzipLocation $toolsDir
-if (-not (Test-Path (Join-Path $toolsDir {{psQuote (printf "%s.exe" .Target.Binary)}}) -PathType Leaf)) {
+{{range .Target.WindowsBinaryNames}}if (-not (Test-Path (Join-Path $toolsDir {{psQuote .}}) -PathType Leaf)) {
   throw 'Expected executable missing from downloaded archive'
 }
+{{end}}
