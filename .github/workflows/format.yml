@@ -1,0 +1,22 @@
+name: Format Go source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  format:
+    if: github.actor == github.repository_owner && github.ref_type == 'branch' && github.ref_name != 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          git ls-files -z '*.go' | xargs -0 gofmt -w
+          git diff --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am 'Format Go source'
+          git push origin HEAD:"$GITHUB_REF"

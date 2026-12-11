@@ -26,8 +26,8 @@ inputs:
     description: Optional comma-separated producer targets (default automatic or TXTAR selection)
     default: ''
   publish-mode:
-    description: stage, commit, create-pr, create-tag, or create-release
-    default: stage
+    description: create-pr (default), stage, commit, create-tag, or create-release
+    default: create-pr
   build-from-source:
     description: Compile from the checked-out Action revision instead of downloading a release
     default: 'false'

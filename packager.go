@@ -48,8 +48,8 @@ var defaults embed.FS
 type repositoryInfo struct {
  Name string `json:"name"`
  Description string `json:"description"`
- Homepage string `json:"homepageUrl"`
- License struct { SPDXID string `json:"spdxId"` } `json:"licenseInfo"`
+ Homepage string `json:"homepage"`
+ License struct { SPDXID string `json:"spdx_id"` } `json:"license"`
 }
 
 type Config struct {
@@ -234,7 +234,7 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
  if !repoPattern.MatchString(repo){return fmt.Errorf("invalid repository %q",repo)}
  if c.Name==""||c.Description==""||c.Homepage==""||c.License==""{
   var buf bytes.Buffer
-  if err:=gh(ctx,&buf,"repo","view",repo,"--json","name,description,homepageUrl,licenseInfo");err!=nil{return err}
+  if err:=gh(ctx,&buf,"api","repos/"+repo);err!=nil{return err}
   var info repositoryInfo
   if err:=json.Unmarshal(buf.Bytes(),&info);err!=nil{return err}
   if c.Name==""{c.Name=info.Name}
@@ -269,7 +269,12 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
  used:=map[string]bool{}
  hashes:=map[string]string{}
  for _,target:=range keys{
-  cfg:=c.Targets[target];if cfg.Type==""{cfg.Type="binary"};if cfg.ID==""{cfg.ID=c.Name;if target=="winget"{cfg.ID=strings.Split(repo,"/")[0]+"."+c.Name}};if cfg.Binary==""{cfg.Binary=c.Name};if !namePattern.MatchString(cfg.Binary){return fmt.Errorf("invalid binary name")}
+  cfg:=c.Targets[target]
+  target,kind,e:=targetVariant(target,cfg.Type);if e!=nil{return e}
+  cfg.Type=kind
+  if kind=="source"{return fmt.Errorf("%s-source: source packaging is not supported yet",target)}
+  if target=="ebuild"{return fmt.Errorf("ebuild packaging is not supported yet")}
+  if cfg.ID==""{cfg.ID=c.Name;if target=="winget"{cfg.ID=strings.Split(repo,"/")[0]+"."+c.Name}};if cfg.Binary==""{cfg.Binary=c.Name};if !namePattern.MatchString(cfg.Binary){return fmt.Errorf("invalid binary name")}
   names:=cfg.Assets
   if cfg.Asset!=""{if len(names)>0{return fmt.Errorf("asset and assets are mutually exclusive")};names=[]string{cfg.Asset}}
   if len(names)==0{
@@ -308,6 +313,7 @@ func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,uploa
   if cfg.Type=="binary"&&(target=="cask"||target=="scoop"||target=="homebrew"||target=="arch"||target=="nix"||target=="winget"){templateName=target+"-binary.tmpl"}
   bodyBytes,err:=defaults.ReadFile("defaults/"+templateName);if err!=nil{return err}
   if b,ok:=files[target+".tmpl"];ok{bodyBytes=b}
+  if b,ok:=files[templateName];ok{bodyBytes=b}
   body:=string(bodyBytes)
   filename:=strings.ReplaceAll(recipe.Filename,"NAME",cfg.ID)
   if cfg.Filename!=""{filename=cfg.Filename}
@@ -373,12 +379,29 @@ func pull(ctx context.Context,fsys fs.FS,config,target,output string)error{
  return nil
 }
 
+// targetVariant separates the distribution target from the package's build kind.
+func targetVariant(key, kind string)(string,string,error){
+ for _,suffix:=range []string{"binary","source"}{
+  if strings.HasSuffix(key,"-"+suffix){
+   key=strings.TrimSuffix(key,"-"+suffix)
+   if kind!=""&&kind!=suffix{return "","",fmt.Errorf("conflicting target type for %s",key)}
+   kind=suffix
+   break
+  }
+ }
+ if kind==""{kind="binary"}
+ if kind!="binary"&&kind!="source"{return "","",fmt.Errorf("unknown package type %q",kind)}
+ if key==""{return "","",fmt.Errorf("empty target")}
+ return key,kind,nil
+}
 func readConfig(files map[string][]byte)(Config,error){
  var c Config
  b,err:=defaults.ReadFile("defaults/config.json");if err!=nil{return c,err}
  if err=json.Unmarshal(b,&c);err!=nil{return c,err}
  if b,ok:=files["config.json"];ok{if err=json.Unmarshal(b,&c);err!=nil{return c,err}}
  if c.Version!=1{return c,fmt.Errorf("unsupported configuration version %d",c.Version)}
+ seen:=map[string]bool{}
+ for key,cfg:=range c.Targets{target,kind,err:=targetVariant(key,cfg.Type);if err!=nil{return c,err};id:=target+"-"+kind;if seen[id]{return c,fmt.Errorf("duplicate target variant %s",id)};seen[id]=true}
  return c,nil
 }
 

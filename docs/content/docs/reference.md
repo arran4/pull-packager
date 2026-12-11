@@ -3,13 +3,39 @@ title: Configuration and reference
 weight: 40
 ---
 
-The default configuration version is 1. The producer JSON overrides embedded defaults. The TXTAR preamble is human-readable documentation. Files named target.tmpl override the starter template for that target. See the [embedded examples](https://github.com/arran4/pull-packager/tree/v0.0.1/defaults).
+The default configuration version is 1. The producer JSON overrides embedded defaults. The TXTAR preamble is human-readable documentation.
 
-Producer keys: name, description, homepage, license, targets. Target keys: id, asset (one exact name), assets (selected names), type, binary, filename, category. The version comes from the release tag. Binary cask and Scoop support multiple architectures; other templates currently require an unambiguous selected artifact.
+## Producer configuration
 
-Action inputs in v0.0.1: mode (release or pull), config, tag, target, output, upload, version, build-from-source, cache. Binary installation is the default; source compilation is opt-in and uses the Action ref.
+| Key | Meaning |
+| --- | --- |
+| name, description, homepage, license | Metadata; inferred from GitHub when omitted. Unknown license is not guessed. |
+| targets | Map of target variants; omit for automatic compatible binary targets |
+| version | Configuration schema version (1), not application version |
 
-Hydrate example files with:
+Target keys: id, asset (one exact release asset name), assets (selected names), type, binary (executable name), filename, category. The application version comes from the release tag.
+
+Target names can use an explicit build-kind suffix: cask-binary, scoop-binary, arch-binary, nix-binary, winget-binary or homebrew-binary. An unsuffixed key defaults to binary; type may also be specified explicitly. Do not configure two aliases for the same variant. Source packaging is not supported yet; explicit source selections fail rather than silently generating binary metadata. Flatpak requires a native bundle. Package names follow each ecosystem's rules, not the variant key.
+
+Override a starter with the matching target-binary.tmpl member in TXTAR. Older target.tmpl overrides are accepted for binary targets. The specific template takes precedence. See the [embedded templates](https://github.com/arran4/pull-packager/tree/main/defaults).
+
+## Action
+
+| Input | Purpose |
+| --- | --- |
+| mode | release, pull, publish |
+| config | TXTAR file path |
+| tag | Existing producer release tag |
+| targets | Optional comma-separated producer target variants |
+| target | Receiver ecosystem |
+| output | New staging directory, or existing candidate for publish |
+| upload | Attach producer assets (default false) |
+| version | Executable release tag or latest |
+| build-from-source | Compile Action revision instead |
+| cache | Cache Go build and modules in source mode |
+| publish-mode | create-pr (default), stage, commit, create-tag, create-release |
+
+## Hydration
 
 ~~~sh
 pull-packager hydrate config --kind producer
@@ -18,11 +44,13 @@ pull-packager hydrate config --kind defaults
 pull-packager hydrate package --target cask-binary
 ~~~
 
-The same files can be downloaded from GitHub. See the [Go package reference](https://pkg.go.dev/github.com/arran4/pull-packager) for exported Go symbols.
+## Target support
 
-| Target | Status in v0.0.1 |
+| Target | Package kind |
 | --- | --- |
-| Homebrew binary cask / Scoop | Released self-package examples |
-| Formula / Arch / Nix / WinGet | Starter templates, native verification pending |
-| Flatpak | Existing bundle transport only |
-| Chocolatey / Gentoo | Not yet implemented |
+| Homebrew cask, Scoop | Binary archives; tested self-package |
+| Homebrew formula, Arch, Nix, WinGet | Binary starter templates; native validation required |
+| Flatpak | Existing native bundle transport |
+| Chocolatey, Gentoo source/binary | Not supported yet |
+
+For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).

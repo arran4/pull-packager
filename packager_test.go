@@ -45,3 +45,17 @@ func TestCompatibleBinaryTargets(t *testing.T){
  for _,target:=range []string{"arch","nix","scoop","winget"}{if len(candidateAssets(assets,target,"binary"))!=2{t.Fatalf("%s: wrong assets",target)}}
  if len(candidateAssets(assets,"flatpak","binary"))!=0{t.Fatal("invented Flatpak bundle")}
 }
+
+func TestTargetVariants(t *testing.T) {
+ for _,tc:=range []struct{key,kind,wantTarget,wantKind string}{
+  {"arch","","arch","binary"},
+  {"arch-binary","","arch","binary"},
+  {"ebuild-source","","ebuild","source"},
+  {"ebuild","source","ebuild","source"},
+ }{
+  target,kind,err:=targetVariant(tc.key,tc.kind)
+  if err!=nil||target!=tc.wantTarget||kind!=tc.wantKind{t.Fatalf("%+v: %q %q %v",tc,target,kind,err)}
+ }
+ if _,_,err:=targetVariant("ebuild-source","binary");err==nil{t.Fatal("conflicting kind accepted")}
+ if _,err:=readConfig(map[string][]byte{"config.json":[]byte(`{"targets":{"arch":{},"arch-binary":{}}}`)});err==nil{t.Fatal("duplicate aliases accepted")}
+}

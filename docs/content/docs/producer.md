@@ -13,16 +13,16 @@ My application's distribution configuration.
   "description": "My command-line application",
   "license": "MIT",
   "targets": {
-    "cask": {"type":"binary"},
-    "scoop": {"type":"binary"}
+    "cask-binary": {},
+    "scoop-binary": {}
   }
 }
 ~~~
 
-For v0.0.1, use archive names with OS and architecture such as my-app_1.0.0_linux_amd64.tar.gz and my-app_1.0.0_windows_amd64.zip. The binary templates assume the executable is at the archive root. Provide explicit asset names or custom templates for other layouts.
+Use archive names with OS and architecture such as my-app_1.0.0_linux_amd64.tar.gz and my-app_1.0.0_windows_amd64.zip. The binary templates assume the executable is at the archive root. Provide explicit asset names or custom templates for other layouts.
 
 ~~~yaml
-- uses: arran4/pull-packager@v0.0.1
+- uses: arran4/pull-packager@main
   with:
     mode: release
     tag: v1.0.0
@@ -30,3 +30,5 @@ For v0.0.1, use archive names with OS and architecture such as my-app_1.0.0_linu
 ~~~
 
 Grant contents: write only to the publishing job. Publish the draft only after the package index exists. The index is uploaded last; receivers ignore releases without it. Do not overwrite previously published assets. The producer need not know the destination repositories.
+
+Omit targets to discover compatible binary targets automatically, or select them with the Action targets input. A binary recipe is distinct from a source recipe: use the target-binary.tmpl override for binaries. Source packaging is not yet available.
