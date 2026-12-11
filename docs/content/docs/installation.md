@@ -42,6 +42,20 @@ This uses the Nix CLI with flakes and nix-command enabled. The repository contai
 
 Install using the [local manifest instructions](https://github.com/arran4/winget-pkgs#readme). Native installation has been verified, but an online WinGet source is not yet configured.
 
+## mise (Linux, macOS and Windows)
+
+With [mise](https://mise.jdx.dev/) installed, use its native GitHub backend:
+
+~~~sh
+mise use -g github:arran4/pull-packager@latest
+~~~
+
+Or execute a pinned release without changing your global tool configuration:
+
+~~~sh
+mise exec github:arran4/pull-packager@0.0.8 -- pull-packager help
+~~~
+
 ## Build from source
 
 Use Go 1.26 or later. The generated Go Subcommand CLI is tracked, so you can install directly: 
