@@ -469,43 +469,62 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if cfg.Type == "binary" && (target == "cask" || target == "scoop" || target == "homebrew" || target == "arch" || target == "nix" || target == "winget") {
 			templateName = target + "-binary.tmpl"
 		}
-		bodyBytes, err := defaults.ReadFile("defaults/" + templateName)
-		if err != nil {
-			return err
-		}
-		if b, ok := files[target+".tmpl"]; ok {
-			bodyBytes = b
-		}
-		if b, ok := files[templateName]; ok {
-			bodyBytes = b
-		}
-		body := string(bodyBytes)
-		filename := strings.ReplaceAll(recipe.Filename, "NAME", cfg.ID)
-		if cfg.Filename != "" {
-			filename = cfg.Filename
-		}
-		dest, err := destination(target, cfg.ID, d.Version, filename)
-		if err != nil {
-			return err
-		}
-		b, err := render(body, d)
-		if err != nil {
-			return fmt.Errorf("%s: %w", target, err)
-		}
-		assetName := strings.ReplaceAll(recipe.Asset, "NAME", cfg.ID)
-		if assetName == indexName || used[assetName] {
-			return fmt.Errorf("reserved or duplicate output asset %s", assetName)
-		}
-		used[assetName] = true
-		for _, a := range rel.Assets {
-			if a.Name == assetName {
-				return fmt.Errorf("release asset already exists: %s", assetName)
+		parts := []struct {
+			Template, Filename, Asset string
+		}{{templateName, recipe.Filename, recipe.Asset}}
+		if target == "winget" {
+			if cfg.Filename != "" {
+				return fmt.Errorf("winget uses fixed manifest filenames")
+			}
+			parts = []struct {
+				Template, Filename, Asset string
+			}{
+				{"winget-version.tmpl", "NAME.yaml", "NAME-winget.yaml"},
+				{"winget-installer.tmpl", "NAME.installer.yaml", "NAME-winget.installer.yaml"},
+				{"winget-locale.tmpl", "NAME.locale.en-US.yaml", "NAME-winget.locale.en-US.yaml"},
 			}
 		}
-		if err = writeOutput(root, assetName, b); err != nil {
-			return err
+		for _, part := range parts {
+			bodyBytes, err := defaults.ReadFile("defaults/" + part.Template)
+			if err != nil {
+				return err
+			}
+			if target != "winget" {
+				if b, ok := files[target+".tmpl"]; ok {
+					bodyBytes = b
+				}
+			}
+			if b, ok := files[part.Template]; ok {
+				bodyBytes = b
+			}
+			body := string(bodyBytes)
+			filename := strings.ReplaceAll(part.Filename, "NAME", cfg.ID)
+			if cfg.Filename != "" {
+				filename = cfg.Filename
+			}
+			dest, err := destination(target, cfg.ID, d.Version, filename)
+			if err != nil {
+				return err
+			}
+			b, err := render(body, d)
+			if err != nil {
+				return fmt.Errorf("%s: %w", target, err)
+			}
+			assetName := strings.ReplaceAll(part.Asset, "NAME", cfg.ID)
+			if assetName == indexName || used[assetName] {
+				return fmt.Errorf("reserved or duplicate output asset %s", assetName)
+			}
+			used[assetName] = true
+			for _, a := range rel.Assets {
+				if a.Name == assetName {
+					return fmt.Errorf("release asset already exists: %s", assetName)
+				}
+			}
+			if err = writeOutput(root, assetName, b); err != nil {
+				return err
+			}
+			index.Files = append(index.Files, File{target, assetName, dest, digest(b)})
 		}
-		index.Files = append(index.Files, File{target, assetName, dest, digest(b)})
 	}
 	if len(index.Files) == 0 {
 		return fmt.Errorf("no package files generated")
