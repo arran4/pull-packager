@@ -72,7 +72,81 @@ func gentooLicense(spdx, override string) (string, error) {
 
 func safeSourceURL(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(s, " \\t\\r\\n\\\"'$`\\\\") && u.Fragment == ""
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(s, " \t\r\n\"'// SPDX-License-Identifier: AGPL-3.0-only
+package pullpackager
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"testing/fstest"
+
+	"github.com/arran4/g2"
+)
+
+// SourceArchiveSupplier is optional; custom source templates may supply their own URL.
+type SourceArchiveSupplier interface {
+	SourceArchiveURL(repository, tag string) (string, error)
+}
+
+var gentooCategoryPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+_-]*-[a-z0-9][a-z0-9+_-]*$`)
+var gentooNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+_-]*$`)
+var gentooStableVersionPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+
+func permittedEbuild(p string) bool {
+	if !fs.ValidPath(p) || strings.Contains(p, "\\") {
+		return false
+	}
+	parts := strings.Split(p, "/")
+	if len(parts) != 3 || !gentooCategoryPattern.MatchString(parts[0]) || !gentooNamePattern.MatchString(parts[1]) {
+		return false
+	}
+	vars := g2.ParseEbuildVariables(parts[2])
+	return vars["PN"] == parts[1] && gentooStableVersionPattern.MatchString(vars["PV"]) && vars["PVR"] == vars["PV"]
+}
+
+// Convert common SPDX identifiers without guessing an unknown license grant.
+// An explicit per-target license may use Gentoo's native license expression.
+func gentooLicense(spdx, override string) (string, error) {
+	if override != "" {
+		spdx = override
+	}
+	switch spdx {
+	case "MIT", "Apache-2.0", "ISC", "MPL-2.0", "CC0-1.0":
+		return spdx, nil
+	case "GPL-2.0-only":
+		return "GPL-2", nil
+	case "GPL-2.0-or-later":
+		return "GPL-2+", nil
+	case "GPL-3.0-only":
+		return "GPL-3", nil
+	case "GPL-3.0-or-later":
+		return "GPL-3+", nil
+	case "AGPL-3.0-only":
+		return "AGPL-3", nil
+	case "AGPL-3.0-or-later":
+		return "AGPL-3+", nil
+	case "BSD-2-Clause":
+		return "BSD-2", nil
+	case "BSD-3-Clause":
+		return "BSD", nil
+	}
+	if override != "" {
+		return override, nil
+	}
+	return "", fmt.Errorf("Gentoo license requires explicit target override for %q", spdx)
+}
+
+func safeSourceURL(s string) bool {
+	u, err := url.Parse(s)
+\\") && u.Fragment == ""
 }
 
 func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel ReleaseInfo, metadata Config, cfg Target, files map[string][]byte, hashes map[string]string) (File, []byte, error) {
