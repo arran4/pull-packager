@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+EAPI={{.Target.EAPI}}
+
+DESCRIPTION={{ shellQuote .Description }}
+HOMEPAGE={{ shellQuote .Homepage }}
+SRC_URI="
+{{range .Assets}}	{{.GentooArch}}? ( {{.URL}} -> ${P}-{{.Name}} )
+{{end}}"
+LICENSE={{ shellQuote .License }}
+SLOT={{ shellQuote .Target.Slot }}
+KEYWORDS="{{join .Target.Keywords " "}}"
+{{if .Target.IUSE}}IUSE={{ shellQuote .Target.IUSE }}
+{{end}}{{with .Target.Restrict}}RESTRICT={{ shellQuote . }}
+{{end}}{{if .Target.BuildDependencies}}BDEPEND={{ shellQuote .Target.BuildDependencies }}
+{{end}}{{if .Target.CompileDependencies}}DEPEND={{ shellQuote .Target.CompileDependencies }}
+{{end}}RDEPEND={{ shellQuote .Target.RuntimeDependencies }}
+S="${WORKDIR}"
+
+src_configure() { :; }
+src_compile() { :; }
+
+src_install() {
+{{range .Target.Dobin}}	dobin {{shellQuote .}}
+{{end}}{{range .Target.Dosbin}}	dosbin {{shellQuote .}}
+{{end}}{{range .Target.Dodoc}}	dodoc {{shellQuote .}}
+{{end}}{{range .Target.Doman}}	doman {{shellQuote .}}
+{{end}}{{if not (or .Target.Dobin .Target.Dosbin .Target.Dodoc .Target.Doman)}}	:
+{{end}}}

@@ -66,13 +66,9 @@ choco install <package-id> --source . --yes
 ~~~
 
 Update the checkout, repack, and run `choco upgrade <package-id> --source . --yes`. Remove using `choco uninstall <package-id>`. This uses a local directory of nupkg files; an online feed is not configured.
-[[%else if eq .Target "flatpak"%]]Install [Flatpak](https://flatpak.org/setup/). When an upstream application supplies a standalone .flatpak bundle, verify the download and install it with:
+[[%else if eq .Target "flatpak"%]]Install [Flatpak](https://flatpak.org/setup/) 1.17.1 or later. Once the signed [catalogue]([[% .CatalogueURL %]]) is published, add the repository using its .flatpakrepo descriptor and install applications by their app IDs. Do not disable signature checks. OCI images live in GHCR; GitHub Pages hosts the index and signatures. Update with `flatpak update --user` and remove with `flatpak uninstall --user <application-id>`.
 
-~~~sh
-flatpak install --user ./application.flatpak
-~~~
-
-Required runtimes must be available from a trusted remote. Run with `flatpak run <application-id>`; remove with `flatpak uninstall --user <application-id>`. Standalone bundles need new verified bundles to update unless configured for a remote. This scaffold does not create a signed OSTree remote; register a remote only after its published .flatpakrepo and signing key are available. See [Flatpak documentation](https://docs.flatpak.org/en/latest/using-flatpak.html).
+For maintainers: enable GitHub Actions Pages, configure the two nonempty AetherPak signing secrets and set AETHERPAK_ENABLED=true after testing. See the [signed Flatpak setup and verification guide](https://github.com/arran4/flatpak-repo/blob/main/docs/getting-started.md). Stage mode only checks retrieved JSON; create-pr mode delegates native validation and signed publication to AetherPak.
 [[%end%]]
 ## Updates and support
 

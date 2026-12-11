@@ -1,0 +1,98 @@
+# Flatpak receiver: save as .github/workflows/flatpak.yml.
+# Create .pull-packaging.txtar with trusted sources and aetherpak.yaml in JSON
+# syntax (e.g. {"remote_name":"my-flatpak","apps":[]}).
+# Set AETHERPAK_ENABLED=true after configuring Pages and signing secrets.
+# Set PULL_PACKAGER_ENABLED=true and PULL_PACKAGER_VERSION to a compatible tagged release.
+name: Pull and publish Flatpak
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [pull, publish]
+        default: pull
+  pull_request:
+    branches: [main]
+    paths: ['aetherpak.yaml', 'manifests/**', 'flatpak/apps/**', '.github/workflows/flatpak.yml']
+  push:
+    branches: [main]
+    paths: ['aetherpak.yaml', 'manifests/**', 'flatpak/apps/**', '.github/workflows/flatpak.yml']
+permissions:
+  contents: read
+concurrency:
+  group: flatpak-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  pull:
+    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch && vars.PULL_PACKAGER_ENABLED == 'true' && vars.PULL_PACKAGER_VERSION != '' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'pull')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: arran4/pull-packager@main
+        with:
+          version: ${{ vars.PULL_PACKAGER_VERSION }}
+          mode: pull
+          target: flatpak
+          publish-mode: create-pr
+  validate:
+    if: github.event_name == 'pull_request'
+    uses: aetherpak/actions/.github/workflows/publish.yml@v3.14.2
+    with:
+      config: aetherpak.yaml
+      workflow-path: .github/workflows/flatpak.yml
+      dry-run: true
+      deploy: false
+  signing-preflight:
+    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')) && vars.AETHERPAK_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify signing key and passphrase
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY }}
+          SIGNING_PASSPHRASE: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_KEY" || -z "$SIGNING_PASSPHRASE" ]]; then
+            echo "::error::Both nonempty signing secrets are required. See the signed Flatpak getting-started documentation."
+            exit 1
+          fi
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          chmod 700 "$GNUPGHOME"
+          trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME"' EXIT
+          if ! printf '%s\n' "$SIGNING_KEY" | gpg --batch --import >/dev/null 2>&1; then
+            echo "::error::Invalid GPG private key export. See docs/getting-started.md."
+            exit 1
+          fi
+          printf '%s\n' "Flatpak signing preflight" > "$GNUPGHOME/probe"
+          if ! printf '%s\n' "$SIGNING_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --detach-sign "$GNUPGHOME/probe" >/dev/null 2>&1; then
+            echo "::error::GPG signing failed. Check the private key, expiry and matching passphrase."
+            exit 1
+          fi
+          gpg --batch --verify "$GNUPGHOME/probe.sig" "$GNUPGHOME/probe" >/dev/null 2>&1
+          echo "Signing preflight passed."
+  publish:
+    needs: signing-preflight
+    if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')) && github.ref_name == github.event.repository.default_branch && !github.event.repository.private && vars.AETHERPAK_ENABLED == 'true' }}
+    permissions:
+      contents: read
+      packages: write
+      pages: write
+      id-token: write
+    uses: aetherpak/actions/.github/workflows/publish.yml@v3.14.2
+    with:
+      config: aetherpak.yaml
+      workflow-path: .github/workflows/flatpak.yml
+      pages-url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+      force-all: true
+      deploy: true
+      signing: gpg
+    secrets:
+      gpg-private-key: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY }}
+      gpg-private-key-passphrase: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE }}

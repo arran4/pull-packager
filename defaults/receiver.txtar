@@ -3,7 +3,7 @@ Text before the first file marker is a human-readable description, not configura
 Documentation: https://github.com/arran4/pull-packager#readme
 Templates and examples: https://github.com/arran4/pull-packager/tree/main/defaults
 
-Receiver example: add trusted HTTPS repository URLs, one per line. The Action selects the target.
+Receiver example: add trusted HTTPS repository URLs, one per line. The Action selects the target. Flatpak is explicit producer opt-in; use hydrate package --target flatpak-receiver for its AetherPak workflow.
 -- sources.txt --
 # https://github.com/arran4/pull-packager
 -- github-sources.txt --
