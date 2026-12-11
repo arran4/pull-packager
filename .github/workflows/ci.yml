@@ -14,12 +14,12 @@ on:
     inputs:
       mode:
         type: choice
-        options: [build, release, publish-tag]
+        options: [build, release-patch, release-minor, release-major, release-rc, release-alpha, release-test, publish-tag, monthly-maintenance]
         default: build
-      tag:
-        description: Explicit release tag (release creates it; publish-tag recovers it)
+      release_version_override:
+        description: Optional explicit version; required for publish-tag
         type: string
-        default: v0.0.1
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -40,16 +40,16 @@ jobs:
         shell: bash
         env:
           MODE: ${{ inputs.mode }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.release_version_override }}
         run: |
           set -euo pipefail
           ref="$GITHUB_REF"
           publish=false
           prepare=false
           tag=""
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == release ]]; then
+          if [[ -n "$TAG" ]]; then TAG="v${TAG#v}"; [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == release-* && "$MODE" != release-test ]]; then
             [[ "$GITHUB_REF" == refs/heads/main ]]
-            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
             ref="$GITHUB_SHA"
             tag="$TAG"
             prepare=true
@@ -82,6 +82,13 @@ jobs:
       - run: go generate ./...
       - run: go test -race ./...
       - run: go vet ./...
+      - name: Snapshot build for release-test
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'release-test' }}
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: latest
+          args: release --snapshot --clean
       - run: go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
       - run: |
           "$RUNNER_TEMP/pull-packager" help
@@ -92,7 +99,7 @@ jobs:
     if: ${{ needs.route.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     concurrency:
-      group: publish-${{ needs.route.outputs.tag }}
+      group: publish-release
       cancel-in-progress: false
     permissions:
       contents: write
@@ -104,14 +111,36 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - uses: arran4/git-tag-inc-action@v1.2
+        if: ${{ needs.route.outputs.prepare == 'true' && needs.route.outputs.tag == '' }}
+        with:
+          mode: install
+          version: v1.3.10
       - name: Prepare immutable tag
-        if: ${{ needs.route.outputs.prepare == 'true' }}
+        id: release-tag
         shell: bash
         env:
           TAG: ${{ needs.route.outputs.tag }}
+          PREPARE: ${{ needs.route.outputs.prepare }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
+          if [[ "$PREPARE" != true ]]; then
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git fetch origin main --tags
+          [[ "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]]
+          if [[ -z "$TAG" ]]; then
+            case "$MODE" in
+              release-patch|release-minor|release-major) TAG=$(git-tag-inc -print-version-only "${MODE#release-}");;
+              release-rc|release-alpha) TAG=$(git-tag-inc -print-version-only patch "${MODE#release-}");;
+              *) exit 1;;
+            esac
+            TAG="v${TAG#v}"
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          git fetch origin main
           [[ "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]]
           if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
             [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" == "$GITHUB_SHA" ]]
@@ -120,11 +149,12 @@ jobs:
             git push origin "refs/tags/$TAG"
           fi
           git checkout --detach "refs/tags/$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Check publication state
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.route.outputs.tag }}
+          TAG: ${{ steps.release-tag.outputs.tag }}
         run: |
           set -euo pipefail
           if state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
@@ -137,12 +167,12 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GORELEASER_CURRENT_TAG: ${{ needs.route.outputs.tag }}
+          GORELEASER_CURRENT_TAG: ${{ steps.release-tag.outputs.tag }}
       - name: Attach own package files and finalise draft
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.route.outputs.tag }}
+          TAG: ${{ steps.release-tag.outputs.tag }}
         run: |
           set -euo pipefail
           tag="$TAG"
@@ -154,3 +184,39 @@ jobs:
           test -s "$tmp/candidate/pull-packager.json"
           test -s "$tmp/candidate/pull-packager-index.json"
           if [[ "$tag" == *-* ]]; then gh release edit "$tag" --draft=false --prerelease --latest=false; else gh release edit "$tag" --draft=false --latest; fi
+
+  docs-build:
+    needs: route
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: latest
+          extended: true
+      - run: hugo --source docs --minify --panicOnWarning
+      - run: test -s docs/public/index.html
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: docs/public
+  docs-deploy:
+    needs: [docs-build, verify]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy
