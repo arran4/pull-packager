@@ -64,17 +64,31 @@ notes="$summary_dir/notes.md"
 args=(summarize --before "$summary_dir/before" --after "$summary_dir/after" --output "$notes")
 if [[ -n "${SUMMARY_TEMPLATE:-}" ]]; then args+=(--template-file "$SUMMARY_TEMPLATE"); fi
 "${PULL_PACKAGER_BIN:-$RUNNER_TEMP/pull-packager}" "${args[@]}"
+if [[ "${VERIFICATION_RESULT:-success}" == failure ]]; then
+  [[ "$PUBLICATION_MODE" == create-pr ]] || { echo "Failed verification requires PR publication" >&2; exit 1; }
+  printf '\n**Verification failed. Do not merge until the failures are resolved.**\n' >> "$notes"
+fi
 git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 if [[ "$PUBLICATION_MODE" == create-pr ]]; then
-  tree=$(git write-tree)
-  branch="pull-packager/$TARGET-${tree:0:12}"
+  branch="${PR_BRANCH:-pull-packager/$TARGET}"
+  git check-ref-format --branch "$branch" >/dev/null
+  [[ "$branch" != "$base" && "$branch" != -* ]]
   existing=$(gh pr list --state open --head "$branch" --base "$base" --json url --jq '.[0].url // ""')
-  if [[ -n "$existing" ]]; then echo "$existing"; exit 0; fi
-  git switch -c "$branch"
+  remote_sha=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)
+  if [[ -n "$remote_sha" && -z "$existing" ]]; then
+    # A closed PR may leave its branch behind; only replace a known bot branch.
+    known=$(gh pr list --state all --head "$branch" --base "$base" --json url --jq '.[0].url // ""')
+    [[ -n "$known" ]] || { echo "Refusing to replace unrelated branch $branch" >&2; exit 1; }
+  fi
+  git switch -C "$branch"
   git commit -m "Update $TARGET packages"
-  git push origin "HEAD:refs/heads/$branch"
-  gh pr create --head "$branch" --base "$base" --title "Update $TARGET packages" --body-file "$notes"
+  git push --force-with-lease="refs/heads/$branch:$remote_sha" origin "HEAD:refs/heads/$branch"
+  if [[ -n "$existing" ]]; then
+    gh pr edit "$existing" --title "Update $TARGET packages" --body-file "$notes"
+  else
+    gh pr create --head "$branch" --base "$base" --title "Update $TARGET packages" --body-file "$notes"
+  fi
   exit 0
 fi
 git commit -m "Update $TARGET packages"
@@ -92,6 +106,6 @@ if [[ "$PUBLICATION_MODE" == create-tag || "$PUBLICATION_MODE" == create-release
     git tag "$tag"
     git push origin "refs/tags/$tag"
   else
-    gh release create "$tag" --target "$(git rev-parse HEAD)" --title "Package updates $tag" --notes-file "$notes"
+    gh release create "$tag" --target "$(git rev-parse HEAD)" --title "$tag" --notes-file "$notes"
   fi
 fi

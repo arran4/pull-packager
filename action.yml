@@ -28,6 +28,12 @@ inputs:
   publish-mode:
     description: create-pr (default), stage, commit, create-tag, or create-release
     default: create-pr
+  pr-branch:
+    description: Branch for package review PRs (default pull-packager/<target>)
+    default: ''
+  verification-result:
+    description: Result of independent verification (success or failure)
+    default: success
   summary-template:
     description: Optional Go text/template file for receiver PR and release notes
     default: ''
@@ -52,7 +58,6 @@ runs:
       working-directory: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        go generate ./...
         go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
     - name: Install released executable
       if: ${{ inputs.build-from-source != 'true' }}
@@ -106,6 +111,8 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         PUBLICATION_MODE: ${{ inputs.publish-mode }}
+        PR_BRANCH: ${{ inputs.pr-branch }}
+        VERIFICATION_RESULT: ${{ inputs.verification-result }}
         SUMMARY_TEMPLATE: ${{ inputs.summary-template }}
         TARGET: ${{ inputs.target }}
         OUTPUT: ${{ inputs.output }}

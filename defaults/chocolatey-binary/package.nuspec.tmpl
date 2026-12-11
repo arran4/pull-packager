@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>{{xml .Target.ID}}</id>
+    <version>{{xml .Version}}</version>
+    <title>{{xml .Name}}</title>
+    <authors>{{xml .Repository}}</authors>
+    <description>{{xml .Description}}</description>
+    <projectUrl>{{xml .Homepage}}</projectUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

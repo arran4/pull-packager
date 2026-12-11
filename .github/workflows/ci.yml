@@ -83,16 +83,28 @@ jobs:
         run: |
           files=$(git ls-files '*.go' | xargs gofmt -l)
           if [[ -n "$files" ]]; then printf '%s\n' "$files"; exit 1; fi
-      - run: go generate ./...
+      - name: Verify committed CLI regeneration
+        run: |
+          go generate ./...
+          gofmt -w cmd/pull-packager
+          git status --short -- cmd/pull-packager
+          git diff --exit-code -- cmd/pull-packager
+          test -z "$(git status --porcelain -- cmd/pull-packager)"
       - run: go test -race ./...
       - run: go vet ./...
-      - name: Snapshot build for release-test
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'release-test' }}
+      - name: Snapshot build for native package verification
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release-test') }}
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: latest
           args: release --snapshot --clean
+      - name: Verify native package outputs
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release-test') }}
+        run: |
+          for extension in apk deb rpm pkg.tar.zst; do
+            test "$(find dist -maxdepth 1 -name "*.$extension" | wc -l)" -eq 2
+          done
       - run: go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
       - run: PULL_PACKAGER_BIN="$RUNNER_TEMP/pull-packager" bash tests/publication.sh
       - run: |

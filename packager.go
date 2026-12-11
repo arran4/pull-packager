@@ -8,6 +8,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"io/fs"
@@ -21,7 +22,7 @@ import (
 	"golang.org/x/tools/txtar"
 )
 
-//go:generate go run github.com/arran4/go-subcommand/cmd/gosubc@v0.0.36 generate --emit-go-generate=false
+//go:generate go run github.com/arran4/go-subcommand/cmd/gosubc@v0.0.36 generate --emit-go-generate=false --timestamp=false --project-provenance=false
 
 const indexName = "pull-packager-index.json"
 
@@ -105,7 +106,7 @@ func load(fsys fs.FS, filename string) (map[string][]byte, error) {
 }
 
 func destination(target, id, version, filename string) (string, error) {
-	if !namePattern.MatchString(id) || !namePattern.MatchString(version) || !namePattern.MatchString(filename) {
+	if !namePattern.MatchString(id) || !namePattern.MatchString(version) || (!namePattern.MatchString(filename) && !(target == "chocolatey" && filename == "tools/chocolateyInstall.ps1")) {
 		return "", fmt.Errorf("invalid package identity or filename")
 	}
 	switch target {
@@ -173,7 +174,7 @@ func candidateAssets(assets []Asset, target, kind string) []string {
 		switch target {
 		case "cask", "homebrew":
 			match = kind == "binary" && (a.OS == "linux" || a.OS == "macos") && strings.HasSuffix(n, ".tar.gz")
-		case "scoop", "winget":
+		case "scoop", "winget", "chocolatey":
 			match = a.OS == "windows" && strings.HasSuffix(n, ".zip")
 		case "arch", "nix":
 			match = a.OS == "linux" && strings.HasSuffix(n, ".tar.gz")
@@ -206,7 +207,7 @@ func inferAsset(assets []Asset, target string) (string, error) {
 			match = mac && archive
 		case "cask":
 			match = mac && (strings.HasSuffix(n, ".dmg") || archive)
-		case "scoop":
+		case "scoop", "chocolatey":
 			match = windows && (archive || strings.HasSuffix(n, ".exe"))
 		case "winget":
 			match = windows && strings.HasSuffix(n, ".exe")
@@ -247,7 +248,11 @@ func rubyClass(name string) string {
 func render(text string, d TemplateData) ([]byte, error) {
 	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass": rubyClass, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
-	}, "json": func(v any) (string, error) { b, e := json.Marshal(v); return string(b), e }, "asset": func(name string) (Asset, error) { return chooseAsset(d.Assets, name) }}).Parse(text)
+	}, "xml": func(v string) (string, error) {
+		var b bytes.Buffer
+		e := xml.EscapeText(&b, []byte(v))
+		return b.String(), e
+	}, "psQuote": func(v string) string { return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\u0027") + "\u0027" }, "json": func(v any) (string, error) { b, e := json.Marshal(v); return string(b), e }, "asset": func(name string) (Asset, error) { return chooseAsset(d.Assets, name) }}).Parse(text)
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +352,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		c.Targets = selected
 	} else if automatic {
-		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "flatpak"} {
+		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey", "flatpak"} {
 			if len(candidateAssets(rel.Assets, t, "binary")) > 0 {
 				c.Targets[t] = Target{}
 			}
@@ -421,7 +426,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			}
 			a = platform(a)
 			if cfg.Type == "binary" && target != "flatpak" {
-				valid := (target == "cask" || target == "homebrew") && (a.OS == "macos" || a.OS == "linux") || (target == "scoop" || target == "winget") && a.OS == "windows" || (target == "arch" || target == "nix") && a.OS == "linux"
+				valid := (target == "cask" || target == "homebrew") && (a.OS == "macos" || a.OS == "linux") || (target == "scoop" || target == "winget" || target == "chocolatey") && a.OS == "windows" || (target == "arch" || target == "nix") && a.OS == "linux"
 				key := a.OS + "/" + a.Arch
 				if !valid || a.Arch == "" || platforms[key] {
 					return fmt.Errorf("unsupported or duplicate %s platform %s", target, key)
@@ -445,7 +450,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if target == "flatpak" && len(selectedAssets) > 1 {
 			return fmt.Errorf("multiple Flatpak bundles not yet supported")
 		}
-		if (target == "arch" || target == "winget") && metadata.License == "" {
+		if (target == "arch" || target == "winget" || target == "chocolatey") && metadata.License == "" {
 			if automatic {
 				fmt.Fprintf(os.Stderr, "Skipping %s: license not detected\n", target)
 				continue
@@ -489,12 +494,23 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 				{"winget-locale.tmpl", "NAME.locale.en-US.yaml", "NAME-winget.locale.en-US.yaml"},
 			}
 		}
+		if target == "chocolatey" {
+			if cfg.Filename != "" {
+				return fmt.Errorf("chocolatey uses fixed package filenames")
+			}
+			parts = []struct {
+				Template, Filename, Asset string
+			}{
+				{"chocolatey-binary/package.nuspec.tmpl", "NAME.nuspec", "NAME-chocolatey.nuspec"},
+				{"chocolatey-binary/tools/chocolateyInstall.ps1.tmpl", "tools/chocolateyInstall.ps1", "NAME-chocolatey-install.ps1"},
+			}
+		}
 		for _, part := range parts {
 			bodyBytes, err := defaults.ReadFile("defaults/" + part.Template)
 			if err != nil {
 				return err
 			}
-			if target != "winget" {
+			if target != "winget" && target != "chocolatey" {
 				if b, ok := files[target+".tmpl"]; ok {
 					bodyBytes = b
 				}
@@ -582,9 +598,9 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 	if err != nil {
 		return err
 	}
-	sources, ok := files["sources.txt"]
-	if !ok {
-		return fmt.Errorf("sources.txt missing")
+	sources, err := sourceRepositories(files, os.Stderr)
+	if err != nil {
+		return err
 	}
 	root, err := openOutput(output)
 	if err != nil {
@@ -592,11 +608,7 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 	}
 	defer root.Close()
 	seen := map[string]string{}
-	for _, line := range strings.Split(string(sources), "\n") {
-		repo := strings.TrimSpace(line)
-		if repo == "" || strings.HasPrefix(repo, "#") {
-			continue
-		}
+	for _, repo := range sources {
 		rel, err := supplier.Release(ctx, repo, "")
 		if err != nil {
 			return err
@@ -618,7 +630,7 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 		if err = json.Unmarshal(buf.Bytes(), &idx); err != nil {
 			return err
 		}
-		if idx.Version != 1 || idx.Repository != repo || idx.Tag != rel.Tag {
+		if idx.Version != 1 || !strings.EqualFold(idx.Repository, repo) || idx.Tag != rel.Tag {
 			return fmt.Errorf("index identity mismatch")
 		}
 		for _, f := range idx.Files {

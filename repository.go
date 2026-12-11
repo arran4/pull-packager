@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -40,10 +41,14 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	if !repoPattern.MatchString(data.Repository) || !actionVersionPattern.MatchString(data.Version) {
 		return nil, fmt.Errorf("repository must be owner/name and version must be a tagged Action version")
 	}
-	for _, source := range data.Sources {
-		if !repoPattern.MatchString(source) {
-			return nil, fmt.Errorf("invalid source %q", source)
+	for i, source := range data.Sources {
+		if repoPattern.MatchString(source) {
+			source = "https://github.com/" + source
 		}
+		if _, err := sourceRepositories(map[string][]byte{"sources.txt": []byte(source)}, io.Discard); err != nil {
+			return nil, err
+		}
+		data.Sources[i] = source
 	}
 	switch data.Publication {
 	case "stage", "create-pr", "commit", "create-tag", "create-release":
