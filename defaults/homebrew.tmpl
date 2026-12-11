@@ -1,0 +1,10 @@
+class {{ rubyClass .Target.ID }} < Formula
+  desc {{ json .Description }}
+  homepage {{ json .Homepage }}
+  url {{ json .Asset.URL }}
+  sha256 {{ json .Asset.SHA256 }}
+  version {{ json .Version }}
+  def install
+    bin.install "{{ .Name }}"
+  end
+end

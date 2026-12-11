@@ -1,0 +1,9 @@
+cask {{ json .Target.ID }} do
+  version {{ json .Version }}
+  sha256 {{ json .Asset.SHA256 }}
+  url {{ json .Asset.URL }}
+  name {{ json .Name }}
+  desc {{ json .Description }}
+  homepage {{ json .Homepage }}
+  app "{{ .Name }}.app"
+end

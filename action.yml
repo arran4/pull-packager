@@ -19,19 +19,34 @@ inputs:
   upload:
     description: Upload package assets to an existing draft (release mode)
     default: 'false'
+  version:
+    description: Release tag or latest
+    default: latest
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@v5
-      with:
-        go-version-file: ${{ github.action_path }}/go.mod
-        cache: false
-    - name: Build development executable
+    - name: Install released executable
       shell: bash
-      working-directory: ${{ github.action_path }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
       run: |
-        go generate ./...
-        go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
+        set -euo pipefail
+        case "$RUNNER_OS" in Linux) os=linux;; macOS) os=darwin;; *) echo "Unsupported runner OS" >&2; exit 1;; esac
+        case "$RUNNER_ARCH" in X64) arch=amd64;; ARM64) arch=arm64;; *) echo "Unsupported runner architecture" >&2; exit 1;; esac
+        repo=arran4/pull-packager
+        tag="$VERSION"
+        if [[ "$tag" == latest ]]; then tag=$(gh release view --repo "$repo" --json tagName --jq .tagName); fi
+        [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+        archive="pull-packager_${tag#v}_${os}_${arch}.tar.gz"
+        tmp=$(mktemp -d)
+        gh release download "$tag" --repo "$repo" --pattern "$archive" --pattern checksums.txt --dir "$tmp"
+        cd "$tmp"
+        awk -v name="$archive" '$2 == name {print}' checksums.txt > selected.sha256
+        test "$(wc -l < selected.sha256)" -eq 1
+        shasum -a 256 -c selected.sha256
+        tar -xzf "$archive" pull-packager
+        install -m 0755 pull-packager "$RUNNER_TEMP/pull-packager"
     - name: Run
       shell: bash
       env:

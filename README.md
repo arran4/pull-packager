@@ -27,7 +27,7 @@ Example application packaging.
 }
 ```
 
-Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, richer automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names are optional when exactly one platform-specific candidate matches. Package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets is the inventory. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the index is named pull-packager.json.
+Available starter targets: homebrew (formula), cask, scoop, arch, nix, winget (singleton portable starter). flatpak accepts an existing native .flatpak asset. Chocolatey, multi-file templates, ebuild/binary Gentoo reconciliation, richer automatic asset selection and extension transforms are tracked follow-ups. Do not treat generic defaults as complete valid packages. Explicit asset names are optional when exactly one platform-specific candidate matches. Binary casks (type: binary) accept multiple Linux/macOS archives and generate platform-specific URL/checksum blocks. Package IDs (WinGet needs Publisher.Package), filenames and custom templates can be specified; .Asset is the selected hashed asset, .Assets is the inventory. No functional template library, shell hooks or arbitrary environment access. Version is release tag without leading v. Use `target.tmpl` for overrides. Ordinary GitHub assets retain their own filenames; only the index is named pull-packager.json.
 
 After uploading application assets into an existing draft, run:
 ```yaml
@@ -54,8 +54,20 @@ arran4/flutter_google_datastore
 ```
 The target belongs in the Action, not sources.txt. Pull stages files into a new candidate/ directory; review before commit, import or publish. It reads latest stable release, skips missing index, checks index identity and SHA256, rejects path traversal and collisions. It does not execute package recipes or alter the destination Git repository. Homebrew includes casks. Flatpak bundles are streamed to disk for separate signed OSTree import. No automatic deletion or PRs yet.
 
+## Hydration and defaults
+
+The embedded defaults/config.json supplies schema version 1 and an empty targets map. User config.json is overlaid on it; unsupported versions fail. Embedded starter files are directly downloadable from defaults/ in the repository.
+
+```sh
+pull-packager hydrate config --kind producer > .pull-packaging.txtar
+pull-packager hydrate config --kind receiver > .pull-packaging.txtar
+pull-packager hydrate package --target cask-binary > cask.tmpl
+```
+
+Choose one configuration example; these shell redirections overwrite the output file. The template output is intended for inclusion as a target override in TXTAR. The configuration for this repository itself demonstrates a multi-platform binary cask.
+
 ## Development
 
-Go 1.26; gh CLI installed and authenticated using GH_TOKEN. `go generate ./...` invokes pinned go-subcommand v0.0.36. `go build ./cmd/pull-packager`, `go test ./...`. Generated CLI and binary not committed in this bootstrap; verify generation and commit policy with coding agent. The Action currently builds from its own source; pinned binary installation fallback is pending. The standard upstream TXTAR reader is sufficient; no fork or replace needed unless benefits become concrete.
+Go 1.26; gh CLI installed and authenticated using GH_TOKEN. `go generate ./...` invokes pinned go-subcommand v0.0.36. `go build ./cmd/pull-packager`, `go test ./...`. Generated CLI and binary not committed in this bootstrap; verify generation and commit policy with coding agent. The Action downloads a released executable for Linux/macOS x64/arm64, verifies checksums.txt, and supports version: latest or an explicit tag. It does not compile on consumer runners. Windows executable archives are produced, but the composite Action currently requires a Unix runner. The standard upstream TXTAR reader is sufficient; no fork or replace needed unless benefits become concrete.
 
 Manual-only CI until public. Do not modify gocdm, flutter_google_datastore, existing Gentoo overlay, Homebrew tap or Scoop bucket without separate permission. Native package validation and official distribution registration are separate issues. Debian/RPM source and binary repository tooling deferred; no universal source builds.

@@ -1,0 +1,9 @@
+{
+ "version": {{ json .Version }},
+ "description": {{ json .Description }},
+ "homepage": {{ json .Homepage }},
+ "license": {{ json .License }},
+ "url": {{ json .Asset.URL }},
+ "hash": {{ json .Asset.SHA256 }},
+ "bin": "{{ .Name }}.exe"
+}

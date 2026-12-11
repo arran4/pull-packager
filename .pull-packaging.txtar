@@ -1,0 +1,8 @@
+Pull Packager itself: binary cask for Linux and macOS.
+-- config.json --
+{
+  "name": "pull-packager",
+  "description": "Release and pull package definitions",
+  "license": "AGPL-3.0-only",
+  "targets": {"cask": {"type": "binary"}}
+}

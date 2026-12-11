@@ -1,0 +1,5 @@
+Example binary cask. Select asset names explicitly if ambiguous.
+-- config.json --
+{
+  "targets": {"cask": {"type": "binary"}}
+}

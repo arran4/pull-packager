@@ -1,0 +1,13 @@
+{ stdenvNoCC, fetchurl }:
+stdenvNoCC.mkDerivation {
+  pname = {{ json .Name }};
+  version = {{ json .Version }};
+  src = fetchurl {
+    url = {{ json .Asset.URL }};
+    sha256 = {{ json .Asset.SHA256 }};
+  };
+  installPhase = ''
+    mkdir -p "$out/bin"
+    install -m755 {{ .Name }} "$out/bin/{{ .Name }}"
+  '';
+}

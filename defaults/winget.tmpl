@@ -1,0 +1,15 @@
+# Starter singleton: verify installer type, architecture and required schema fields.
+PackageIdentifier: {{ .Target.ID }}
+PackageVersion: {{ json .Version }}
+PackageLocale: en-US
+Publisher: {{ json .Target.ID }}
+PackageName: {{ json .Name }}
+License: {{ json .License }}
+ShortDescription: {{ json .Description }}
+Installers:
+  - Architecture: x64
+    InstallerType: portable
+    InstallerUrl: {{ json .Asset.URL }}
+    InstallerSha256: {{ .Asset.SHA256 }}
+ManifestType: singleton
+ManifestVersion: 1.6.0

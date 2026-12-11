@@ -1,0 +1,13 @@
+# Starter: adjust architecture, archive layout and dependencies.
+pkgname={{ .Target.ID }}
+pkgver={{ .Version }}
+pkgrel=1
+pkgdesc={{ json .Description }}
+arch=('x86_64')
+url={{ json .Homepage }}
+license=({{ json .License }})
+source=({{ json .Asset.URL }})
+sha256sums=('{{ .Asset.SHA256 }}')
+package() {
+  install -Dm755 "$srcdir/{{ .Name }}" "$pkgdir/usr/bin/{{ .Name }}"
+}

@@ -1,0 +1,15 @@
+cask {{ json .Target.ID }} do
+  version {{ json .Version }}
+  name {{ json .Name }}
+  desc {{ json .Description }}
+  homepage {{ json .Homepage }}
+{{ range .Assets }}
+  on_{{ .OS }} do
+    on_{{ .Arch }} do
+      url {{ json .URL }}
+      sha256 {{ json .SHA256 }}
+    end
+  end
+{{ end }}
+  binary {{ json .Target.Binary }}
+end
