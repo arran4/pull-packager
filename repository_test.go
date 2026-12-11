@@ -112,6 +112,9 @@ func TestFlatpakRepositoryPublication(t *testing.T) {
 			t.Fatalf("missing workflow setting %q", want)
 		}
 	}
+	if strings.Contains(workflow, "PULL_PACKAGER_ENABLED") || strings.Contains(workflow, "PULL_PACKAGER_VERSION") {
+		t.Fatal("Flatpak retrieval should not require repository variables")
+	}
 	if _, exists := files[".github/workflows/pages.yml"]; exists {
 		t.Fatal("Flatpak publication must remain delegated to AetherPak")
 	}
