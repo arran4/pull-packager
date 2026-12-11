@@ -110,7 +110,7 @@ jobs:
 [[%else if eq .Target "flatpak"%]]      - run: |
           set -euo pipefail
           python3 -m json.tool "$PACKAGE_ROOT/aetherpak.yaml" >/dev/null
-          find "$PACKAGE_ROOT/manifests" "$PACKAGE_ROOT/flatpak/apps" -type f -name '*.json' -exec python3 -m json.tool {} /dev/null \;
+          python3 -c 'import json, pathlib, sys; root = pathlib.Path(sys.argv[1]); [json.loads(p.read_text()) for directory in ("manifests", "flatpak/apps") for p in (root / directory).rglob("*.json")]' "$PACKAGE_ROOT"
 [[%else if eq .Target "chocolatey"%]]      - shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
