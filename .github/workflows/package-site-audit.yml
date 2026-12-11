@@ -1,0 +1,28 @@
+name: Public package catalogue audit
+on:
+  pull_request:
+    branches: [main]
+    paths: ['scripts/audit_package_sites.py', 'scripts/test_audit_package_sites.py', '.github/workflows/package-site-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test audit helpers
+        run: python3 -m unittest discover -s scripts -p test_audit_package_sites.py
+      - name: Audit actual public deployments
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u scripts/audit_package_sites.py | tee public-site-audit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-site-audit
+          path: public-site-audit.txt
