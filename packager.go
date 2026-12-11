@@ -174,20 +174,24 @@ func destination(target, id, version, filename string) (string, error) {
 
 // inferAsset only accepts an unambiguous platform-specific match. Explicit selection wins.
 func platform(a Asset) Asset {
-	n := strings.ToLower(a.Name)
-	switch {
-	case strings.Contains(n, "darwin") || strings.Contains(n, "macos"):
-		a.OS = "macos"
-	case strings.Contains(n, "linux"):
-		a.OS = "linux"
-	case strings.Contains(n, "windows"):
-		a.OS = "windows"
-	}
-	switch {
-	case strings.Contains(n, "amd64") || strings.Contains(n, "x86_64"):
-		a.Arch = "intel"
-	case strings.Contains(n, "arm64") || strings.Contains(n, "aarch64"):
-		a.Arch = "arm"
+	// Preserve explicit platform metadata. Only supported architecture aliases
+	// are mapped to current templates; all other classifications remain available
+	// through DecodeFilename without being advertised as an ARM64 binary.
+	for _, part := range DecodeFilename(GroupAndSort(GenerateWordMeanings("", nil, nil)), a.Name) {
+		if part.OS != "" && a.OS == "" {
+			a.OS = part.OS
+			if a.OS == "macosx" {
+				a.OS = "macos"
+			}
+		}
+		if a.Arch == "" {
+			switch part.Keyword {
+			case "~amd64":
+				a.Arch = "intel"
+			case "~arm64":
+				a.Arch = "arm"
+			}
+		}
 	}
 	return a
 }

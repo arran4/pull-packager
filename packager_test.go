@@ -112,3 +112,21 @@ func TestTargetVariants(t *testing.T) {
 		t.Fatal("duplicate aliases accepted")
 	}
 }
+
+func TestPlatformClassification(t *testing.T) {
+	for _, tc := range []struct {
+		filename string
+		os       string
+		arch     string
+	}{
+		{"app-x86_64-unknown-linux-musl.tar.gz", "linux", "intel"},
+		{"app-aarch64-apple-darwin.tar.gz", "macos", "arm"},
+		{"app-win64.zip", "windows", "intel"},
+		{"app-linux-riscv64gc.tar.gz", "linux", ""},
+	} {
+		got := platform(Asset{Name: tc.filename})
+		if got.OS != tc.os || got.Arch != tc.arch {
+			t.Errorf("%s: %+v; want %s/%s", tc.filename, got, tc.os, tc.arch)
+		}
+	}
+}
