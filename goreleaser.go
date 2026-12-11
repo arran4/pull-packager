@@ -17,14 +17,14 @@ import (
 var goReleaserFiles = []string{".goreleaser.yaml", ".goreleaser.yml", "goreleaser.yaml", "goreleaser.yml"}
 
 type goReleaserBuild struct {
-	ID     string   `yaml:"id"`
-	Binary string   `yaml:"binary"`
-	Skip   bool     `yaml:"skip"`
-	Goos   []string `yaml:"goos"`
-	Goarch []string `yaml:"goarch"`
-	Goarm  []string `yaml:"goarm"`
-	Targets []string `yaml:"targets"`
-	Ignore []map[string]string `yaml:"ignore"`
+	ID      string              `yaml:"id"`
+	Binary  string              `yaml:"binary"`
+	Skip    bool                `yaml:"skip"`
+	Goos    []string            `yaml:"goos"`
+	Goarch  []string            `yaml:"goarch"`
+	Goarm   []string            `yaml:"goarm"`
+	Targets []string            `yaml:"targets"`
+	Ignore  []map[string]string `yaml:"ignore"`
 }
 
 type goReleaserArchive struct {
@@ -33,8 +33,8 @@ type goReleaserArchive struct {
 }
 
 type goReleaserHints struct {
-	Project string `yaml:"project_name"`
-	Builds []goReleaserBuild `yaml:"builds"`
+	Project  string              `yaml:"project_name"`
+	Builds   []goReleaserBuild   `yaml:"builds"`
 	Archives []goReleaserArchive `yaml:"archives"`
 }
 
@@ -77,6 +77,9 @@ func readGoReleaserHints(ctx context.Context, supplier Supplier, fsys fs.FS, rep
 }
 
 func (h goReleaserHints) binaries(project string) ([]string, error) {
+	if h.Project != "" {
+		project = h.Project
+	}
 	if len(h.Builds) == 0 {
 		return []string{project}, nil
 	}
