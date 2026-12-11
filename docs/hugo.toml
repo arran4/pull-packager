@@ -1,0 +1,11 @@
+baseURL = "https://arran4.github.io/pull-packager/"
+locale = "en-us"
+title = "Pull Packager"
+theme = "book"
+disableKinds = ["taxonomy", "term"]
+[params]
+BookTheme = "auto"
+BookSection = "docs"
+BookToC = true
+BookRepo = "https://github.com/arran4/pull-packager"
+BookSearch = true
