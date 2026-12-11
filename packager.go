@@ -773,7 +773,11 @@ func HydratePackage(target string) error {
 	if !namePattern.MatchString(target) {
 		return fmt.Errorf("invalid target")
 	}
-	b, err := defaults.ReadFile("defaults/" + target + ".tmpl")
+	filename := "defaults/" + target + ".tmpl"
+	if target == "ebuild-binary" {
+		filename = "defaults/ebuild-binary/ebuild.tmpl"
+	}
+	b, err := defaults.ReadFile(filename)
 	if err != nil {
 		return err
 	}

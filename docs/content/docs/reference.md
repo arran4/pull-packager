@@ -42,6 +42,7 @@ pull-packager hydrate config --kind producer
 pull-packager hydrate config --kind receiver
 pull-packager hydrate config --kind defaults
 pull-packager hydrate package --target cask-binary
+pull-packager hydrate package --target ebuild-binary
 ~~~
 
 ## Target support

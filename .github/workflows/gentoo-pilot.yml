@@ -2,7 +2,7 @@ name: Gentoo ebuild native pilot
 on:
   pull_request:
     branches: [main]
-    paths: ['gentoo*.go', 'defaults/ebuild-binary/**', 'tests/gentoo-portage.sh', '.github/workflows/gentoo-pilot.yml']
+    paths: ['gentoo*.go', 'packager.go', 'github_supplier.go', 'go.mod', 'go.sum', 'defaults/ebuild-binary/**', 'tests/gentoo-portage.sh', '.github/workflows/gentoo-pilot.yml']
   workflow_dispatch:
 permissions:
   contents: read
