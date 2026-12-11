@@ -24,8 +24,8 @@ type RepositoryTemplate struct {
 }
 
 var repositoryTemplates = map[string]RepositoryTemplate{
-	"homebrew":   {Title: "Homebrew tap", Layout: "Casks", Runner: "macos-latest"},
-	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest"},
+	"homebrew":   {Title: "Homebrew tap", Layout: "Casks", Runner: "macos-latest", CatalogueAction: "arran4/homebrew-site-action@latest"},
+	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest", CatalogueAction: "arran4/scoop-site-action@latest"},
 	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest", CatalogueAction: "arran4/arch-site-action@latest"},
 	"nix":        {Title: "Nix package expressions", Layout: "packages", Runner: "ubuntu-latest"},
 	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest", CatalogueAction: "arran4/fork-winget-search@latest"},
