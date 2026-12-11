@@ -74,3 +74,5 @@ pull-packager hydrate package --target ebuild-binary
 | Gentoo source/binary | Explicit ebuild generation and staging; overlay publication not yet supported |
 
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
+
+The built-in Chocolatey nuspec starter uses `{{ nuspec . }}` to render a typed XML document. Custom templates can call the same function or retain their own XML structure using the existing `xml` escaping helper.

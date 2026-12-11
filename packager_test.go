@@ -157,7 +157,7 @@ func TestNativeDependencyMetadata(t *testing.T) {
 		{"nix", "nix-binary.tmpl", "gh", "lib.makeBinPath [ gh ]"},
 		{"scoop", "scoop-binary.tmpl", "gh", `"depends": ["gh"]`},
 		{"winget", "winget-installer.tmpl", "GitHub.cli", `PackageIdentifier: "GitHub.cli"`},
-		{"chocolatey", "chocolatey-binary/package.nuspec.tmpl", "gh", `<dependency id="gh" />`},
+		{"chocolatey", "chocolatey-binary/package.nuspec.tmpl", "gh", `<dependency id="gh">`},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			deps, err := nativeDependencies(tc.target, []string{tc.name, tc.name})

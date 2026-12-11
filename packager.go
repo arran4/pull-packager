@@ -267,7 +267,7 @@ func rubyClass(name string) string {
 	return result.String()
 }
 func render(text string, d TemplateData) ([]byte, error) {
-	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
+	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"nuspec": nuspecXML, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
 	}, "xml": func(v string) (string, error) {
 		var b bytes.Buffer
