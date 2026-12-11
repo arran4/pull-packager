@@ -94,7 +94,7 @@ The release index references small JSON records containing the original bundle U
 
 Use the Flatpak receiver template with `pull-packager hydrate package --target flatpak-receiver`. In the receiver, keep `aetherpak.yaml` in JSON syntax (valid YAML) so Pull Packager can preserve unowned applications and branding without a YAML dependency. `flatpak/apps/<id>.json` records the trusted producer ownership; `manifests/<id>.json` holds a rendered manifest. Never commit bundles. Existing manually configured application IDs are not adopted automatically. Existing legacy bundle indices must be replaced with a new producer release before use.
 
-Stage and review the package PR before the native AetherPak workflow publishes GHCR and GitHub Pages. Enable Pages with GitHub Actions as the source, configure repository signing secrets, and set `PULL_PACKAGER_ENABLED=true` and `AETHERPAK_ENABLED=true` after testing. The hydrated workflow supports manual pull or publication and targets the receiver's GitHub Pages URL. The receiver refuses direct commit/tag/release publication for this target.
+Stage and review the package PR before the native AetherPak workflow publishes GHCR and GitHub Pages. Enable Pages with GitHub Actions as the source, configure repository signing secrets, and set `AETHERPAK_ENABLED=true` after testing. Retrieval is automatic and uses the latest stable release by default; explicit repository hydration versions remain supported. The hydrated workflow supports manual pull or publication and targets the receiver's GitHub Pages URL. The receiver refuses direct commit/tag/release publication for this target.
 
 ## Install the CLI
 

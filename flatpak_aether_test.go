@@ -25,7 +25,7 @@ func TestFlatpakBundleRecipe(t *testing.T) {
 		assets = append(assets, Asset{Name: name, Arch: arch, URL: flatpakAssetURL(repo, tag, name), SHA256: strings.Repeat("a", 64)})
 	}
 	d := TemplateData{Target: Target{ID: id}, Assets: assets}
-	files, err := flatpakRecipe(root, repo, ReleaseInfo{Tag: tag, Assets: assets}, d, nil, map[string]bool{})
+	files, err := flatpakRecipe(root, repo, ReleaseInfo{Tag: tag, Assets: assets}, d, "", nil, map[string]bool{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestFlatpakBundleRecipe(t *testing.T) {
 	if len(entry.App.Bundles) != 2 || entry.App.Bundles["aarch64"].URL != assets[1].URL {
 		t.Fatalf("unexpected bundle entries: %+v", entry)
 	}
-	if _, err := flatpakRecipe(root, repo, ReleaseInfo{Tag: tag}, TemplateData{Target: Target{ID: "app"}, Assets: assets}, nil, map[string]bool{}); err == nil {
+	if _, err := flatpakRecipe(root, repo, ReleaseInfo{Tag: tag}, TemplateData{Target: Target{ID: "app"}, Assets: assets}, "", nil, map[string]bool{}); err == nil {
 		t.Fatal("accepted invalid application ID")
 	}
 }
@@ -193,6 +193,57 @@ func TestFlatpakProducerReceiver(t *testing.T) {
 		raw, err := os.ReadFile(repeated + "/" + path)
 		if err != nil || string(raw) != string(input[path].Data) {
 			t.Fatalf("non-idempotent receiver output %s: %v", path, err)
+		}
+	}
+}
+
+func TestFlatpakYAMLTemplate(t *testing.T) {
+	const name = "flatpak-binary/manifest.json.yaml.tmpl"
+	files := map[string][]byte{
+		name: []byte(`app-id: io.github.owner.App
+runtime: org.gnome.Platform
+runtime-version: "50"
+sdk: org.gnome.Sdk
+modules:
+  - name: app
+    sources:
+      - type: inline
+        dest-filename: app.xml
+        contents: {{ renderFile "flatpak-binary/app.xml.tmpl" | json }}
+      - type: inline
+        dest-filename: app.patch
+        contents: {{ file "flatpak-binary/app.patch" | json }}
+`),
+		"flatpak-binary/app.xml.tmpl": []byte("<release version=\"{{ .Version }}\"/>\n"),
+		"flatpak-binary/app.patch":    []byte("line 1\nline 2\n"),
+	}
+	chosen, err := selectFlatpakTemplate(files)
+	if err != nil || chosen != name {
+		t.Fatalf("template selection: %q %v", chosen, err)
+	}
+	raw, err := renderFlatpakTemplate(chosen, files, TemplateData{Version: "1.2.3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime, err := flatpakManifestRuntime(raw, "io.github.owner.App"); err != nil || runtime != "org.gnome.Platform//50" {
+		t.Fatalf("manifest runtime %q: %v", runtime, err)
+	}
+	var data map[string]any
+	if err := json.Unmarshal(raw, &data); err != nil {
+		t.Fatal(err)
+	}
+	sources := data["modules"].([]any)[0].(map[string]any)["sources"].([]any)
+	if sources[0].(map[string]any)["contents"] != "<release version=\"1.2.3\"/>\n" || sources[1].(map[string]any)["contents"] != "line 1\nline 2\n" {
+		t.Fatalf("resource contents changed: %s", raw)
+	}
+	files["flatpak-binary/manifest.json.tmpl"] = []byte("{}")
+	if _, err := selectFlatpakTemplate(files); err == nil {
+		t.Fatal("accepted competing manifest templates")
+	}
+	for _, input := range []string{"a: 1\na: 2\n", "a: 1\n---\nb: 2\n", "a: {{ file \"missing\" }}", "null"} {
+		files[name] = []byte(input)
+		if _, err := renderFlatpakTemplate(name, files, TemplateData{}); err == nil {
+			t.Fatalf("accepted invalid template %q", input)
 		}
 	}
 }
