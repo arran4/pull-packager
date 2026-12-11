@@ -13,8 +13,8 @@ set -euo pipefail
 printf '%s\n' "$*" >> "$GH_TEST_LOG"
 case "$1 $2" in
   'repo view') echo main;;
-  'pr list') echo '';;
-  'pr create'|'release create')
+  'pr list') if [[ -f "$GH_TEST_NOTES" ]]; then echo https://example.invalid/pr/1; fi;;
+  'pr create'|'pr edit'|'release create')
     while (($#)); do
       case "$1" in
         --body-file|--notes-file) cp "$2" "$GH_TEST_NOTES"; exit 0;;
@@ -43,6 +43,13 @@ for mode in commit create-pr create-tag create-release; do
         ! git --git-dir="$tmp/$mode.git" cat-file -e main:bucket/example.json 2>/dev/null
         git --git-dir="$tmp/$mode.git" for-each-ref --format='%(refname)' refs/heads/pull-packager/ | grep -q .
         grep -q '^pr create ' "$GH_TEST_LOG"
+        git switch main
+        printf '{"version":"1.1.0"}\n' > candidate/bucket/example.json
+        bash "$script"
+        grep -q '^pr edit ' "$GH_TEST_LOG"
+        git --git-dir="$tmp/$mode.git" show pull-packager/scoop:bucket/example.json | grep -q '1.1.0'
+        # Restore first notes for the common-renderer comparison.
+        printf '# Package updates\n\n| Package | Previous version | New version | Change |\n| --- | --- | --- | --- |\n| example | — | 1.0.0 | Added |\n' > "$GH_TEST_NOTES"
         ;;
       *)
         git --git-dir="$tmp/$mode.git" show main:bucket/example.json | grep -q '1.0.0'

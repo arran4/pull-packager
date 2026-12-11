@@ -20,3 +20,5 @@ For validation before publishing, use mode: pull and publish-mode: stage in a re
 Use a pinned tested Action version in production. Push modes need contents: write and checkout credentials; PR mode also needs pull-requests: write and the repository's permission to create PRs. Never execute downloaded recipes in a publishing job. Configure a daily cron if desired (for example '0 19 * * *'). Serialize publication to avoid racing updates.
 
 Homebrew and Scoop consume text files from Git; WinGet sources and Flatpak remotes require separate infrastructure. Only public sources are accessible with the default repository token.
+
+Review PRs reuse `pull-packager/<target>` by default. Set `pr-branch` to select a different branch, including an Actions expression. Existing review PRs are updated rather than creating one per version. Release titles are the calendar tag. If verification fails, a separate job may invoke mode: publish, publish-mode: create-pr and verification-result: failure with the original candidate artifact. Never publish failed candidates directly.
