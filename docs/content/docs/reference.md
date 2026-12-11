@@ -78,3 +78,18 @@ pull-packager hydrate package --target ebuild-binary
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
 
 The built-in Chocolatey nuspec starter uses `{{ nuspec . }}` to render a typed XML document. Custom templates can call the same function or retain their own XML structure using the existing `xml` escaping helper.
+
+### Target-specific configuration
+
+Keep common application metadata in `config.json`. A TXTAR entry such as `arch-config.json`, `ebuild-config.json` or `ebuild-source-config.json` opts in to that target and overlays its settings in the common targets map. For example:
+
+~~~text
+-- config.json --
+{"name":"example"}
+-- ebuild-config.json --
+{"category":"app-misc"}
+-- arch-config.json --
+{"dependencies":["git"]}
+~~~
+
+Omitted fields inherit; explicit values replace the whole field (including lists or maps); null resets the value so normal defaults apply, while an empty list remains explicit where the target supports it. Target aliases refer to one canonical variant. If the common targets map is omitted or empty, ordinary compatible targets are still discovered automatically in addition to the explicit fragments. A nonempty common map limits selection to its entries plus explicit fragments. CLI target selection takes precedence. List add/remove operators are not yet supported.
