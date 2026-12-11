@@ -3,9 +3,18 @@ Text before the first file marker is a human-readable description, not configura
 Documentation: https://github.com/arran4/pull-packager#readme
 Templates and examples: https://github.com/arran4/pull-packager/tree/main/defaults
 
-Self-packaging: discover every compatible binary target. Repository metadata supplies license, name and description when available.
+Self-packaging: select the supported targets and opt into staged Gentoo ebuild generation. Gentoo publication requires separate Manifest reconciliation.
 -- config.json --
 {
   "description": "Release and pull package definitions",
-  "license": "AGPL-3.0-only"
+  "license": "AGPL-3.0-only",
+  "targets": {
+    "cask": {},
+    "scoop": {},
+    "arch": {},
+    "nix": {},
+    "winget": {},
+    "chocolatey": {},
+    "ebuild-binary": {"category": "app-misc", "runtime-dependencies": "dev-util/github-cli"}
+  }
 }

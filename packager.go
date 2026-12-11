@@ -30,11 +30,12 @@ var repoPattern = regexp.MustCompile("^[-A-Za-z0-9_.]+/[-A-Za-z0-9_.]+$")
 var namePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.+-]*$")
 
 type Asset struct {
-	Name   string `json:"name"`
-	OS     string `json:"os,omitempty"`
-	Arch   string `json:"arch,omitempty"`
-	URL    string `json:"url"`
-	SHA256 string `json:"sha256"`
+	Name       string `json:"name"`
+	OS         string `json:"os,omitempty"`
+	Arch       string `json:"arch,omitempty"`
+	URL        string `json:"url"`
+	SHA256     string `json:"sha256"`
+	GentooArch string `json:"-"`
 }
 type ReleaseInfo struct {
 	Tag        string  `json:"tagName"`
@@ -55,17 +56,30 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Homepage    string   `json:"homepage"`
-	License     string   `json:"license"`
-	Assets      []string `json:"assets"`
-	Binary      string   `json:"binary"`
-	ID          string   `json:"id"`
-	Asset       string   `json:"asset"`
-	Type        string   `json:"type"`
-	Category    string   `json:"category"`
-	Filename    string   `json:"filename"`
+	EAPI                string   `json:"eapi,omitempty"`
+	Slot                string   `json:"slot,omitempty"`
+	Keywords            []string `json:"keywords,omitempty"`
+	Restrict            *string  `json:"restrict,omitempty"`
+	IUSE                string   `json:"iuse,omitempty"`
+	BuildDependencies   string   `json:"build-dependencies,omitempty"`
+	CompileDependencies string   `json:"compile-dependencies,omitempty"`
+	Dobin               []string `json:"dobin,omitempty"`
+	Dosbin              []string `json:"dosbin,omitempty"`
+	Dodoc               []string `json:"dodoc,omitempty"`
+	Doman               []string `json:"doman,omitempty"`
+	SourceURL           string   `json:"source-url"`
+	RuntimeDependencies string   `json:"runtime-dependencies"`
+	Name                string   `json:"name"`
+	Description         string   `json:"description"`
+	Homepage            string   `json:"homepage"`
+	License             string   `json:"license"`
+	Assets              []string `json:"assets"`
+	Binary              string   `json:"binary"`
+	ID                  string   `json:"id"`
+	Asset               string   `json:"asset"`
+	Type                string   `json:"type"`
+	Category            string   `json:"category"`
+	Filename            string   `json:"filename"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
@@ -246,7 +260,7 @@ func rubyClass(name string) string {
 	return result.String()
 }
 func render(text string, d TemplateData) ([]byte, error) {
-	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass": rubyClass, "shellQuote": func(v string) string {
+	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
 	}, "xml": func(v string) (string, error) {
 		var b bytes.Buffer
@@ -352,7 +366,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		c.Targets = selected
 	} else if automatic {
-		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey", "flatpak"} {
+		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey"} {
 			if len(candidateAssets(rel.Assets, t, "binary")) > 0 {
 				c.Targets[t] = Target{}
 			}
@@ -376,11 +390,26 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		cfg.Type = kind
 		metadata := targetMetadata(c, cfg)
+		if target == "ebuild" {
+			f, data, err := gentooRecipe(ctx, supplier, repo, rel, metadata, cfg, files, hashes)
+			if err != nil {
+				return err
+			}
+			if used[f.Asset] {
+				return fmt.Errorf("duplicate output asset %s", f.Asset)
+			}
+			if _, err := chooseAsset(rel.Assets, f.Asset); err == nil {
+				return fmt.Errorf("release asset already exists: %s", f.Asset)
+			}
+			if err := writeOutput(root, f.Asset, data); err != nil {
+				return err
+			}
+			used[f.Asset] = true
+			index.Files = append(index.Files, f)
+			continue
+		}
 		if kind == "source" {
 			return fmt.Errorf("%s-source: source packaging is not supported yet", target)
-		}
-		if target == "ebuild" {
-			return fmt.Errorf("ebuild packaging is not supported yet")
 		}
 		if cfg.ID == "" {
 			cfg.ID = metadata.Name
@@ -579,6 +608,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 }
 
 func permitted(target, p string) bool {
+	if target == "ebuild" {
+		return permittedEbuild(p)
+	}
 	prefixes := map[string]string{"homebrew": "Formula/", "cask": "Casks/", "scoop": "bucket/", "winget": "manifests/", "arch": "packages/", "nix": "packages/", "chocolatey": "packages/", "flatpak": "bundles/"}
 	prefix := prefixes[target]
 	return prefix != "" && strings.HasPrefix(p, prefix) && fs.ValidPath(p) && !strings.Contains(p, "\\") && !strings.Contains(p, "/.")
@@ -753,7 +785,11 @@ func HydratePackage(target string) error {
 	if !namePattern.MatchString(target) {
 		return fmt.Errorf("invalid target")
 	}
-	b, err := defaults.ReadFile("defaults/" + target + ".tmpl")
+	filename := "defaults/" + target + ".tmpl"
+	if target == "ebuild-binary" {
+		filename = "defaults/ebuild-binary/ebuild.tmpl"
+	}
+	b, err := defaults.ReadFile(filename)
 	if err != nil {
 		return err
 	}

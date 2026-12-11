@@ -120,3 +120,10 @@ func (githubSupplier) ReadFile(ctx context.Context, repo, ref, filename string) 
 	}
 	return githubAPI(ctx, "repos/"+repo+"/contents/"+url.PathEscape(filename)+"?ref="+url.QueryEscape(ref), true)
 }
+
+func (githubSupplier) SourceArchiveURL(repo, tag string) (string, error) {
+	if !repoPattern.MatchString(repo) || tag == "" {
+		return "", fmt.Errorf("invalid repository or source tag")
+	}
+	return "https://github.com/" + repo + "/archive/refs/tags/" + url.PathEscape(tag) + ".tar.gz", nil
+}
