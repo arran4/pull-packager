@@ -81,17 +81,18 @@ jobs:
           go-version-file: go.mod
       - name: Check source formatting
         run: |
-          files=$(git ls-files '*.go' | xargs gofmt -l)
+          set -euo pipefail
+          files=$(git ls-files -z '*.go' | xargs -0 -r gofmt -l)
           if [[ -n "$files" ]]; then printf '%s\n' "$files"; exit 1; fi
       - name: Build from pristine checkout
         run: go build -o "$RUNNER_TEMP/pristine-pull-packager" ./cmd/pull-packager
       - name: Verify committed CLI regeneration
         run: |
           go generate ./...
-          gofmt -w cmd
-          git status --short -- cmd
-          git diff --exit-code -- cmd
-          test -z "$(git status --porcelain -- cmd)"
+          git ls-files -z '*.go' | xargs -0 -r gofmt -w
+          git status --short
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
       - run: go test -race ./...
       - run: go vet ./...
       - name: Snapshot build for native package verification
