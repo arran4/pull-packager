@@ -50,8 +50,12 @@ jobs:
 [[%else if eq .Target "arch"%]]      - run: |
           set -euo pipefail
           docker run --rm -v "$PWD/$PACKAGE_ROOT/packages:/recipes:ro" archlinux:base-devel bash -euc '
-            pacman -Syu --noconfirm
+            pacman -Syu --noconfirm --needed sudo
             useradd -m builder
+            install -d -m 0750 /etc/sudoers.d
+            echo "builder ALL=(root) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/90-package-builder
+            chmod 0440 /etc/sudoers.d/90-package-builder
+            visudo -cf /etc/sudoers.d/90-package-builder
             for recipe in /recipes/*/PKGBUILD; do
               [[ -f "$recipe" ]] || continue
               work=$(mktemp -d)
@@ -59,7 +63,7 @@ jobs:
               chown -R builder:builder "$work"
               cd "$work"
               runuser -u builder -- makepkg --printsrcinfo
-              runuser -u builder -- makepkg --noconfirm
+              runuser -u builder -- makepkg --syncdeps --noconfirm
               pacman -U --noconfirm --needed ./*.pkg.tar.zst
             done
           '
@@ -111,11 +115,35 @@ jobs:
           set -euo pipefail
           python3 -m json.tool "$PACKAGE_ROOT/aetherpak.yaml" >/dev/null
           python3 -c 'import json, pathlib, sys; root = pathlib.Path(sys.argv[1]); [json.loads(p.read_text()) for directory in ("manifests", "flatpak/apps") for p in (root / directory).rglob("*.json")]' "$PACKAGE_ROOT"
-[[%else if eq .Target "chocolatey"%]]      - shell: pwsh
+[[%else if eq .Target "chocolatey"%]]      - name: Pack and install Chocolatey packages from local source
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($file in (Get-ChildItem "$env:PACKAGE_ROOT/packages" -Recurse -Filter '*.nuspec' -ErrorAction SilentlyContinue)) {
-            choco pack $file.FullName --outputdirectory "$env:RUNNER_TEMP"
+          $files = @(Get-ChildItem "$env:PACKAGE_ROOT/packages" -Recurse -Filter '*.nuspec' -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) { Write-Host 'No package recipes to verify'; exit 0 }
+          $feed = Join-Path $env:RUNNER_TEMP 'local-choco-feed'
+          New-Item -ItemType Directory -Force $feed | Out-Null
+          foreach ($file in $files) {
+            [xml]$spec = Get-Content -Raw $file.FullName
+            $id = $spec.package.metadata.id
+            $version = $spec.package.metadata.version
+            Push-Location $file.DirectoryName
+            try {
+              choco pack $file.Name --outputdirectory "$feed"
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } finally { Pop-Location }
+            $candidate = Join-Path $feed "$id.$version.nupkg"
+            $expectedHash = (Get-FileHash -Algorithm SHA256 $candidate).Hash
+            # The local candidate is first; the community feed supplies declared dependencies.
+            choco install $id --version $version --source "$feed;https://community.chocolatey.org/api/v2/" --yes --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $installed = Join-Path $env:ChocolateyInstall "lib/$id/$id.nupkg"
+            if ((Get-FileHash -Algorithm SHA256 $installed).Hash -ne $expectedHash) {
+              throw "Installed package $id did not match the locally built candidate"
+            }
+            if ($id -eq 'pull-packager') {
+              & "$env:ChocolateyInstall/bin/pull-packager.exe" help
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
           }
 [[%end%]]
