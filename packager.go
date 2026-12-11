@@ -244,7 +244,11 @@ func rubyClass(name string) string {
 func render(text string, d TemplateData) ([]byte, error) {
 	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass": rubyClass, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
-	}, "xml": func(v string) (string, error) { var b bytes.Buffer; e := xml.EscapeText(&b, []byte(v)); return b.String(), e }, "psQuote": func(v string) string { return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\u0027") + "\u0027" }, "json": func(v any) (string, error) { b, e := json.Marshal(v); return string(b), e }, "asset": func(name string) (Asset, error) { return chooseAsset(d.Assets, name) }}).Parse(text)
+	}, "xml": func(v string) (string, error) {
+		var b bytes.Buffer
+		e := xml.EscapeText(&b, []byte(v))
+		return b.String(), e
+	}, "psQuote": func(v string) string { return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\u0027") + "\u0027" }, "json": func(v any) (string, error) { b, e := json.Marshal(v); return string(b), e }, "asset": func(name string) (Asset, error) { return chooseAsset(d.Assets, name) }}).Parse(text)
 	if err != nil {
 		return nil, err
 	}
