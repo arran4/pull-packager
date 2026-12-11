@@ -7,6 +7,14 @@ import (
 )
 
 func TestHydrateRepository(t *testing.T) {
+	// Independent expectations: do not derive these from production profiles.
+	catalogues := map[string]struct {
+		action, check string
+	}{
+		"arch":       {"arran4/arch-site-action@latest", "jq -e 'type == \"array\"'"},
+		"chocolatey": {"arran4/chocolatey-site-action@latest", "jq -e 'type == \"array\"'"},
+		"winget":     {"arran4/fork-winget-search@latest", "jq -e '.packages | type == \"array\"'"},
+	}
 	for target := range repositoryTemplates {
 		t.Run(target, func(t *testing.T) {
 			files, err := repositoryFiles(RepositoryTemplate{Target: target, Repository: "owner/homebrew-test", Version: "v0.0.5", Publication: "stage", Schedule: "0 19 * * *", Sources: []string{"owner/app"}})
@@ -22,20 +30,18 @@ func TestHydrateRepository(t *testing.T) {
 				t.Fatal("missing supplied configuration")
 			}
 			pages, exists := files[".github/workflows/pages.yml"]
-			if target == "arch" || target == "chocolatey" {
+			if catalogue, expected := catalogues[target]; expected {
 				if !exists {
 					t.Fatal("missing catalogue workflow")
 				}
-				wantAction := "arran4/arch-site-action@latest"
-				otherAction := "arran4/chocolatey-site-action@latest"
-				if target == "chocolatey" {
-					wantAction, otherAction = otherAction, wantAction
-				}
-				if strings.Contains(string(pages), otherAction) || strings.Count(string(pages), "-site-action@") != 1 {
-					t.Fatal("catalogue workflow must select exactly one supported site action")
+				for _, other := range catalogues {
+					if other.action != catalogue.action && strings.Contains(string(pages), other.action) {
+						t.Fatal("catalogue workflow contains an unexpected action")
+					}
 				}
 				for _, want := range []string{
-					wantAction,
+					catalogue.action,
+					catalogue.check,
 					"branches: [main]",
 					"pull_request:",
 					"workflow_dispatch:",

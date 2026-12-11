@@ -19,16 +19,19 @@ type RepositoryTemplate struct {
 	Target, Repository, Version, Publication, Schedule string
 	Title, Layout, Runner, Tap, Bucket, CatalogueURL   string
 	Sources                                            []string
+
+	CatalogueAction  string
+	CatalogueWrapped bool
 }
 
 var repositoryTemplates = map[string]RepositoryTemplate{
 	"homebrew":   {Title: "Homebrew tap", Layout: "Casks", Runner: "macos-latest"},
 	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest"},
-	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest"},
+	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest", CatalogueAction: "arran4/arch-site-action@latest"},
 	"nix":        {Title: "Nix package expressions", Layout: "packages", Runner: "ubuntu-latest"},
-	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest"},
+	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest", CatalogueAction: "arran4/fork-winget-search@latest", CatalogueWrapped: true},
 	"flatpak":    {Title: "Flatpak bundle intake", Layout: "bundles", Runner: "ubuntu-latest"},
-	"chocolatey": {Title: "Chocolatey package recipes", Layout: "packages", Runner: "windows-latest"},
+	"chocolatey": {Title: "Chocolatey package recipes", Layout: "packages", Runner: "windows-latest", CatalogueAction: "arran4/chocolatey-site-action@latest"},
 }
 
 var actionVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$`)
@@ -77,7 +80,8 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		"pull.tmpl":   ".github/workflows/pull.yml",
 		"verify.tmpl": ".github/workflows/verify.yml",
 	}
-	if data.Target == "arch" || data.Target == "chocolatey" {
+	data.CatalogueAction, data.CatalogueWrapped = profile.CatalogueAction, profile.CatalogueWrapped
+	if data.CatalogueAction != "" {
 		owner, name, _ := strings.Cut(data.Repository, "/")
 		data.CatalogueURL = "https://" + owner + ".github.io/" + name + "/"
 		names["pages.tmpl"] = ".github/workflows/pages.yml"

@@ -17,6 +17,6 @@ The --version argument pins the Action to a released version. Only list trusted 
 
 ## Static package catalogues
 
-Arch and Chocolatey starter repositories also include a Pages workflow using [arch-site-action](https://github.com/arran4/arch-site-action) or [chocolatey-site-action](https://github.com/arran4/chocolatey-site-action). These generate searchable recipe catalogues, package and version pages, a JSON index and a sitemap. They do not provide a native binary package feed.
+Arch, Chocolatey and WinGet starter repositories also include a Pages workflow using [arch-site-action](https://github.com/arran4/arch-site-action), [chocolatey-site-action](https://github.com/arran4/chocolatey-site-action) or [fork-winget-search](https://github.com/arran4/fork-winget-search), respectively. These generate searchable recipe catalogues, package and version pages, a JSON index and a sitemap. They do not provide a native binary package feed.
 
 After creating the repository, enable GitHub Pages with **Settings → Pages → Source: GitHub Actions**. Pull requests and manual branch runs build downloadable previews. Main-branch pushes and manual runs on main deploy; a daily scheduled run refreshes the catalogue even when automated package updates do not trigger a push workflow. Each supported ecosystem selects its own explicit site action at @latest, a maintained moving tag pointing to a validated stable release. To freeze the generator version, replace @latest with a numbered release tag. Other targets do not receive this workflow.
