@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package pullpackager
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"os/exec"
+	"strings"
+)
+
+type githubSupplier struct{}
+
+func gh(ctx context.Context, out io.Writer, args ...string) error {
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.Stdout, cmd.Stderr = out, os.Stderr
+	return cmd.Run()
+}
+func (githubSupplier) Release(ctx context.Context, repo, tag string) (ReleaseInfo, error) {
+	var out bytes.Buffer
+	var rel ReleaseInfo
+	if !repoPattern.MatchString(repo) {
+		return rel, fmt.Errorf("invalid repository %q", repo)
+	}
+	args := []string{"release", "view", "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets"}
+	if tag != "" {
+		args = append(args, "--", tag)
+	}
+	if err := gh(ctx, &out, args...); err != nil {
+		return rel, err
+	}
+	err := json.Unmarshal(out.Bytes(), &rel)
+	for i := range rel.Assets {
+		rel.Assets[i].URL = "https://github.com/" + repo + "/releases/download/" + url.PathEscape(rel.Tag) + "/" + url.PathEscape(rel.Assets[i].Name)
+	}
+	return rel, err
+}
+func (githubSupplier) Download(ctx context.Context, repo, tag, name string, out io.Writer) error {
+	if !namePattern.MatchString(name) {
+		return fmt.Errorf("invalid asset name %q", name)
+	}
+	return gh(ctx, out, "release", "download", "--repo", repo, "--pattern", name, "--output", "-", "--", tag)
+}
+
+func (githubSupplier) Upload(ctx context.Context, repo, tag, filename string) error {
+	return gh(ctx, os.Stdout, "release", "upload", tag, filename, "--repo", repo)
+}
+
+func githubAPI(ctx context.Context, endpoint string, raw bool) ([]byte, error) {
+	var out, stderr bytes.Buffer
+	args := []string{"api", endpoint}
+	if raw {
+		args = append(args, "-H", "Accept: application/vnd.github.raw+json")
+	}
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	if err := cmd.Run(); err != nil {
+		if strings.Contains(stderr.String(), "HTTP 404") {
+			return nil, fs.ErrNotExist
+		}
+		return nil, fmt.Errorf("GitHub API: %w: %s", err, stderr.String())
+	}
+	return out.Bytes(), nil
+}
+
+func (githubSupplier) Metadata(ctx context.Context, repo string) (RepositoryMetadata, error) {
+	var result RepositoryMetadata
+	if !repoPattern.MatchString(repo) {
+		return result, fmt.Errorf("invalid GitHub repository %q", repo)
+	}
+	b, err := githubAPI(ctx, "repos/"+repo, false)
+	if err != nil {
+		return result, err
+	}
+	var info struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Homepage    string `json:"homepage"`
+		HTMLURL     string `json:"html_url"`
+	}
+	if err := json.Unmarshal(b, &info); err != nil {
+		return result, err
+	}
+	if info.Homepage == "" {
+		info.Homepage = info.HTMLURL
+	}
+	return RepositoryMetadata{info.Name, info.Description, info.Homepage}, nil
+}
+
+func (githubSupplier) License(ctx context.Context, repo, ref string) (string, error) {
+	if !repoPattern.MatchString(repo) {
+		return "", fmt.Errorf("invalid GitHub repository %q", repo)
+	}
+	b, err := githubAPI(ctx, "repos/"+repo+"/license?ref="+url.QueryEscape(ref), false)
+	if err == fs.ErrNotExist {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var info struct {
+		License struct {
+			SPDXID string `json:"spdx_id"`
+		} `json:"license"`
+	}
+	if err := json.Unmarshal(b, &info); err != nil {
+		return "", err
+	}
+	return info.License.SPDXID, nil
+}
+
+func (githubSupplier) ReadFile(ctx context.Context, repo, ref, filename string) ([]byte, error) {
+	if !repoPattern.MatchString(repo) || !namePattern.MatchString(filename) {
+		return nil, fmt.Errorf("invalid repository or filename")
+	}
+	return githubAPI(ctx, "repos/"+repo+"/contents/"+url.PathEscape(filename)+"?ref="+url.QueryEscape(ref), true)
+}

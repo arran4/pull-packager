@@ -9,7 +9,7 @@ The default configuration version is 1. The producer JSON overrides embedded def
 
 | Key | Meaning |
 | --- | --- |
-| name, description, homepage, license | Metadata; inferred from GitHub when omitted. Unknown license is not guessed. |
+| name, description, homepage, license | Metadata; inferred from GitHub when omitted. An explicit license takes precedence; otherwise query the source forge at the release tag, then inspect a recognizable license file. Unknown licenses are not guessed. |
 | targets | Map of target variants; omit for automatic compatible binary targets |
 | version | Configuration schema version (1), not application version |
 
