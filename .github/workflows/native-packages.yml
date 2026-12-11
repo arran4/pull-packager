@@ -1,0 +1,37 @@
+name: Native release package installation
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tests/native-packages.sh', '.github/workflows/native-packages.yml', '.goreleaser.yaml']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to test
+        required: true
+        default: v0.0.8
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download published package assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || 'v0.0.8' }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo arran4/pull-packager --dir "$RUNNER_TEMP/packages" --pattern checksums.txt --pattern "*_linux_${ARCH}.deb" --pattern "*_linux_${ARCH}.rpm" --pattern "*_linux_${ARCH}.apk" --pattern "*_linux_${ARCH}.pkg.tar.zst"
+      - run: bash tests/native-packages.sh "$RUNNER_TEMP/packages" "${{ matrix.arch }}"
