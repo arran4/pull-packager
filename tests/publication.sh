@@ -59,5 +59,14 @@ for mode in commit create-pr create-tag create-release; do
   )
 done
 cmp "$tmp/create-pr.notes" "$tmp/create-release.notes"
-grep -q 'example.json' "$tmp/create-pr.notes"
+grep -q '| example | — | 1.0.0 | Added |' "$tmp/create-pr.notes"
+(
+  cd "$tmp/create-release"
+  printf '{"version":"1.1.0"}\n' > candidate/bucket/example.json
+  export GH_TEST_LOG="$tmp/update.log" GH_TEST_NOTES="$tmp/update.notes"
+  export GITHUB_REF=refs/heads/main TARGET=scoop OUTPUT=candidate PUBLICATION_MODE=create-release
+  bash "$script"
+  grep -q '| example | 1.0.0 | 1.1.0 | Version changed |' "$GH_TEST_NOTES"
+  ! grep -q 'diff --git' "$GH_TEST_NOTES"
+)
 echo 'Publication modes and identical PR/release notes verified'

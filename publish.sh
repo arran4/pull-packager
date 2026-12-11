@@ -49,16 +49,7 @@ if git diff --cached --quiet; then
 fi
 notes=$(mktemp)
 trap 'rm -f "$notes"' EXIT
-{
-  printf '# Package updates\n\n'
-  git diff --cached --stat
-  printf '\n## Changed files\n\n'
-  git diff --cached --name-status
-  printf '\n## Package differences\n\n'
-  printf '~~~diff\n'
-  git diff --cached --no-ext-diff --unified=1
-  printf '~~~\n'
-} > "$notes"
+bash "$(dirname "$0")/package-summary.sh" > "$notes"
 git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 if [[ "$PUBLICATION_MODE" == create-pr ]]; then
