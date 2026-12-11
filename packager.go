@@ -270,7 +270,24 @@ func rubyClass(name string) string {
 	return result.String()
 }
 func render(text string, d TemplateData) ([]byte, error) {
-	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"nuspec": nuspecXML, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
+	return renderWithFiles(text, d, nil)
+}
+
+func renderWithFiles(text string, d TemplateData, files map[string][]byte) ([]byte, error) {
+	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"file": func(name string) (string, error) {
+		b, ok := files[name]
+		if !ok || !fs.ValidPath(name) || name == "." {
+			return "", fmt.Errorf("unknown template resource %q", name)
+		}
+		return string(b), nil
+	}, "renderFile": func(name string) (string, error) {
+		b, ok := files[name]
+		if !ok || !fs.ValidPath(name) || !strings.HasSuffix(name, ".tmpl") {
+			return "", fmt.Errorf("unknown template resource %q", name)
+		}
+		raw, err := render(string(b), d)
+		return string(raw), err
+	}, "nuspec": nuspecXML, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
 	}, "xml": func(v string) (string, error) {
 		var b bytes.Buffer
@@ -452,7 +469,10 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if !namePattern.MatchString(cfg.Binary) {
 			return fmt.Errorf("invalid binary name")
 		}
-		flatpakTemplate := files["flatpak-binary/manifest.json.tmpl"]
+		flatpakTemplate, err := selectFlatpakTemplate(files)
+		if target == "flatpak" && err != nil {
+			return err
+		}
 		names := cfg.Assets
 		var explicitFlatpakPlatforms map[string]string
 		if len(cfg.FlatpakAssets) != 0 {
@@ -471,7 +491,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			names = []string{cfg.Asset}
 		}
 		if len(names) == 0 {
-			if target == "flatpak" && len(flatpakTemplate) != 0 {
+			if target == "flatpak" && flatpakTemplate != "" {
 				names = candidateAssets(rel.Assets, "arch", "binary")
 				if len(names) == 0 {
 					return fmt.Errorf("flatpak manifest requires Linux release assets")
@@ -542,7 +562,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		if target == "flatpak" {
 			d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected, releaseDate(rel)}
-			generated, err := flatpakRecipe(root, repo, rel, d, flatpakTemplate, used)
+			generated, err := flatpakRecipe(root, repo, rel, d, flatpakTemplate, files, used)
 			if err != nil {
 				return err
 			}
