@@ -2,11 +2,8 @@
 package pullpackager
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -14,8 +11,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
 var flatpakID = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_-]*){2,}$`)
@@ -98,44 +93,6 @@ func flatpakJSON(v any) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
-// selectFlatpakTemplate treats the final extension as the renderer input and
-// the preceding extension as its output format. The two forms are alternatives.
-func selectFlatpakTemplate(files map[string][]byte) (string, error) {
-	var selected string
-	for _, name := range []string{"flatpak-binary/manifest.json.tmpl", "flatpak-binary/manifest.json.yaml.tmpl"} {
-		if body, ok := files[name]; ok {
-			if selected != "" || len(bytes.TrimSpace(body)) == 0 {
-				return "", fmt.Errorf("Flatpak requires exactly one nonempty manifest template")
-			}
-			selected = name
-		}
-	}
-	return selected, nil
-}
-
-func renderFlatpakTemplate(name string, files map[string][]byte, d TemplateData) ([]byte, error) {
-	raw, err := renderWithFiles(string(files[name]), d, files)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	if !strings.HasSuffix(name, ".json.yaml.tmpl") {
-		return raw, nil
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	var value map[string]any
-	if err := dec.Decode(&value); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	var extra any
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%s: expected exactly one YAML document", name)
-	}
-	if value == nil {
-		return nil, fmt.Errorf("%s: expected a YAML mapping", name)
-	}
-	return flatpakJSON(value)
-}
-
 func flatpakRecipe(root *os.Root, repo string, rel ReleaseInfo, d TemplateData, tmpl string, resources map[string][]byte, used map[string]bool) ([]File, error) {
 	if !flatpakID.MatchString(d.Target.ID) {
 		return nil, fmt.Errorf("flatpak requires an explicit reverse-DNS application id")
@@ -192,7 +149,7 @@ func flatpakRecipe(root *os.Root, repo string, rel ReleaseInfo, d TemplateData, 
 	}
 	if len(tmpl) > 0 {
 		sort.Strings(app.Arches)
-		raw, err := renderFlatpakTemplate(tmpl, resources, d)
+		raw, err := renderPackageTemplate(tmpl, "flatpak-binary/manifest.json", resources, d)
 		if err != nil {
 			return nil, err
 		}

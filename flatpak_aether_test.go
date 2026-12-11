@@ -217,11 +217,11 @@ modules:
 		"flatpak-binary/app.xml.tmpl": []byte("<release version=\"{{ .Version }}\"/>\n"),
 		"flatpak-binary/app.patch":    []byte("line 1\nline 2\n"),
 	}
-	chosen, err := selectFlatpakTemplate(files)
+	chosen, err := selectPackageTemplate(files, "flatpak-binary/manifest.json")
 	if err != nil || chosen != name {
 		t.Fatalf("template selection: %q %v", chosen, err)
 	}
-	raw, err := renderFlatpakTemplate(chosen, files, TemplateData{Version: "1.2.3"})
+	raw, err := renderPackageTemplate(chosen, "flatpak-binary/manifest.json", files, TemplateData{Version: "1.2.3"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,12 +237,12 @@ modules:
 		t.Fatalf("resource contents changed: %s", raw)
 	}
 	files["flatpak-binary/manifest.json.tmpl"] = []byte("{}")
-	if _, err := selectFlatpakTemplate(files); err == nil {
+	if _, err := selectPackageTemplate(files, "flatpak-binary/manifest.json"); err == nil {
 		t.Fatal("accepted competing manifest templates")
 	}
 	for _, input := range []string{"a: 1\na: 2\n", "a: 1\n---\nb: 2\n", "a: {{ file \"missing\" }}", "null"} {
 		files[name] = []byte(input)
-		if _, err := renderFlatpakTemplate(name, files, TemplateData{}); err == nil {
+		if _, err := renderPackageTemplate(name, "flatpak-binary/manifest.json", files, TemplateData{}); err == nil {
 			t.Fatalf("accepted invalid template %q", input)
 		}
 	}
