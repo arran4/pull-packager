@@ -1,0 +1,27 @@
+name: Prepare G2 dependency on review branch
+on:
+  push:
+    branches: [gentoo-recipe-staging]
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          set -euo pipefail
+          go get github.com/arran4/g2@v0.0.108
+          go mod tidy
+          git ls-files -z '*.go' | xargs -0 -r gofmt -w
+          go test ./...
+          git add -- '*.go' go.mod go.sum
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Pin G2 library and format Gentoo integration'
+          git push origin HEAD:refs/heads/gentoo-recipe-staging

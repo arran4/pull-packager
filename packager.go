@@ -55,6 +55,8 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
+	SourceURL string `json:"source-url"`
+	RuntimeDependencies string `json:"runtime-dependencies"`
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
 	Homepage    string   `json:"homepage"`
@@ -352,7 +354,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		c.Targets = selected
 	} else if automatic {
-		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey", "flatpak"} {
+		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey"} {
 			if len(candidateAssets(rel.Assets, t, "binary")) > 0 {
 				c.Targets[t] = Target{}
 			}
@@ -376,11 +378,26 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		cfg.Type = kind
 		metadata := targetMetadata(c, cfg)
+		if target == "ebuild" {
+			f, data, err := gentooRecipe(ctx, supplier, repo, rel, metadata, cfg, files, hashes)
+			if err != nil {
+				return err
+			}
+			if used[f.Asset] {
+				return fmt.Errorf("duplicate output asset %s", f.Asset)
+			}
+			if _, err := chooseAsset(rel.Assets, f.Asset); err == nil {
+				return fmt.Errorf("release asset already exists: %s", f.Asset)
+			}
+			if err := writeOutput(root, f.Asset, data); err != nil {
+				return err
+			}
+			used[f.Asset] = true
+			index.Files = append(index.Files, f)
+			continue
+		}
 		if kind == "source" {
 			return fmt.Errorf("%s-source: source packaging is not supported yet", target)
-		}
-		if target == "ebuild" {
-			return fmt.Errorf("ebuild packaging is not supported yet")
 		}
 		if cfg.ID == "" {
 			cfg.ID = metadata.Name
@@ -579,6 +596,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 }
 
 func permitted(target, p string) bool {
+	if target == "ebuild" {
+		return permittedEbuild(p)
+	}
 	prefixes := map[string]string{"homebrew": "Formula/", "cask": "Casks/", "scoop": "bucket/", "winget": "manifests/", "arch": "packages/", "nix": "packages/", "chocolatey": "packages/", "flatpak": "bundles/"}
 	prefix := prefixes[target]
 	return prefix != "" && strings.HasPrefix(p, prefix) && fs.ValidPath(p) && !strings.Contains(p, "\\") && !strings.Contains(p, "/.")
