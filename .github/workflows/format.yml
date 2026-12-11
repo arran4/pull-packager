@@ -1,11 +1,13 @@
 name: Format Go source
 on:
   workflow_dispatch:
+  push:
+    branches: [package-variants-and-user-guide]
 permissions:
   contents: write
 jobs:
   format:
-    if: github.actor == github.repository_owner && github.ref_type == 'branch' && github.ref_name != 'main'
+    if: github.actor == github.repository_owner && github.ref_type == 'branch' && github.ref_name == 'package-variants-and-user-guide'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
