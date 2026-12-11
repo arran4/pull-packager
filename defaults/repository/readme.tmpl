@@ -1,15 +1,80 @@
 # [[%.Repository%]]
 
-[[%.Title%]]. Packages are retrieved from trusted public release producers listed in .pull-packaging.txtar.
+[[%.Title%]] for applications published by the repository's listed upstream projects. This collection is for anyone who wants to install those applications.
 
-The pull workflow stages candidate files, verifies them using the native package manager, and uses the configured publication mode ([[%.Publication%]]). Run manually or enable scheduled runs with the repository variable PULL_PACKAGER_ENABLED=true. The verification workflow also runs for package changes on the default branch and pull requests.
+## Get the packages
 
-[[%if eq .Target "flatpak"%]]Bundle import verification does not create or host a signed OSTree remote. Configure native repository signing, hosting and updates separately.
-[[%else if eq .Target "winget"%]]Manifest validation is not WinGet source registration or publication. Configure a supported REST or indexed source separately.
-[[%else if eq .Target "chocolatey"%]]Packing recipes is not publication to a Chocolatey feed. Configure a feed and publication credentials separately.
-[[%else if eq .Target "arch"%]]Review PKGBUILDs and build with makepkg as a non-root user. This is not a signed pacman repository.
-[[%else if eq .Target "nix"%]]Use nixpkgs.callPackage with a package's default.nix. This is not a binary cache.
-[[%else if eq .Target "homebrew"%]]Add the tap with brew tap [[%.Tap%]].
-[[%else%]]Add the bucket with scoop bucket add [[%.Repository%]] https://github.com/[[%.Repository%]].
+[[%if eq .Target "homebrew"%]]Install [Homebrew](https://brew.sh/) on a supported system, then add the tap:
+
+~~~sh
+brew tap [[%.Tap%]]
+~~~
+
+Browse [casks](Casks/) and [formulas](Formula/). Install with `brew install --cask [[%.Tap%]]/<package>` or `brew install [[%.Tap%]]/<formula>`.
+
+Update with `brew update` and `brew upgrade`. Remove with `brew uninstall --cask <package>` or `brew uninstall <formula>`, and remove the tap with `brew untap [[%.Tap%]]` after removing its packages. See [Homebrew documentation](https://docs.brew.sh/).
+[[%else if eq .Target "scoop"%]]Install [Scoop](https://scoop.sh/) and Git, then:
+
+~~~powershell
+scoop bucket add [[%.Bucket%]] https://github.com/[[%.Repository%]]
+~~~
+
+Browse [manifests](bucket/) and install with `scoop install [[%.Bucket%]]/<package>`. Run `scoop update` and `scoop update <package>` to update, `scoop uninstall <package>` to remove, and `scoop bucket rm [[%.Bucket%]]` to remove the bucket. See [Scoop documentation](https://github.com/ScoopInstaller/Scoop/wiki).
+[[%else if eq .Target "nix"%]]Install [Nix](https://nixos.org/download/) and Git.
+
+~~~sh
+git clone https://github.com/[[%.Repository%]].git
+~~~
+
+Browse [packages](packages/). From the checkout, replace PACKAGE with an existing package directory:
+
+~~~sh
+nix build --impure --expr 'let pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/nixos-unstable") {}; in pkgs.callPackage ./packages/PACKAGE/default.nix {}'
+nix profile install --impure --expr 'let pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/nixos-unstable") {}; in pkgs.callPackage ./packages/PACKAGE/default.nix {}'
+~~~
+
+These examples need nix-command and flakes enabled. Pin nixpkgs for reproducibility. Update recipes with `git pull --ff-only`; rebuild or remove the old profile entry with `nix profile remove <entry>` and reinstall. Use your normal declarative configuration if applicable. This is a recipe collection, not a binary cache or Nix channel. See [Nix documentation](https://nix.dev/).
+[[%else if eq .Target "arch"%]]On Arch Linux:
+
+~~~sh
+sudo pacman -S --needed base-devel git
+git clone https://github.com/[[%.Repository%]].git
+~~~
+
+Browse [packages](packages/). In an available package directory, review PKGBUILD, then run `makepkg -si` as an unprivileged user. Update the checkout with `git pull --ff-only` and rebuild. Remove with `sudo pacman -R <package>`. This is a recipe collection, not a signed pacman repository. See [makepkg documentation](https://wiki.archlinux.org/title/Makepkg).
+[[%else if eq .Target "winget"%]]Install [WinGet](https://learn.microsoft.com/windows/package-manager/winget/) and Git, then clone:
+
+~~~powershell
+git clone https://github.com/[[%.Repository%]].git
+~~~
+
+Browse [manifests](manifests/). Enable local manifest installation in an elevated terminal with `winget settings --enable LocalManifestFiles`. Review the package's version directory, then use `winget validate --manifest <directory>` and `winget install --manifest <directory>`. Update the checkout and select a newer version with `winget upgrade --manifest <directory>` where supported. Remove with `winget uninstall --id <package-id> --exact`. Disable local manifests again with `winget settings --disable LocalManifestFiles`. This is not a registered online WinGet source.
+[[%else if eq .Target "chocolatey"%]]Install [Chocolatey](https://docs.chocolatey.org/en-us/choco/setup/) and Git, then clone:
+
+~~~powershell
+git clone https://github.com/[[%.Repository%]].git
+~~~
+
+Browse [packages](packages/). Review an available recipe and its scripts. In an elevated PowerShell terminal, change to its package directory and run:
+
+~~~powershell
+choco pack
+choco install <package-id> --source . --yes
+~~~
+
+Update the checkout, repack, and run `choco upgrade <package-id> --source . --yes`. Remove using `choco uninstall <package-id>`. This uses a local directory of nupkg files; an online feed is not configured.
+[[%else if eq .Target "flatpak"%]]Install [Flatpak](https://flatpak.org/setup/). When an upstream application supplies a standalone .flatpak bundle, verify the download and install it with:
+
+~~~sh
+flatpak install --user ./application.flatpak
+~~~
+
+Required runtimes must be available from a trusted remote. Run with `flatpak run <application-id>`; remove with `flatpak uninstall --user <application-id>`. Standalone bundles need new verified bundles to update unless configured for a remote. This scaffold does not create a signed OSTree remote; register a remote only after its published .flatpakrepo and signing key are available. See [Flatpak documentation](https://docs.flatpak.org/en/latest/using-flatpak.html).
 [[%end%]]
-See [Pull Packager documentation](https://arran4.github.io/pull-packager/) for configuration and permissions.
+## Updates and support
+
+See [package update releases](https://github.com/[[%.Repository%]]/releases) and [packaging issues](https://github.com/[[%.Repository%]]/issues). Report application defects to the respective upstream project.
+
+## Maintainers
+
+[Pull Packager](https://arran4.github.io/pull-packager/) retrieves trusted upstream package definitions listed in .pull-packaging.txtar. Candidate verification uses native tools before publication. Configured publication: [[%.Publication%]]. Run manually or set PULL_PACKAGER_ENABLED=true to activate scheduled retrieval. Failed verification opens a review PR only in create-release mode; other publication modes stop. A separate native hosting service may be needed.

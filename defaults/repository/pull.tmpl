@@ -42,12 +42,12 @@ jobs:
       candidate: true
 [[%if ne .Publication "stage"%]]  publish:
     needs: [pull, verify]
-    if: ${{ always() && needs.pull.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'failure') && github.ref_name == github.event.repository.default_branch }}
+    if: ${{ always() && needs.pull.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'failure' && '[[%.Publication%]]' == 'create-release')) && github.ref_name == github.event.repository.default_branch }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
-    steps:
+[[%if or (eq .Publication "create-pr") (eq .Publication "create-release")%]]      pull-requests: write
+[[%end%]]    steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
