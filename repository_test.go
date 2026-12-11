@@ -21,6 +21,33 @@ func TestHydrateRepository(t *testing.T) {
 			if !strings.Contains(string(files[".pull-packaging.txtar"]), "owner/app") || !strings.Contains(string(files[".github/workflows/pull.yml"]), "@v0.0.5") {
 				t.Fatal("missing supplied configuration")
 			}
+			pages, exists := files[".github/workflows/pages.yml"]
+			if target == "arch" || target == "chocolatey" {
+				if !exists {
+					t.Fatal("missing catalogue workflow")
+				}
+				for _, want := range []string{
+					"arran4/" + target + "-site-action@v0.1.1",
+					"pull_request:",
+					"workflow_dispatch:",
+					"schedule:",
+					"github.ref == 'refs/heads/main' && github.event_name != 'pull_request'",
+					"actions/deploy-pages@",
+					"catalogue-preview",
+				} {
+					if !strings.Contains(string(pages), want) {
+						t.Errorf("catalogue workflow missing %q", want)
+					}
+				}
+				if strings.Contains(string(pages), "[[%") {
+					t.Fatal("unrendered catalogue workflow")
+				}
+				if !strings.Contains(string(files["README.md"]), "https://owner.github.io/homebrew-test/") {
+					t.Error("missing catalogue URL in README")
+				}
+			} else if exists {
+				t.Error("unexpected catalogue workflow for target")
+			}
 			if err := writeRepository(t.TempDir()+"/new", files); err != nil {
 				t.Fatal(err)
 			}

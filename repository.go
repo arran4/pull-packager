@@ -17,7 +17,7 @@ import (
 
 type RepositoryTemplate struct {
 	Target, Repository, Version, Publication, Schedule string
-	Title, Layout, Runner, Tap, Bucket                 string
+	Title, Layout, Runner, Tap, Bucket, CatalogueURL   string
 	Sources                                            []string
 }
 
@@ -76,6 +76,11 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		"config.tmpl": ".pull-packaging.txtar",
 		"pull.tmpl":   ".github/workflows/pull.yml",
 		"verify.tmpl": ".github/workflows/verify.yml",
+	}
+	if data.Target == "arch" || data.Target == "chocolatey" {
+		owner, name, _ := strings.Cut(data.Repository, "/")
+		data.CatalogueURL = "https://" + owner + ".github.io/" + name + "/"
+		names["pages.tmpl"] = ".github/workflows/pages.yml"
 	}
 	for source, dest := range names {
 		body, err := defaults.ReadFile("defaults/repository/" + source)
