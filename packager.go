@@ -2,399 +2,774 @@
 package pullpackager
 
 import (
- "bytes"
- "context"
- "crypto/sha256"
- "encoding/hex"
- "encoding/json"
- "embed"
- "fmt"
- "io"
- "io/fs"
- "net/url"
- "os"
- "os/exec"
- "path"
- "regexp"
- "sort"
- "strings"
- "text/template"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"text/template"
 
- "golang.org/x/tools/txtar"
+	"golang.org/x/tools/txtar"
 )
 
 //go:generate go run github.com/arran4/go-subcommand/cmd/gosubc@v0.0.36 generate --emit-go-generate=false
 
 const indexName = "pull-packager-index.json"
+
 var repoPattern = regexp.MustCompile("^[-A-Za-z0-9_.]+/[-A-Za-z0-9_.]+$")
 var namePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.+-]*$")
 
 type Asset struct {
- Name string `json:"name"`
- OS string `json:"os,omitempty"`
- Arch string `json:"arch,omitempty"`
- URL string `json:"url"`
- SHA256 string `json:"sha256"`
+	Name   string `json:"name"`
+	OS     string `json:"os,omitempty"`
+	Arch   string `json:"arch,omitempty"`
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
 }
 type ReleaseInfo struct {
- Tag string `json:"tagName"`
- Draft bool `json:"isDraft"`
- Prerelease bool `json:"isPrerelease"`
- Assets []Asset `json:"assets"`
+	Tag        string  `json:"tagName"`
+	Draft      bool    `json:"isDraft"`
+	Prerelease bool    `json:"isPrerelease"`
+	Assets     []Asset `json:"assets"`
 }
+
 //go:embed defaults/*
 var defaults embed.FS
 
 type repositoryInfo struct {
- Name string `json:"name"`
- Description string `json:"description"`
- Homepage string `json:"homepageUrl"`
- License struct { SPDXID string `json:"spdxId"` } `json:"licenseInfo"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Homepage    string `json:"homepage"`
+	License     struct {
+		SPDXID string `json:"spdx_id"`
+	} `json:"license"`
 }
 
 type Config struct {
- Version int `json:"version"`
- Name string `json:"name"`
- Description string `json:"description"`
- Homepage string `json:"homepage"`
- License string `json:"license"`
- Targets map[string]Target `json:"targets"`
+	Version     int               `json:"version"`
+	Name        string            `json:"name"`
+	Description string            `json:"description"`
+	Homepage    string            `json:"homepage"`
+	License     string            `json:"license"`
+	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
- Assets []string `json:"assets"`
- Binary string `json:"binary"`
- ID string `json:"id"`
- Asset string `json:"asset"`
- Type string `json:"type"`
- Category string `json:"category"`
- Filename string `json:"filename"`
+	Assets   []string `json:"assets"`
+	Binary   string   `json:"binary"`
+	ID       string   `json:"id"`
+	Asset    string   `json:"asset"`
+	Type     string   `json:"type"`
+	Category string   `json:"category"`
+	Filename string   `json:"filename"`
 }
 type TemplateData struct {
- Name, Description, Homepage, License, Repository, Tag, Version string
- Target Target
- Assets []Asset
- Asset Asset
+	Name, Description, Homepage, License, Repository, Tag, Version string
+	Target                                                         Target
+	Assets                                                         []Asset
+	Asset                                                          Asset
 }
 type File struct {
- Target string `json:"target"`
- Asset string `json:"asset"`
- Path string `json:"path"`
- SHA256 string `json:"sha256"`
+	Target string `json:"target"`
+	Asset  string `json:"asset"`
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
 }
 type Index struct {
- Version int `json:"version"`
- Repository string `json:"repository"`
- Tag string `json:"tag"`
- Files []File `json:"files"`
+	Version    int    `json:"version"`
+	Repository string `json:"repository"`
+	Tag        string `json:"tag"`
+	Files      []File `json:"files"`
 }
 
 func gh(ctx context.Context, out io.Writer, args ...string) error {
- cmd := exec.CommandContext(ctx, "gh", args...)
- cmd.Stdout, cmd.Stderr = out, os.Stderr
- return cmd.Run()
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.Stdout, cmd.Stderr = out, os.Stderr
+	return cmd.Run()
 }
-func readRelease(ctx context.Context, repo, tag string) (ReleaseInfo,error) {
- var out bytes.Buffer
- var rel ReleaseInfo
- if !repoPattern.MatchString(repo) { return rel, fmt.Errorf("invalid repository %q",repo) }
- args := []string{"release","view","--repo",repo,"--json","tagName,isDraft,isPrerelease,assets"}
- if tag!="" { args=append(args,"--",tag) }
- if err:=gh(ctx,&out,args...); err!=nil {return rel,err}
- err:=json.Unmarshal(out.Bytes(),&rel)
- for i:=range rel.Assets {
-  rel.Assets[i].URL="https://github.com/"+repo+"/releases/download/"+url.PathEscape(rel.Tag)+"/"+url.PathEscape(rel.Assets[i].Name)
- }
- return rel,err
+func readRelease(ctx context.Context, repo, tag string) (ReleaseInfo, error) {
+	var out bytes.Buffer
+	var rel ReleaseInfo
+	if !repoPattern.MatchString(repo) {
+		return rel, fmt.Errorf("invalid repository %q", repo)
+	}
+	args := []string{"release", "view", "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets"}
+	if tag != "" {
+		args = append(args, "--", tag)
+	}
+	if err := gh(ctx, &out, args...); err != nil {
+		return rel, err
+	}
+	err := json.Unmarshal(out.Bytes(), &rel)
+	for i := range rel.Assets {
+		rel.Assets[i].URL = "https://github.com/" + repo + "/releases/download/" + url.PathEscape(rel.Tag) + "/" + url.PathEscape(rel.Assets[i].Name)
+	}
+	return rel, err
 }
-func download(ctx context.Context, repo,tag,name string, out io.Writer) error {
- if !namePattern.MatchString(name) {return fmt.Errorf("invalid asset name %q",name)}
- return gh(ctx,out,"release","download","--repo",repo,"--pattern",name,"--output","-","--",tag)
+func download(ctx context.Context, repo, tag, name string, out io.Writer) error {
+	if !namePattern.MatchString(name) {
+		return fmt.Errorf("invalid asset name %q", name)
+	}
+	return gh(ctx, out, "release", "download", "--repo", repo, "--pattern", name, "--output", "-", "--", tag)
 }
-func digest(b []byte) string { h:=sha256.Sum256(b);return hex.EncodeToString(h[:]) }
-func load(fsys fs.FS, filename string) (map[string][]byte,error) {
- raw,err:=fs.ReadFile(fsys,filename);if err!=nil{return nil,err}
- files:=map[string][]byte{}
- for _,f:=range txtar.Parse(raw).Files {
-  if !fs.ValidPath(f.Name) || f.Name=="." || strings.Contains(f.Name,"\\") {return nil,fmt.Errorf("invalid archive path %q",f.Name)}
-  if _,ok:=files[f.Name];ok{return nil,fmt.Errorf("duplicate %s",f.Name)}
-  files[f.Name]=f.Data
- }
- return files,nil
+func digest(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
+func load(fsys fs.FS, filename string) (map[string][]byte, error) {
+	raw, err := fs.ReadFile(fsys, filename)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string][]byte{}
+	for _, f := range txtar.Parse(raw).Files {
+		if !fs.ValidPath(f.Name) || f.Name == "." || strings.Contains(f.Name, "\\") {
+			return nil, fmt.Errorf("invalid archive path %q", f.Name)
+		}
+		if _, ok := files[f.Name]; ok {
+			return nil, fmt.Errorf("duplicate %s", f.Name)
+		}
+		files[f.Name] = f.Data
+	}
+	return files, nil
 }
 
-func destination(target,id,version,filename string)(string,error){
- if !namePattern.MatchString(id)||!namePattern.MatchString(version)||!namePattern.MatchString(filename){return "",fmt.Errorf("invalid package identity or filename")}
- switch target{
- case "homebrew":return path.Join("Formula",filename),nil
- case "cask":return path.Join("Casks",filename),nil
- case "scoop":return path.Join("bucket",filename),nil
- case "winget":
-  parts:=strings.Split(id,".");if len(parts)<2{return "",fmt.Errorf("WinGet ID requires publisher and package")}
-  for _,p:=range parts{if !namePattern.MatchString(p){return "",fmt.Errorf("invalid WinGet ID")}}
-  return path.Join("manifests",strings.ToLower(id[:1]),strings.Join(parts,"/"),version,filename),nil
- case "arch","nix","chocolatey":return path.Join("packages",id,filename),nil
- case "flatpak":return path.Join("bundles",id,filename),nil
- default:return "",fmt.Errorf("unsupported target %q",target)
- }
+func destination(target, id, version, filename string) (string, error) {
+	if !namePattern.MatchString(id) || !namePattern.MatchString(version) || !namePattern.MatchString(filename) {
+		return "", fmt.Errorf("invalid package identity or filename")
+	}
+	switch target {
+	case "homebrew":
+		return path.Join("Formula", filename), nil
+	case "cask":
+		return path.Join("Casks", filename), nil
+	case "scoop":
+		return path.Join("bucket", filename), nil
+	case "winget":
+		parts := strings.Split(id, ".")
+		if len(parts) < 2 {
+			return "", fmt.Errorf("WinGet ID requires publisher and package")
+		}
+		for _, p := range parts {
+			if !namePattern.MatchString(p) {
+				return "", fmt.Errorf("invalid WinGet ID")
+			}
+		}
+		return path.Join("manifests", strings.ToLower(id[:1]), strings.Join(parts, "/"), version, filename), nil
+	case "arch", "nix", "chocolatey":
+		return path.Join("packages", id, filename), nil
+	case "flatpak":
+		return path.Join("bundles", id, filename), nil
+	default:
+		return "", fmt.Errorf("unsupported target %q", target)
+	}
 }
 
 // inferAsset only accepts an unambiguous platform-specific match. Explicit selection wins.
-func platform(a Asset)Asset{
- n:=strings.ToLower(a.Name)
- switch{case strings.Contains(n,"darwin")||strings.Contains(n,"macos"):a.OS="macos";case strings.Contains(n,"linux"):a.OS="linux";case strings.Contains(n,"windows"):a.OS="windows"}
- switch{case strings.Contains(n,"amd64")||strings.Contains(n,"x86_64"):a.Arch="intel";case strings.Contains(n,"arm64")||strings.Contains(n,"aarch64"):a.Arch="arm"}
- return a
-}
-// candidateAssets chooses conventional binary archives. Unrecognized assets are never
-// advertised as another platform or installer type.
-func candidateAssets(assets []Asset,target,kind string)[]string{
- var names []string
- for _,a:=range assets{
-  a=platform(a)
-  n:=strings.ToLower(a.Name)
-  if a.Arch==""&&target!="flatpak"{continue}
-  match:=false
-  switch target{
-  case "cask","homebrew":match=kind=="binary"&&(a.OS=="linux"||a.OS=="macos")&&strings.HasSuffix(n,".tar.gz")
-  case "scoop","winget":match=a.OS=="windows"&&strings.HasSuffix(n,".zip")
-  case "arch","nix":match=a.OS=="linux"&&strings.HasSuffix(n,".tar.gz")
-  case "flatpak":match=strings.HasSuffix(n,".flatpak")
-  }
-  if match{names=append(names,a.Name)}
- }
- sort.Strings(names)
- return names
-}
-func inferAsset(assets []Asset, target string)(string,error){
- var found []string
- for _,a:=range assets{
-  n:=strings.ToLower(a.Name)
-  if a.Name==indexName {continue}
-  archive:=strings.HasSuffix(n,".zip")||strings.HasSuffix(n,".tar.gz")||strings.HasSuffix(n,".tgz")||strings.HasSuffix(n,".tar.xz")
-  linux:=strings.Contains(n,"linux")
-  mac:=strings.Contains(n,"darwin")||strings.Contains(n,"macos")||strings.Contains(n,"osx")
-  windows:=strings.Contains(n,"windows")||strings.Contains(n,"win64")||strings.Contains(n,"win32")
-  match:=false
-  switch target{
-  case "flatpak":match=strings.HasSuffix(n,".flatpak")
-  case "homebrew":match=mac&&archive
-  case "cask":match=mac&&(strings.HasSuffix(n,".dmg")||archive)
-  case "scoop":match=windows&&(archive||strings.HasSuffix(n,".exe"))
-  case "winget":match=windows&&strings.HasSuffix(n,".exe")
-  case "arch","nix":match=linux&&archive
-  }
-  if match{found=append(found,a.Name)}
- }
- if len(found)!=1{return "",fmt.Errorf("%s: expected one matching release asset; found %v; set asset explicitly",target,found)}
- return found[0],nil
+func platform(a Asset) Asset {
+	n := strings.ToLower(a.Name)
+	switch {
+	case strings.Contains(n, "darwin") || strings.Contains(n, "macos"):
+		a.OS = "macos"
+	case strings.Contains(n, "linux"):
+		a.OS = "linux"
+	case strings.Contains(n, "windows"):
+		a.OS = "windows"
+	}
+	switch {
+	case strings.Contains(n, "amd64") || strings.Contains(n, "x86_64"):
+		a.Arch = "intel"
+	case strings.Contains(n, "arm64") || strings.Contains(n, "aarch64"):
+		a.Arch = "arm"
+	}
+	return a
 }
 
-func chooseAsset(assets []Asset, name string)(Asset,error){
- var found []Asset
- for _,a:=range assets{if a.Name==name{found=append(found,a)}}
- if len(found)!=1{return Asset{},fmt.Errorf("expected exactly one asset named %q",name)}
- return found[0],nil
+// candidateAssets chooses conventional binary archives. Unrecognized assets are never
+// advertised as another platform or installer type.
+func candidateAssets(assets []Asset, target, kind string) []string {
+	var names []string
+	for _, a := range assets {
+		a = platform(a)
+		n := strings.ToLower(a.Name)
+		if a.Arch == "" && target != "flatpak" {
+			continue
+		}
+		match := false
+		switch target {
+		case "cask", "homebrew":
+			match = kind == "binary" && (a.OS == "linux" || a.OS == "macos") && strings.HasSuffix(n, ".tar.gz")
+		case "scoop", "winget":
+			match = a.OS == "windows" && strings.HasSuffix(n, ".zip")
+		case "arch", "nix":
+			match = a.OS == "linux" && strings.HasSuffix(n, ".tar.gz")
+		case "flatpak":
+			match = strings.HasSuffix(n, ".flatpak")
+		}
+		if match {
+			names = append(names, a.Name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
-func rubyClass(name string)string{
- var result strings.Builder
- for _,part:=range strings.FieldsFunc(name,func(r rune)bool{return r=='-'||r=='_'||r=='.'||r=='+'}){
-  if part!=""{result.WriteString(strings.ToUpper(part[:1])+part[1:])}
- }
- return result.String()
+func inferAsset(assets []Asset, target string) (string, error) {
+	var found []string
+	for _, a := range assets {
+		n := strings.ToLower(a.Name)
+		if a.Name == indexName {
+			continue
+		}
+		archive := strings.HasSuffix(n, ".zip") || strings.HasSuffix(n, ".tar.gz") || strings.HasSuffix(n, ".tgz") || strings.HasSuffix(n, ".tar.xz")
+		linux := strings.Contains(n, "linux")
+		mac := strings.Contains(n, "darwin") || strings.Contains(n, "macos") || strings.Contains(n, "osx")
+		windows := strings.Contains(n, "windows") || strings.Contains(n, "win64") || strings.Contains(n, "win32")
+		match := false
+		switch target {
+		case "flatpak":
+			match = strings.HasSuffix(n, ".flatpak")
+		case "homebrew":
+			match = mac && archive
+		case "cask":
+			match = mac && (strings.HasSuffix(n, ".dmg") || archive)
+		case "scoop":
+			match = windows && (archive || strings.HasSuffix(n, ".exe"))
+		case "winget":
+			match = windows && strings.HasSuffix(n, ".exe")
+		case "arch", "nix":
+			match = linux && archive
+		}
+		if match {
+			found = append(found, a.Name)
+		}
+	}
+	if len(found) != 1 {
+		return "", fmt.Errorf("%s: expected one matching release asset; found %v; set asset explicitly", target, found)
+	}
+	return found[0], nil
 }
-func render(text string,d TemplateData)([]byte,error){
- t,err:=template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass":rubyClass,"shellQuote":func(v string)string{return "\u0027"+strings.ReplaceAll(v,"\u0027","\u0027\"\u0027\"\u0027")+"\u0027"},"json":func(v any)(string,error){b,e:=json.Marshal(v);return string(b),e},"asset":func(name string)(Asset,error){return chooseAsset(d.Assets,name)}}).Parse(text)
- if err!=nil{return nil,err}
- var b bytes.Buffer
- err=t.Execute(&b,d);return b.Bytes(),err
+
+func chooseAsset(assets []Asset, name string) (Asset, error) {
+	var found []Asset
+	for _, a := range assets {
+		if a.Name == name {
+			found = append(found, a)
+		}
+	}
+	if len(found) != 1 {
+		return Asset{}, fmt.Errorf("expected exactly one asset named %q", name)
+	}
+	return found[0], nil
 }
-func writeOutput(root *os.Root,p string,b []byte)error{
- if !fs.ValidPath(p)||p=="."||strings.Contains(p,"\\"){return fmt.Errorf("unsafe output path %q",p)}
- if err:=root.MkdirAll(path.Dir(p),0755);err!=nil{return err}
- return root.WriteFile(p,b,0644)
+func rubyClass(name string) string {
+	var result strings.Builder
+	for _, part := range strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' || r == '.' || r == '+' }) {
+		if part != "" {
+			result.WriteString(strings.ToUpper(part[:1]) + part[1:])
+		}
+	}
+	return result.String()
 }
-func openOutput(output string)(*os.Root,error){
- if err:=os.Mkdir(output,0755);err!=nil{return nil,fmt.Errorf("output must be a new directory: %w",err)}
- return os.OpenRoot(output)
+func render(text string, d TemplateData) ([]byte, error) {
+	t, err := template.New("package").Option("missingkey=error").Funcs(template.FuncMap{"rubyClass": rubyClass, "shellQuote": func(v string) string {
+		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
+	}, "json": func(v any) (string, error) { b, e := json.Marshal(v); return string(b), e }, "asset": func(name string) (Asset, error) { return chooseAsset(d.Assets, name) }}).Parse(text)
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	err = t.Execute(&b, d)
+	return b.Bytes(), err
+}
+func writeOutput(root *os.Root, p string, b []byte) error {
+	if !fs.ValidPath(p) || p == "." || strings.Contains(p, "\\") {
+		return fmt.Errorf("unsafe output path %q", p)
+	}
+	if err := root.MkdirAll(path.Dir(p), 0755); err != nil {
+		return err
+	}
+	return root.WriteFile(p, b, 0644)
+}
+func openOutput(output string) (*os.Root, error) {
+	if err := os.Mkdir(output, 0755); err != nil {
+		return nil, fmt.Errorf("output must be a new directory: %w", err)
+	}
+	return os.OpenRoot(output)
 }
 
 // Release is a subcommand `pull-packager release` -- Render and upload package definitions to an existing release.
 // Flags:
-//   config: --config (default: ".pull-packaging.txtar")
-//   tag: --tag
-//   output: --output (default: "candidate")
-//   upload: --upload
-//   targets: --targets Comma-separated target selection; empty uses configuration or automatic defaults
-func Release(config,tag,output string,upload bool,targets string)error{
- return release(context.Background(),os.DirFS("."),os.Getenv("GITHUB_REPOSITORY"),config,tag,output,upload,targets)
+//
+//	config: --config (default: ".pull-packaging.txtar")
+//	tag: --tag
+//	output: --output (default: "candidate")
+//	upload: --upload
+//	targets: --targets Comma-separated target selection; empty uses configuration or automatic defaults
+func Release(config, tag, output string, upload bool, targets string) error {
+	return release(context.Background(), os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets)
 }
-func release(ctx context.Context, fsys fs.FS,repo,config,tag,output string,upload bool,targets string)error{
- files,err:=load(fsys,config);if err!=nil&&!os.IsNotExist(err){return err}
- c,err:=readConfig(files);if err!=nil{return err}
- if !repoPattern.MatchString(repo){return fmt.Errorf("invalid repository %q",repo)}
- if c.Name==""||c.Description==""||c.Homepage==""||c.License==""{
-  var buf bytes.Buffer
-  if err:=gh(ctx,&buf,"repo","view",repo,"--json","name,description,homepageUrl,licenseInfo");err!=nil{return err}
-  var info repositoryInfo
-  if err:=json.Unmarshal(buf.Bytes(),&info);err!=nil{return err}
-  if c.Name==""{c.Name=info.Name}
-  if c.Description==""{c.Description=info.Description}
-  if c.Homepage==""{c.Homepage=info.Homepage}
-  if c.License==""&&info.License.SPDXID!="NOASSERTION"&&info.License.SPDXID!="OTHER"{c.License=info.License.SPDXID}
- }
- if c.Name==""{c.Name=path.Base(repo)}
- if c.Homepage==""{c.Homepage="https://github.com/"+repo}
- if !namePattern.MatchString(c.Name){return fmt.Errorf("invalid application name")}
- if c.Description==""{c.Description=c.Name}
- if tag==""{tag=os.Getenv("GITHUB_REF_NAME")}
- if tag==""{return fmt.Errorf("release tag required")}
- rel,err:=readRelease(ctx,repo,tag);if err!=nil{return err}
- if upload&&!rel.Draft{return fmt.Errorf("initial uploader requires a draft release; publish after uploading")}
- for _,a:=range rel.Assets{if a.Name==indexName{return fmt.Errorf("release already has a completed package index")}}
- root,err:=openOutput(output);if err!=nil{return err};defer root.Close()
- index:=Index{Version:1,Repository:repo,Tag:rel.Tag}
- automatic:=len(c.Targets)==0&&strings.TrimSpace(targets)==""
- if c.Targets==nil{c.Targets=map[string]Target{}}
- if strings.TrimSpace(targets)!=""{
-  selected:=map[string]Target{}
-  for _,t:=range strings.Split(targets,","){t=strings.TrimSpace(t);if t!=""{selected[t]=c.Targets[t]}}
-  c.Targets=selected
- }else if automatic{
-  for _,t:=range []string{"cask","scoop","arch","nix","winget","flatpak"}{
-   if len(candidateAssets(rel.Assets,t,"binary"))>0{c.Targets[t]=Target{}}
-  }
- }
- keys:=make([]string,0,len(c.Targets));for k:=range c.Targets{keys=append(keys,k)};sort.Strings(keys)
- if len(keys)==0{return fmt.Errorf("no compatible targets found")}
- used:=map[string]bool{}
- hashes:=map[string]string{}
- for _,target:=range keys{
-  cfg:=c.Targets[target];if cfg.Type==""{cfg.Type="binary"};if cfg.ID==""{cfg.ID=c.Name;if target=="winget"{cfg.ID=strings.Split(repo,"/")[0]+"."+c.Name}};if cfg.Binary==""{cfg.Binary=c.Name};if !namePattern.MatchString(cfg.Binary){return fmt.Errorf("invalid binary name")}
-  names:=cfg.Assets
-  if cfg.Asset!=""{if len(names)>0{return fmt.Errorf("asset and assets are mutually exclusive")};names=[]string{cfg.Asset}}
-  if len(names)==0{
-   if cfg.Type=="binary"{names=candidateAssets(rel.Assets,target,cfg.Type)}
-   if len(names)==0{n,e:=inferAsset(rel.Assets,target);if e!=nil{return e};names=[]string{n}}
-  }
-  if len(names)==0{return fmt.Errorf("no matching assets for %s",target)}
-  sort.Strings(names)
-  var selectedAssets []Asset
-  platforms:=map[string]bool{}
-  for _,n:=range names{
-   a,e:=chooseAsset(rel.Assets,n);if e!=nil{return e};a=platform(a)
-   if cfg.Type=="binary"&&target!="flatpak"{
-    valid:=(target=="cask"||target=="homebrew")&&(a.OS=="macos"||a.OS=="linux")||(target=="scoop"||target=="winget")&&a.OS=="windows"||(target=="arch"||target=="nix")&&a.OS=="linux"
-    key:=a.OS+"/"+a.Arch
-    if !valid||a.Arch==""||platforms[key]{return fmt.Errorf("unsupported or duplicate %s platform %s",target,key)}
-    platforms[key]=true
-   }
-   if hashes[a.Name]==""{h:=sha256.New();if err=download(ctx,repo,rel.Tag,a.Name,h);err!=nil{return err};hashes[a.Name]=hex.EncodeToString(h.Sum(nil))}
-   a.SHA256=hashes[a.Name];selectedAssets=append(selectedAssets,a)
-  }
-  selected:=selectedAssets[0]
-  if len(selectedAssets)>1&&cfg.Type!="binary"{return fmt.Errorf("multiple assets require binary target")}
-  if target=="flatpak"&&len(selectedAssets)>1{return fmt.Errorf("multiple Flatpak bundles not yet supported")}
-  if (target=="arch"||target=="winget")&&c.License==""{if automatic{fmt.Fprintf(os.Stderr,"Skipping %s: license not detected\n",target);continue};return fmt.Errorf("%s: license not detected; specify the actual license",target)}
-  if target=="flatpak"{
-   if !strings.HasSuffix(selected.Name,".flatpak"){return fmt.Errorf("flatpak needs an existing .flatpak bundle")}
-   dest,err:=destination(target,cfg.ID,strings.TrimPrefix(rel.Tag,"v"),selected.Name);if err!=nil{return err}
-   index.Files=append(index.Files,File{target,selected.Name,dest,selected.SHA256});continue
-  }
-  d:=TemplateData{c.Name,c.Description,c.Homepage,c.License,repo,rel.Tag,strings.TrimPrefix(rel.Tag,"v"),cfg,selectedAssets,selected}
-  // The selected assets are hashed before template rendering.
-  
-  recipe,ok:=recipes[target];if !ok{return fmt.Errorf("no starter recipe for %s",target)}
-  templateName:=target+".tmpl"
-  if cfg.Type=="binary"&&(target=="cask"||target=="scoop"||target=="homebrew"||target=="arch"||target=="nix"||target=="winget"){templateName=target+"-binary.tmpl"}
-  bodyBytes,err:=defaults.ReadFile("defaults/"+templateName);if err!=nil{return err}
-  if b,ok:=files[target+".tmpl"];ok{bodyBytes=b}
-  body:=string(bodyBytes)
-  filename:=strings.ReplaceAll(recipe.Filename,"NAME",cfg.ID)
-  if cfg.Filename!=""{filename=cfg.Filename}
-  dest,err:=destination(target,cfg.ID,d.Version,filename);if err!=nil{return err}
-  b,err:=render(body,d);if err!=nil{return fmt.Errorf("%s: %w",target,err)}
-  assetName:=strings.ReplaceAll(recipe.Asset,"NAME",cfg.ID)
-  if assetName==indexName||used[assetName]{return fmt.Errorf("reserved or duplicate output asset %s",assetName)};used[assetName]=true
-  for _,a:=range rel.Assets{if a.Name==assetName{return fmt.Errorf("release asset already exists: %s",assetName)}}
-  if err=writeOutput(root,assetName,b);err!=nil{return err}
-  index.Files=append(index.Files,File{target,assetName,dest,digest(b)})
- }
- if len(index.Files)==0{return fmt.Errorf("no package files generated")}
- b,err:=json.MarshalIndent(index,"","  ");if err!=nil{return err}
- if err=writeOutput(root,indexName,append(b,'\n'));err!=nil{return err}
- if !upload{return nil}
- for _,f:=range index.Files{if f.Target=="flatpak"{continue};if err=gh(ctx,os.Stdout,"release","upload",rel.Tag,path.Join(output,f.Asset),"--repo",repo);err!=nil{return err}}
- return gh(ctx,os.Stdout,"release","upload",rel.Tag,path.Join(output,indexName),"--repo",repo)
+func release(ctx context.Context, fsys fs.FS, repo, config, tag, output string, upload bool, targets string) error {
+	files, err := load(fsys, config)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	c, err := readConfig(files)
+	if err != nil {
+		return err
+	}
+	if !repoPattern.MatchString(repo) {
+		return fmt.Errorf("invalid repository %q", repo)
+	}
+	if c.Name == "" || c.Description == "" || c.Homepage == "" || c.License == "" {
+		var buf bytes.Buffer
+		if err := gh(ctx, &buf, "api", "repos/"+repo); err != nil {
+			return err
+		}
+		var info repositoryInfo
+		if err := json.Unmarshal(buf.Bytes(), &info); err != nil {
+			return err
+		}
+		if c.Name == "" {
+			c.Name = info.Name
+		}
+		if c.Description == "" {
+			c.Description = info.Description
+		}
+		if c.Homepage == "" {
+			c.Homepage = info.Homepage
+		}
+		if c.License == "" && info.License.SPDXID != "NOASSERTION" && info.License.SPDXID != "OTHER" {
+			c.License = info.License.SPDXID
+		}
+	}
+	if c.Name == "" {
+		c.Name = path.Base(repo)
+	}
+	if c.Homepage == "" {
+		c.Homepage = "https://github.com/" + repo
+	}
+	if !namePattern.MatchString(c.Name) {
+		return fmt.Errorf("invalid application name")
+	}
+	if c.Description == "" {
+		c.Description = c.Name
+	}
+	if tag == "" {
+		tag = os.Getenv("GITHUB_REF_NAME")
+	}
+	if tag == "" {
+		return fmt.Errorf("release tag required")
+	}
+	rel, err := readRelease(ctx, repo, tag)
+	if err != nil {
+		return err
+	}
+	if upload && !rel.Draft {
+		return fmt.Errorf("initial uploader requires a draft release; publish after uploading")
+	}
+	for _, a := range rel.Assets {
+		if a.Name == indexName {
+			return fmt.Errorf("release already has a completed package index")
+		}
+	}
+	root, err := openOutput(output)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	index := Index{Version: 1, Repository: repo, Tag: rel.Tag}
+	automatic := len(c.Targets) == 0 && strings.TrimSpace(targets) == ""
+	if c.Targets == nil {
+		c.Targets = map[string]Target{}
+	}
+	if strings.TrimSpace(targets) != "" {
+		selected := map[string]Target{}
+		for _, t := range strings.Split(targets, ",") {
+			t = strings.TrimSpace(t)
+			if t != "" {
+				selected[t] = c.Targets[t]
+			}
+		}
+		c.Targets = selected
+	} else if automatic {
+		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "flatpak"} {
+			if len(candidateAssets(rel.Assets, t, "binary")) > 0 {
+				c.Targets[t] = Target{}
+			}
+		}
+	}
+	keys := make([]string, 0, len(c.Targets))
+	for k := range c.Targets {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if len(keys) == 0 {
+		return fmt.Errorf("no compatible targets found")
+	}
+	used := map[string]bool{}
+	hashes := map[string]string{}
+	for _, target := range keys {
+		cfg := c.Targets[target]
+		target, kind, e := targetVariant(target, cfg.Type)
+		if e != nil {
+			return e
+		}
+		cfg.Type = kind
+		if kind == "source" {
+			return fmt.Errorf("%s-source: source packaging is not supported yet", target)
+		}
+		if target == "ebuild" {
+			return fmt.Errorf("ebuild packaging is not supported yet")
+		}
+		if cfg.ID == "" {
+			cfg.ID = c.Name
+			if target == "winget" {
+				cfg.ID = strings.Split(repo, "/")[0] + "." + c.Name
+			}
+		}
+		if cfg.Binary == "" {
+			cfg.Binary = c.Name
+		}
+		if !namePattern.MatchString(cfg.Binary) {
+			return fmt.Errorf("invalid binary name")
+		}
+		names := cfg.Assets
+		if cfg.Asset != "" {
+			if len(names) > 0 {
+				return fmt.Errorf("asset and assets are mutually exclusive")
+			}
+			names = []string{cfg.Asset}
+		}
+		if len(names) == 0 {
+			if cfg.Type == "binary" {
+				names = candidateAssets(rel.Assets, target, cfg.Type)
+			}
+			if len(names) == 0 {
+				n, e := inferAsset(rel.Assets, target)
+				if e != nil {
+					return e
+				}
+				names = []string{n}
+			}
+		}
+		if len(names) == 0 {
+			return fmt.Errorf("no matching assets for %s", target)
+		}
+		sort.Strings(names)
+		var selectedAssets []Asset
+		platforms := map[string]bool{}
+		for _, n := range names {
+			a, e := chooseAsset(rel.Assets, n)
+			if e != nil {
+				return e
+			}
+			a = platform(a)
+			if cfg.Type == "binary" && target != "flatpak" {
+				valid := (target == "cask" || target == "homebrew") && (a.OS == "macos" || a.OS == "linux") || (target == "scoop" || target == "winget") && a.OS == "windows" || (target == "arch" || target == "nix") && a.OS == "linux"
+				key := a.OS + "/" + a.Arch
+				if !valid || a.Arch == "" || platforms[key] {
+					return fmt.Errorf("unsupported or duplicate %s platform %s", target, key)
+				}
+				platforms[key] = true
+			}
+			if hashes[a.Name] == "" {
+				h := sha256.New()
+				if err = download(ctx, repo, rel.Tag, a.Name, h); err != nil {
+					return err
+				}
+				hashes[a.Name] = hex.EncodeToString(h.Sum(nil))
+			}
+			a.SHA256 = hashes[a.Name]
+			selectedAssets = append(selectedAssets, a)
+		}
+		selected := selectedAssets[0]
+		if len(selectedAssets) > 1 && cfg.Type != "binary" {
+			return fmt.Errorf("multiple assets require binary target")
+		}
+		if target == "flatpak" && len(selectedAssets) > 1 {
+			return fmt.Errorf("multiple Flatpak bundles not yet supported")
+		}
+		if (target == "arch" || target == "winget") && c.License == "" {
+			if automatic {
+				fmt.Fprintf(os.Stderr, "Skipping %s: license not detected\n", target)
+				continue
+			}
+			return fmt.Errorf("%s: license not detected; specify the actual license", target)
+		}
+		if target == "flatpak" {
+			if !strings.HasSuffix(selected.Name, ".flatpak") {
+				return fmt.Errorf("flatpak needs an existing .flatpak bundle")
+			}
+			dest, err := destination(target, cfg.ID, strings.TrimPrefix(rel.Tag, "v"), selected.Name)
+			if err != nil {
+				return err
+			}
+			index.Files = append(index.Files, File{target, selected.Name, dest, selected.SHA256})
+			continue
+		}
+		d := TemplateData{c.Name, c.Description, c.Homepage, c.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected}
+		// The selected assets are hashed before template rendering.
+
+		recipe, ok := recipes[target]
+		if !ok {
+			return fmt.Errorf("no starter recipe for %s", target)
+		}
+		templateName := target + ".tmpl"
+		if cfg.Type == "binary" && (target == "cask" || target == "scoop" || target == "homebrew" || target == "arch" || target == "nix" || target == "winget") {
+			templateName = target + "-binary.tmpl"
+		}
+		bodyBytes, err := defaults.ReadFile("defaults/" + templateName)
+		if err != nil {
+			return err
+		}
+		if b, ok := files[target+".tmpl"]; ok {
+			bodyBytes = b
+		}
+		if b, ok := files[templateName]; ok {
+			bodyBytes = b
+		}
+		body := string(bodyBytes)
+		filename := strings.ReplaceAll(recipe.Filename, "NAME", cfg.ID)
+		if cfg.Filename != "" {
+			filename = cfg.Filename
+		}
+		dest, err := destination(target, cfg.ID, d.Version, filename)
+		if err != nil {
+			return err
+		}
+		b, err := render(body, d)
+		if err != nil {
+			return fmt.Errorf("%s: %w", target, err)
+		}
+		assetName := strings.ReplaceAll(recipe.Asset, "NAME", cfg.ID)
+		if assetName == indexName || used[assetName] {
+			return fmt.Errorf("reserved or duplicate output asset %s", assetName)
+		}
+		used[assetName] = true
+		for _, a := range rel.Assets {
+			if a.Name == assetName {
+				return fmt.Errorf("release asset already exists: %s", assetName)
+			}
+		}
+		if err = writeOutput(root, assetName, b); err != nil {
+			return err
+		}
+		index.Files = append(index.Files, File{target, assetName, dest, digest(b)})
+	}
+	if len(index.Files) == 0 {
+		return fmt.Errorf("no package files generated")
+	}
+	b, err := json.MarshalIndent(index, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err = writeOutput(root, indexName, append(b, '\n')); err != nil {
+		return err
+	}
+	if !upload {
+		return nil
+	}
+	for _, f := range index.Files {
+		if f.Target == "flatpak" {
+			continue
+		}
+		if err = gh(ctx, os.Stdout, "release", "upload", rel.Tag, path.Join(output, f.Asset), "--repo", repo); err != nil {
+			return err
+		}
+	}
+	return gh(ctx, os.Stdout, "release", "upload", rel.Tag, path.Join(output, indexName), "--repo", repo)
 }
 
-func permitted(target,p string)bool{
- prefixes:=map[string]string{"homebrew":"Formula/","cask":"Casks/","scoop":"bucket/","winget":"manifests/","arch":"packages/","nix":"packages/","chocolatey":"packages/","flatpak":"bundles/"}
- prefix:=prefixes[target]
- return prefix!=""&&strings.HasPrefix(p,prefix)&&fs.ValidPath(p)&&!strings.Contains(p,"\\")&&!strings.Contains(p,"/.")
+func permitted(target, p string) bool {
+	prefixes := map[string]string{"homebrew": "Formula/", "cask": "Casks/", "scoop": "bucket/", "winget": "manifests/", "arch": "packages/", "nix": "packages/", "chocolatey": "packages/", "flatpak": "bundles/"}
+	prefix := prefixes[target]
+	return prefix != "" && strings.HasPrefix(p, prefix) && fs.ValidPath(p) && !strings.Contains(p, "\\") && !strings.Contains(p, "/.")
 }
 
 // Pull is a subcommand `pull-packager pull` -- Stage package files from trusted repositories.
 // Flags:
-//   config: --config (default: ".pull-packaging.txtar")
-//   target: --target (required)
-//   output: --output (default: "candidate")
-func Pull(config,target,output string)error{
- return pull(context.Background(),os.DirFS("."),config,target,output)
+//
+//	config: --config (default: ".pull-packaging.txtar")
+//	target: --target (required)
+//	output: --output (default: "candidate")
+func Pull(config, target, output string) error {
+	return pull(context.Background(), os.DirFS("."), config, target, output)
 }
-func pull(ctx context.Context,fsys fs.FS,config,target,output string)error{
- files,err:=load(fsys,config);if err!=nil{return err}
- sources,ok:=files["sources.txt"];if !ok{return fmt.Errorf("sources.txt missing")}
- root,err:=openOutput(output);if err!=nil{return err};defer root.Close()
- seen:=map[string]string{}
- for _,line:=range strings.Split(string(sources),"\n"){
-  repo:=strings.TrimSpace(line);if repo==""||strings.HasPrefix(repo,"#"){continue}
-  rel,err:=readRelease(ctx,repo,"");if err!=nil{return err}
-  if rel.Draft||rel.Prerelease{continue}
-  if _,err=chooseAsset(rel.Assets,indexName);err!=nil{continue}
-  var buf bytes.Buffer
-  if err=download(ctx,repo,rel.Tag,indexName,&buf);err!=nil{return err}
-  if buf.Len()>1024*1024{return fmt.Errorf("package index exceeds 1 MiB")}
-  var idx Index
-  if err=json.Unmarshal(buf.Bytes(),&idx);err!=nil{return err}
-  if idx.Version!=1||idx.Repository!=repo||idx.Tag!=rel.Tag{return fmt.Errorf("index identity mismatch")}
-  for _,f:=range idx.Files{
-   if f.Target!=target&&!(target=="homebrew"&&f.Target=="cask"){continue}
-   if !permitted(f.Target,f.Path){return fmt.Errorf("invalid destination %s",f.Path)}
-   if old,ok:=seen[f.Path];ok{return fmt.Errorf("collision %s: %s and %s",f.Path,old,repo)};seen[f.Path]=repo
-   if _,err=chooseAsset(rel.Assets,f.Asset);err!=nil{return err}
-   h:=sha256.New()
-   if err=root.MkdirAll(path.Dir(f.Path),0755);err!=nil{return err}
-   out,err:=root.OpenFile(f.Path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0644);if err!=nil{return err}
-   err=download(ctx,repo,rel.Tag,f.Asset,io.MultiWriter(out,h));closeErr:=out.Close()
-   if err!=nil{return err};if closeErr!=nil{return closeErr}
-   if hex.EncodeToString(h.Sum(nil))!=f.SHA256{return fmt.Errorf("checksum mismatch: %s",f.Asset)}
-  }
- }
- return nil
+func pull(ctx context.Context, fsys fs.FS, config, target, output string) error {
+	files, err := load(fsys, config)
+	if err != nil {
+		return err
+	}
+	sources, ok := files["sources.txt"]
+	if !ok {
+		return fmt.Errorf("sources.txt missing")
+	}
+	root, err := openOutput(output)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	seen := map[string]string{}
+	for _, line := range strings.Split(string(sources), "\n") {
+		repo := strings.TrimSpace(line)
+		if repo == "" || strings.HasPrefix(repo, "#") {
+			continue
+		}
+		rel, err := readRelease(ctx, repo, "")
+		if err != nil {
+			return err
+		}
+		if rel.Draft || rel.Prerelease {
+			continue
+		}
+		if _, err = chooseAsset(rel.Assets, indexName); err != nil {
+			continue
+		}
+		var buf bytes.Buffer
+		if err = download(ctx, repo, rel.Tag, indexName, &buf); err != nil {
+			return err
+		}
+		if buf.Len() > 1024*1024 {
+			return fmt.Errorf("package index exceeds 1 MiB")
+		}
+		var idx Index
+		if err = json.Unmarshal(buf.Bytes(), &idx); err != nil {
+			return err
+		}
+		if idx.Version != 1 || idx.Repository != repo || idx.Tag != rel.Tag {
+			return fmt.Errorf("index identity mismatch")
+		}
+		for _, f := range idx.Files {
+			if f.Target != target && !(target == "homebrew" && f.Target == "cask") {
+				continue
+			}
+			if !permitted(f.Target, f.Path) {
+				return fmt.Errorf("invalid destination %s", f.Path)
+			}
+			if old, ok := seen[f.Path]; ok {
+				return fmt.Errorf("collision %s: %s and %s", f.Path, old, repo)
+			}
+			seen[f.Path] = repo
+			if _, err = chooseAsset(rel.Assets, f.Asset); err != nil {
+				return err
+			}
+			h := sha256.New()
+			if err = root.MkdirAll(path.Dir(f.Path), 0755); err != nil {
+				return err
+			}
+			out, err := root.OpenFile(f.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+			if err != nil {
+				return err
+			}
+			err = download(ctx, repo, rel.Tag, f.Asset, io.MultiWriter(out, h))
+			closeErr := out.Close()
+			if err != nil {
+				return err
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+			if hex.EncodeToString(h.Sum(nil)) != f.SHA256 {
+				return fmt.Errorf("checksum mismatch: %s", f.Asset)
+			}
+		}
+	}
+	return nil
 }
 
-func readConfig(files map[string][]byte)(Config,error){
- var c Config
- b,err:=defaults.ReadFile("defaults/config.json");if err!=nil{return c,err}
- if err=json.Unmarshal(b,&c);err!=nil{return c,err}
- if b,ok:=files["config.json"];ok{if err=json.Unmarshal(b,&c);err!=nil{return c,err}}
- if c.Version!=1{return c,fmt.Errorf("unsupported configuration version %d",c.Version)}
- return c,nil
+// targetVariant separates the distribution target from the package's build kind.
+func targetVariant(key, kind string) (string, string, error) {
+	for _, suffix := range []string{"binary", "source"} {
+		if strings.HasSuffix(key, "-"+suffix) {
+			key = strings.TrimSuffix(key, "-"+suffix)
+			if kind != "" && kind != suffix {
+				return "", "", fmt.Errorf("conflicting target type for %s", key)
+			}
+			kind = suffix
+			break
+		}
+	}
+	if kind == "" {
+		kind = "binary"
+	}
+	if kind != "binary" && kind != "source" {
+		return "", "", fmt.Errorf("unknown package type %q", kind)
+	}
+	if key == "" {
+		return "", "", fmt.Errorf("empty target")
+	}
+	return key, kind, nil
+}
+func readConfig(files map[string][]byte) (Config, error) {
+	var c Config
+	b, err := defaults.ReadFile("defaults/config.json")
+	if err != nil {
+		return c, err
+	}
+	if err = json.Unmarshal(b, &c); err != nil {
+		return c, err
+	}
+	if b, ok := files["config.json"]; ok {
+		if err = json.Unmarshal(b, &c); err != nil {
+			return c, err
+		}
+	}
+	if c.Version != 1 {
+		return c, fmt.Errorf("unsupported configuration version %d", c.Version)
+	}
+	seen := map[string]bool{}
+	for key, cfg := range c.Targets {
+		target, kind, err := targetVariant(key, cfg.Type)
+		if err != nil {
+			return c, err
+		}
+		id := target + "-" + kind
+		if seen[id] {
+			return c, fmt.Errorf("duplicate target variant %s", id)
+		}
+		seen[id] = true
+	}
+	return c, nil
 }
 
 // HydrateConfig is a subcommand `pull-packager hydrate config` -- Write an embedded configuration example to stdout.
 // Flags:
-//   kind: --kind (default: "producer")
-func HydrateConfig(kind string)error{
- name:="defaults/"+kind+".txtar"
- if kind=="defaults"{name="defaults/config.json"}else if kind!="producer"&&kind!="receiver"{return fmt.Errorf("unknown example %q",kind)}
- b,err:=defaults.ReadFile(name);if err!=nil{return err};_,err=os.Stdout.Write(b);return err
+//
+//	kind: --kind (default: "producer")
+func HydrateConfig(kind string) error {
+	name := "defaults/" + kind + ".txtar"
+	if kind == "defaults" {
+		name = "defaults/config.json"
+	} else if kind != "producer" && kind != "receiver" {
+		return fmt.Errorf("unknown example %q", kind)
+	}
+	b, err := defaults.ReadFile(name)
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(b)
+	return err
 }
 
 // HydratePackage is a subcommand `pull-packager hydrate package` -- Write an embedded package template to stdout.
 // Flags:
-//   target: --target (required)
-func HydratePackage(target string)error{
- if !namePattern.MatchString(target){return fmt.Errorf("invalid target")}
- b,err:=defaults.ReadFile("defaults/"+target+".tmpl");if err!=nil{return err};_,err=os.Stdout.Write(b);return err
+//
+//	target: --target (required)
+func HydratePackage(target string) error {
+	if !namePattern.MatchString(target) {
+		return fmt.Errorf("invalid target")
+	}
+	b, err := defaults.ReadFile("defaults/" + target + ".tmpl")
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(b)
+	return err
 }

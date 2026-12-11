@@ -3,10 +3,20 @@ title: Receive package files
 weight: 30
 ---
 
-List trusted owner/repository names, one per line in the sources.txt member of .pull-packaging.txtar. Blank lines and comments are ignored. Set the target on the Action.
+List trusted owner/repository names, one per line in the sources.txt member of .pull-packaging.txtar. Blank lines and comments are ignored. Set the ecosystem with the target input.
 
-Use a manual workflow initially, then add schedule: cron '0 19 * * *' for daily retrieval. The candidate output must be a new directory. Review and validate generated files before publishing them. Never execute recipes in a write-token job. Keep package installation in an independent read-only job.
+The default publication mode is create-pr. Choose stage for read-only retrieval, commit for direct updates, create-tag for a tagged update, or create-release for an update release with notes. PRs and releases contain the same change summary. No changed files means no publication.
 
-v0.0.1 supports staging. Repository-local publication and notification policies are separate from the release format. Homebrew and Scoop can consume text files in Git; WinGet sources and Flatpak remotes require additional infrastructure.
+For validation before publishing, use mode: pull and publish-mode: stage in a read-only job. Upload the candidate, install/test in separate read-only jobs, then download the candidate in a trusted write-authorized job:
 
-No cross-repository write access is needed for public producers. A private upstream requires separate authorized read access.
+~~~yaml
+- uses: arran4/pull-packager@main
+  with:
+    mode: publish
+    target: homebrew
+    publish-mode: create-release
+~~~
+
+Use a pinned tested Action version in production. Push modes need contents: write and checkout credentials; PR mode also needs pull-requests: write and the repository's permission to create PRs. Never execute downloaded recipes in a publishing job. Configure a daily cron if desired (for example '0 19 * * *'). Serialize publication to avoid racing updates.
+
+Homebrew and Scoop consume text files from Git; WinGet sources and Flatpak remotes require separate infrastructure. Only public sources are accessible with the default repository token.

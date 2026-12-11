@@ -6,5 +6,6 @@ Templates and examples: https://github.com/arran4/pull-packager/tree/main/defaul
 Self-packaging: discover every compatible binary target. Repository metadata supplies license, name and description when available.
 -- config.json --
 {
-  "description": "Release and pull package definitions"
+  "description": "Release and pull package definitions",
+  "license": "AGPL-3.0-only"
 }
