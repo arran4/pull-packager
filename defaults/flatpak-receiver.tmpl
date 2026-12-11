@@ -1,0 +1,55 @@
+# Flatpak receiver: save as .github/workflows/flatpak.yml.
+# Create .pull-packaging.txtar with trusted sources and aetherpak.yaml in JSON
+# syntax (e.g. {"remote_name":"my-flatpak","apps":[]}).
+# Set AETHERPAK_ENABLED=true after configuring Pages and signing secrets.
+name: Pull and publish Flatpak
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['aetherpak.yaml', 'manifests/**', 'flatpak/apps/**', '.github/workflows/flatpak.yml']
+  push:
+    branches: [main]
+    paths: ['aetherpak.yaml', 'manifests/**', 'flatpak/apps/**', '.github/workflows/flatpak.yml']
+permissions:
+  contents: read
+jobs:
+  pull:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: arran4/pull-packager@main
+        with:
+          mode: pull
+          target: flatpak
+          publish-mode: create-pr
+  validate:
+    if: github.event_name == 'pull_request'
+    uses: aetherpak/actions/.github/workflows/publish.yml@v3.14.2
+    with:
+      config: aetherpak.yaml
+      workflow-path: .github/workflows/flatpak.yml
+      dry-run: true
+      deploy: false
+  publish:
+    if: ${{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && !github.event.repository.private && vars.AETHERPAK_ENABLED == 'true' }}
+    permissions:
+      contents: read
+      packages: write
+      pages: write
+      id-token: write
+    uses: aetherpak/actions/.github/workflows/publish.yml@v3.14.2
+    with:
+      config: aetherpak.yaml
+      workflow-path: .github/workflows/flatpak.yml
+      deploy: true
+      signing: gpg
+    secrets:
+      gpg-private-key: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY }}
+      gpg-private-key-passphrase: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE }}
