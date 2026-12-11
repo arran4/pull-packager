@@ -201,7 +201,7 @@ func gentooBinaryDefaults(cfg *Target, assets []Asset) error {
 		}
 	}
 	if cfg.Dobin == nil {
-		cfg.Dobin = []string{cfg.Binary}
+		cfg.Dobin = append([]string(nil), cfg.BinaryNames()...)
 	}
 	for _, items := range [][]string{cfg.Dobin, cfg.Dosbin, cfg.Dodoc, cfg.Doman} {
 		for _, item := range items {

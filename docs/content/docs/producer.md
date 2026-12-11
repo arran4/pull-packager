@@ -19,6 +19,8 @@ My application's distribution configuration.
 }
 ~~~
 
+When a conventional GoReleaser configuration exists at the release tag, its literal project name and declared co-packaged binaries provide defaults. Explicit target binary or binaries overrides take precedence. Multiple distinct archives or platform matrices require explicit selection; hooks and dynamic binary templates are not executed to discover names. This does not infer executable names by scanning archives.
+
 Use archive names with OS and architecture such as my-app_1.0.0_linux_amd64.tar.gz and my-app_1.0.0_windows_amd64.zip. The binary templates assume the executable is at the archive root. Provide explicit asset names or custom templates for other layouts.
 
 ~~~yaml

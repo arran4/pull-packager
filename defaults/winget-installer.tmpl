@@ -4,8 +4,9 @@ PackageVersion: {{ json .Version }}
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-  - RelativeFilePath: {{json (printf "%s.exe" .Target.Binary)}}
-    PortableCommandAlias: {{json .Target.Binary}}
+{{range .Target.BinaryNames}}  - RelativeFilePath: {{json (printf "%s.exe" .)}}
+    PortableCommandAlias: {{json .}}
+{{end}}
 {{if .Target.Dependencies}}Dependencies:
   PackageDependencies:
 {{range .Target.Dependencies}}    - PackageIdentifier: {{json .}}

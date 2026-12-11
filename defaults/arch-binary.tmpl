@@ -11,5 +11,6 @@ license=({{ shellQuote .License }})
 {{if eq .Arch "intel"}}sha256sums_x86_64{{else}}sha256sums_aarch64{{end}}=({{shellQuote .SHA256}})
 {{end}}
 package() {
-  install -Dm755 "$srcdir/{{ .Target.Binary }}" "$pkgdir/usr/bin/{{ .Target.Binary }}"
+{{range .Target.BinaryNames}}  install -Dm755 "$srcdir/{{ . }}" "$pkgdir/usr/bin/{{ . }}"
+{{end}}
 }

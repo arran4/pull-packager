@@ -115,7 +115,7 @@ func (githubSupplier) License(ctx context.Context, repo, ref string) (string, er
 }
 
 func (githubSupplier) ReadFile(ctx context.Context, repo, ref, filename string) ([]byte, error) {
-	if !repoPattern.MatchString(repo) || !namePattern.MatchString(filename) {
+	if !repoPattern.MatchString(repo) || !fs.ValidPath(filename) || filename == "." || strings.ContainsAny(filename, "/\\\\") {
 		return nil, fmt.Errorf("invalid repository or filename")
 	}
 	return githubAPI(ctx, "repos/"+repo+"/contents/"+url.PathEscape(filename)+"?ref="+url.QueryEscape(ref), true)

@@ -10,6 +10,7 @@ class {{ rubyClass .Target.ID }} < Formula
   end
 {{end}}{{range .Target.Dependencies}}  depends_on {{json .}}
 {{end}}  def install
-    bin.install {{json .Target.Binary}}
+{{range .Target.BinaryNames}}    bin.install {{json .}}
+{{end}}
   end
 end
