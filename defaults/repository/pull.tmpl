@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pull:
-    if: ${{ !github.event.repository.private && (github.event_name == 'workflow_dispatch' || vars.PULL_PACKAGER_ENABLED == 'true') }}
+    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch }}
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.candidate.outputs.present }}

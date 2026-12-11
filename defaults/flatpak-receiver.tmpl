@@ -1,7 +1,7 @@
 # Flatpak receiver: save as .github/workflows/flatpak.yml.
 # Create .pull-packaging.txtar with trusted sources and aetherpak.yaml in JSON
 # syntax (e.g. {"remote_name":"my-flatpak","apps":[]}).
-# Set AETHERPAK_ENABLED=true after configuring Pages and signing secrets.
+# Configure Pages and both signing secrets before publication.
 # Retrieval uses the latest released executable by default.
 name: Pull and publish Flatpak
 on:
@@ -47,7 +47,7 @@ jobs:
       dry-run: true
       deploy: false
   signing-preflight:
-    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')) && vars.AETHERPAK_ENABLED == 'true' }}
+    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify signing key and passphrase
@@ -78,7 +78,7 @@ jobs:
           echo "Signing preflight passed."
   publish:
     needs: signing-preflight
-    if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')) && github.ref_name == github.event.repository.default_branch && !github.event.repository.private && vars.AETHERPAK_ENABLED == 'true' }}
+    if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')) && github.ref_name == github.event.repository.default_branch && !github.event.repository.private }}
     permissions:
       contents: read
       packages: write
