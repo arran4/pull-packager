@@ -295,7 +295,7 @@ func TestSharedGentooArchiveSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(got), `dobin "wrapped/app"`) || strings.Contains(string(got), "unselected") {
+	if !strings.Contains(string(got), `newbin "wrapped/app" "app"`) || strings.Contains(string(got), "unselected") {
 		t.Fatalf("wrong install selection:\n%s", got)
 	}
 	cfg.Binary = "missing"
@@ -311,7 +311,17 @@ func TestSharedGentooArchiveSelection(t *testing.T) {
 	}
 	cfg.Dobin = []string{}
 	got, err = recipe(cfg, s.rel)
-	if err != nil || strings.Contains(string(got), "dobin ") || strings.Contains(string(got), "doexe ") {
+	if err != nil || strings.Contains(string(got), "dobin ") || strings.Contains(string(got), "doexe ") || strings.Contains(string(got), "newbin ") || strings.Contains(string(got), "newexe ") {
 		t.Fatalf("explicitly empty install was not preserved: %s (%v)", got, err)
+	}
+}
+
+func TestBoundedArchiveDownload(t *testing.T) {
+	buf := &boundedArchiveBuffer{max: 3}
+	if _, err := io.Copy(buf, strings.NewReader("1234")); err == nil {
+		t.Fatal("accepted a download larger than its declared size")
+	}
+	if buf.buffer.Len() > 3 {
+		t.Fatal("download exceeded its bound")
 	}
 }
