@@ -7,6 +7,14 @@ import (
 )
 
 func TestHydrateRepository(t *testing.T) {
+	// Independent expectations: do not derive these from production profiles.
+	catalogues := map[string]struct {
+		action, check string
+	}{
+		"arch":       {"arran4/arch-site-action@latest", "jq -e 'type == \"array\"'"},
+		"chocolatey": {"arran4/chocolatey-site-action@latest", "jq -e 'type == \"array\"'"},
+		"winget":     {"arran4/fork-winget-search@latest", "jq -e '.packages | type == \"array\"'"},
+	}
 	for target := range repositoryTemplates {
 		t.Run(target, func(t *testing.T) {
 			files, err := repositoryFiles(RepositoryTemplate{Target: target, Repository: "owner/homebrew-test", Version: "v0.0.5", Publication: "stage", Schedule: "0 19 * * *", Sources: []string{"owner/app"}})
@@ -20,6 +28,43 @@ func TestHydrateRepository(t *testing.T) {
 			}
 			if !strings.Contains(string(files[".pull-packaging.txtar"]), "owner/app") || !strings.Contains(string(files[".github/workflows/pull.yml"]), "@v0.0.5") {
 				t.Fatal("missing supplied configuration")
+			}
+			pages, exists := files[".github/workflows/pages.yml"]
+			if catalogue, expected := catalogues[target]; expected {
+				if !exists {
+					t.Fatal("missing catalogue workflow")
+				}
+				for _, other := range catalogues {
+					if other.action != catalogue.action && strings.Contains(string(pages), other.action) {
+						t.Fatal("catalogue workflow contains an unexpected action")
+					}
+				}
+				for _, want := range []string{
+					catalogue.action,
+					catalogue.check,
+					"branches: [main]",
+					"pull_request:",
+					"workflow_dispatch:",
+					"schedule:",
+					"github.ref == 'refs/heads/main' && github.event_name != 'pull_request'",
+					"actions/deploy-pages@",
+					"catalogue-preview",
+				} {
+					if !strings.Contains(string(pages), want) {
+						t.Errorf("catalogue workflow missing %q", want)
+					}
+				}
+				if strings.Contains(string(pages), "test/**") || strings.Contains(string(pages), "branches: [main,") {
+					t.Fatal("temporary test branch triggers must not appear in generated workflows")
+				}
+				if strings.Contains(string(pages), "[[%") {
+					t.Fatal("unrendered catalogue workflow")
+				}
+				if !strings.Contains(string(files["README.md"]), "https://owner.github.io/homebrew-test/") {
+					t.Error("missing catalogue URL in README")
+				}
+			} else if exists {
+				t.Error("unexpected catalogue workflow for target")
 			}
 			if err := writeRepository(t.TempDir()+"/new", files); err != nil {
 				t.Fatal(err)
@@ -45,5 +90,29 @@ func TestRepositoryPublicationFallback(t *testing.T) {
 		if !strings.Contains(string(files["README.md"]), "choco install") {
 			t.Fatal("missing user installation instructions")
 		}
+	}
+}
+
+func TestFlatpakRepositoryPublication(t *testing.T) {
+	files, err := repositoryFiles(RepositoryTemplate{Target: "flatpak", Repository: "owner/flatpak-repo", Version: "v0.1.0", Publication: "create-pr", Schedule: "0 19 * * *", Sources: []string{"owner/app"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"aetherpak.yaml", "manifests/.gitkeep", "flatpak/apps/.gitkeep", ".github/workflows/pull.yml", "README.md"} {
+		if _, ok := files[path]; !ok {
+			t.Fatalf("missing %s", path)
+		}
+	}
+	if _, ok := files["bundles/.gitkeep"]; ok {
+		t.Fatal("obsolete bundle layout")
+	}
+	workflow := string(files[".github/workflows/pull.yml"])
+	for _, want := range []string{"arran4/pull-packager@v0.1.0", "version: v0.1.0", "target: flatpak", "publish-mode: create-pr", "aetherpak/actions/", "workflow-path: .github/workflows/pull.yml", "signing: gpg", "deploy: true"} {
+		if !strings.Contains(workflow, want) {
+			t.Fatalf("missing workflow setting %q", want)
+		}
+	}
+	if !strings.Contains(string(files["aetherpak.yaml"]), "https://owner.github.io/flatpak-repo") {
+		t.Fatal("incorrect catalogue URL")
 	}
 }
