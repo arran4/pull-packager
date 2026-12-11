@@ -26,6 +26,8 @@ type SourceArchiveSupplier interface {
 //go:embed gentoo-licenses.json
 var gentooLicenseData []byte
 
+// Temporary adapter: replace with the released identity validator from
+// https://github.com/arran4/g2/issues/650.
 // G2's strict repository-qualified atom validator is currently the public
 // entry point for category/package syntax. The staging qualifier is never
 // emitted; actual category membership is checked by the receiving overlay.
@@ -160,6 +162,8 @@ func gentooCandidateAssets(assets []Asset, project, tag string) []string {
 	return names
 }
 
+// Limited staging starter; replace its installation planning with the public
+// gentoo-overlay-publisher library when released (pull-packager #69).
 func gentooBinaryDefaults(cfg *Target, assets []Asset) error {
 	if cfg.EAPI == "" {
 		cfg.EAPI = "8"

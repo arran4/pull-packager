@@ -25,6 +25,14 @@ The default template derives unstable keywords from selected Linux release archi
 
 Optional target fields: `slot` (default `0`), `eapi` (currently `8`), `restrict` (default `strip test`, empty string disables restrictions), `iuse`, `build-dependencies` (BDEPEND), `compile-dependencies` (DEPEND), and `runtime-dependencies` (RDEPEND). Installation lists `dobin`, `dosbin`, `dodoc`, and `doman` use archive-relative paths; omit `dobin` to install the configured binary, or set it to an empty list to disable that default. For more complex build/install phases, supply a custom template. Native Gentoo license expressions can be set per target; automatic SPDX conversion uses a deliberately finite embedded mapping and refuses unknown expressions. The candidate uses literal supplier URLs and `${P}`-qualified distfile names. Category membership, eclass-aware validation, revisions, Manifest and publication belong to later overlay integration.
 
+### When to provide an ebuild
+
+The starter covers Linux tar.gz archives with one selected archive per architecture, archive-relative installation paths and ordinary executable, documentation and manual-page installation. It does not compile the archive. Archive layouts are not inspected by the starter: the producer must supply correct paths. Use a custom `ebuild-binary/ebuild.tmpl` when the archive needs bespoke install steps, unpacking or different destinations. Supply `ebuild-source/ebuild.tmpl` for source builds; there is no generic source recipe.
+
+Binary overrides currently retain the same asset selection and static SRC_URI constraints as the starter. Overrides involving inherited eclasses, unsupported archive formats, multiple same-architecture archives, auxiliary files or non-authoritative source lists are not fully supported yet. A staged candidate is not proof that Portage can install every selected architecture.
+
+The starter is intentionally limited pending the released shared [Gentoo overlay publisher library](https://github.com/arran4/gentoo-overlay-publisher/pull/15). [Pull Packager #69](https://github.com/arran4/pull-packager/issues/69) tracks adoption of that library, expansion of the override contract and removal of the temporary local install planning. No new competing installation engine is planned. [G2 #650](https://github.com/arran4/g2/issues/650) tracks the public identity validator; [#6](https://github.com/arran4/pull-packager/issues/6) tracks receiver-side publication.
+
 ## Action
 
 | Input | Purpose |

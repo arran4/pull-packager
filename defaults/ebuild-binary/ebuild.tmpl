@@ -16,6 +16,9 @@ KEYWORDS="{{join .Target.Keywords " "}}"
 {{end}}RDEPEND={{ shellQuote .Target.RuntimeDependencies }}
 S="${WORKDIR}"
 
+src_configure() { :; }
+src_compile() { :; }
+
 src_install() {
 {{range .Target.Dobin}}	dobin {{shellQuote .}}
 {{end}}{{range .Target.Dosbin}}	dosbin {{shellQuote .}}

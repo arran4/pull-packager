@@ -39,8 +39,15 @@ func TestGentooPortagePilot(t *testing.T) {
 		}
 		write(f, data)
 	}
+	// Prebuilt archives may include a Makefile; Portage must not build it.
+	binaryAsset := Asset{Name: "binary-smoke_1.0.0_linux_amd64.tar.gz", URL: "https://example.invalid/binary-smoke.tar.gz"}
+	f, data, err := gentooRecipe(ctx, gentooTestSupplier{}, "owner/binary-smoke", ReleaseInfo{Tag: "v1.0.0", Assets: []Asset{binaryAsset}}, Config{Name: "binary-smoke", License: "MIT"}, Target{Type: "binary", Category: "app-misc"}, nil, map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(f, data)
 	const source = "EAPI=8\nDESCRIPTION='Source fixture'\nHOMEPAGE='https://example.invalid'\nSRC_URI=\"{{.Target.SourceURL}} -> ${P}.tar.gz\"\nLICENSE='MIT'\nSLOT=0\nKEYWORDS='~amd64'\nsrc_compile() {\n\temake\n}\nsrc_install() {\n\tdobin pull-packager-source-smoke\n}\n"
-	f, data, err := gentooRecipe(ctx, gentooTestSupplier{}, "owner/source", ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/source.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{})
+	f, data, err = gentooRecipe(ctx, gentooTestSupplier{}, "owner/source", ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/source.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{})
 	if err != nil {
 		t.Fatal(err)
 	}
