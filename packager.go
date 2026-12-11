@@ -574,9 +574,9 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 	if err != nil {
 		return err
 	}
-	sources, ok := files["sources.txt"]
-	if !ok {
-		return fmt.Errorf("sources.txt missing")
+	sources, err := sourceRepositories(files, os.Stderr)
+	if err != nil {
+		return err
 	}
 	root, err := openOutput(output)
 	if err != nil {
@@ -584,11 +584,7 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 	}
 	defer root.Close()
 	seen := map[string]string{}
-	for _, line := range strings.Split(string(sources), "\n") {
-		repo := strings.TrimSpace(line)
-		if repo == "" || strings.HasPrefix(repo, "#") {
-			continue
-		}
+	for _, repo := range sources {
 		rel, err := supplier.Release(ctx, repo, "")
 		if err != nil {
 			return err
@@ -610,7 +606,7 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 		if err = json.Unmarshal(buf.Bytes(), &idx); err != nil {
 			return err
 		}
-		if idx.Version != 1 || idx.Repository != repo || idx.Tag != rel.Tag {
+		if idx.Version != 1 || !strings.EqualFold(idx.Repository, repo) || idx.Tag != rel.Tag {
 			return fmt.Errorf("index identity mismatch")
 		}
 		for _, f := range idx.Files {
