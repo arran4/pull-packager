@@ -67,6 +67,11 @@ func DecodeFilename(groupedWordMap map[string][]*GroupedFilenamePartMeaning, fil
 			for _, meaning := range meanings {
 				keyLen := len(meaning.Key)
 				if i+keyLen <= length && meaning.Match(filename[i:i+keyLen]) {
+					// A manual-page section is an actual suffix, not a component
+					// of a semantic version or an architecture name.
+					if meaning.ManualPage != 0 && !manualPageTail(filename[i+keyLen:]) {
+						continue
+					}
 					if unmatched != -1 {
 						if unmatched < i-2 {
 							result = append(result, &FilenamePartMeaning{
@@ -313,4 +318,13 @@ func GenerateWordMeanings(gitRepo string, versions []string, tags []string) map[
 	}
 
 	return wordMap
+}
+
+func manualPageTail(tail string) bool {
+	switch strings.ToLower(tail) {
+	case "", ".gz", ".bz2", ".xz", ".zst":
+		return true
+	default:
+		return false
+	}
 }
