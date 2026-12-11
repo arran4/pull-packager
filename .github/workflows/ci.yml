@@ -220,20 +220,38 @@ jobs:
 
   published-candidate:
     needs: route
-    if: needs.route.outputs.smoke == 'candidate'
+    if: ${{ needs.route.outputs.smoke == 'candidate' || github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Select published candidate test
+        id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TAG: ${{ needs.route.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed=$(git diff --name-only "$BASE" HEAD)
+            if ! grep -Exq 'tests/(release-candidate|gentoo-portage|native-packages)\.sh|\.github/workflows/ci\.yml' <<< "$changed"; then exit 0; fi
+          fi
+          if [[ -z "$TAG" ]]; then TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Download published candidate
+        if: steps.select.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.route.outputs.tag }}
+          TAG: ${{ steps.select.outputs.tag }}
         run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-candidate"
       - name: Verify published candidate
+        if: steps.select.outputs.tag != ''
         env:
-          TAG: ${{ needs.route.outputs.tag }}
+          TAG: ${{ steps.select.outputs.tag }}
         run: bash tests/release-candidate.sh "$RUNNER_TEMP/release-candidate" "$TAG"
   publisher:
     needs: [route, verify, gentoo-portage]
