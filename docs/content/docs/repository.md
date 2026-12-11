@@ -11,7 +11,7 @@ pull-packager hydrate repository --target homebrew --repository owner/homebrew-t
 
 Choose one of homebrew, scoop, arch, nix, winget, flatpak or chocolatey. Use a new output directory; the command will not overwrite an existing checkout. The output contains a README, TXTAR source list, package directories and retrieval and native verification workflows. Edit the generated files before committing. The embedded templates are also downloadable from defaults/repository in the source repository.
 
-The schedule defaults to 19:00 UTC. Set PULL_PACKAGER_ENABLED=true in repository variables to activate scheduled runs. Manual dispatch can test first. Publication defaults to stage; select create-pr, commit, create-tag or create-release explicitly. Flatpak and Chocolatey require separate native publication infrastructure and remain stage-only. A starter manifest/recipe collection is not a signed native feed.
+The schedule defaults to 19:00 UTC. Set PULL_PACKAGER_ENABLED=true in repository variables to activate scheduled runs. Manual dispatch can test first. Publication defaults to stage; select create-pr, commit, create-tag or create-release explicitly. Flatpak supports stage (metadata validation only) or create-pr (AetherPak validates, signs and publishes reviewed changes). Other targets may require separate native publication infrastructure. A starter manifest/recipe collection is not necessarily a signed native feed.
 
 The --version argument pins the Action to a released version. Only list trusted upstream projects. Verification runs with read-only permissions; publication is a separate job.
 
@@ -20,3 +20,11 @@ The --version argument pins the Action to a released version. Only list trusted 
 Arch, Chocolatey and WinGet starter repositories also include a Pages workflow using [arch-site-action](https://github.com/arran4/arch-site-action), [chocolatey-site-action](https://github.com/arran4/chocolatey-site-action) or [fork-winget-search](https://github.com/arran4/fork-winget-search), respectively. These generate searchable recipe catalogues, package and version pages, a JSON index and a sitemap. They do not provide a native binary package feed.
 
 After creating the repository, enable GitHub Pages with **Settings → Pages → Source: GitHub Actions**. Pull requests and manual branch runs build downloadable previews. Main-branch pushes and manual runs on main deploy; a daily scheduled run refreshes the catalogue even when automated package updates do not trigger a push workflow. Each supported ecosystem selects its own explicit site action at @latest, a maintained moving tag pointing to a validated stable release. To freeze the generator version, replace @latest with a numbered release tag. Other targets do not receive this workflow.
+
+## Signed Flatpak catalogue
+
+~~~sh
+pull-packager hydrate repository --target flatpak --repository owner/flatpak-repo --version vX.Y.Z --publication create-pr --sources owner/application --output new-flatpak-repo
+~~~
+
+Replace vX.Y.Z with an actual compatible release. The generated repository uses aetherpak.yaml in JSON syntax, flatpak/apps/ ownership records, manifests/ JSON definitions and .github/workflows/pull.yml. The workflow pins both the action and executable to the requested release. Enable Pages using GitHub Actions and configure both nonempty AetherPak secrets before setting AETHERPAK_ENABLED=true. Set PULL_PACKAGER_ENABLED=true to enable retrieval. GHCR holds the application images; Pages holds the index, descriptors and signature lookaside. Review the generated PR, and verify native installation against the public remote after deployment. See the [tested setup guide](https://github.com/arran4/flatpak-repo/blob/main/docs/getting-started.md).

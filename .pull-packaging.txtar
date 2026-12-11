@@ -3,7 +3,7 @@ Text before the first file marker is a human-readable description, not configura
 Documentation: https://github.com/arran4/pull-packager#readme
 Templates and examples: https://github.com/arran4/pull-packager/tree/main/defaults
 
-Self-packaging: select the supported targets and opt into staged Gentoo ebuild generation. Gentoo publication requires separate Manifest reconciliation.
+Self-packaging: preserve the supported binary targets, stage Gentoo ebuilds, and opt into the verified x86_64 Flatpak.
 -- config.json --
 {
   "description": "Release and pull package definitions",
@@ -15,6 +15,71 @@ Self-packaging: select the supported targets and opt into staged Gentoo ebuild g
     "nix": {},
     "winget": {},
     "chocolatey": {},
-    "ebuild-binary": {"category": "app-misc", "runtime-dependencies": "dev-util/github-cli"}
+    "ebuild-binary": {
+      "category": "app-misc",
+      "runtime-dependencies": "dev-util/github-cli"
+    },
+    "flatpak": {
+      "id": "io.github.arran4.PullPackager",
+      "branch": "master",
+      "flatpak-assets": {
+        "x86_64": "pull-packager_*_linux_amd64.tar.gz"
+      }
+    }
   }
+}
+-- flatpak-binary/manifest.json.tmpl --
+{
+  "app-id": "io.github.arran4.PullPackager",
+  "runtime": "org.freedesktop.Platform",
+  "runtime-version": "25.08",
+  "sdk": "org.freedesktop.Sdk",
+  "command": "pull-packager",
+  "finish-args": [
+    "--share=network"
+  ],
+  "modules": [
+    {
+      "name": "pull-packager",
+      "buildsystem": "simple",
+      "build-commands": [
+        "install -Dm755 pull-packager /app/bin/pull-packager",
+        "install -Dm644 io.github.arran4.PullPackager.metainfo.xml /app/share/metainfo/io.github.arran4.PullPackager.metainfo.xml"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": {{ json .Asset.URL }},
+          "sha256": {{ json .Asset.SHA256 }},
+          "strip-components": 0,
+          "only-arches": [
+            "x86_64"
+          ]
+        },
+        {
+          "type": "inline",
+          "dest-filename": "io.github.arran4.PullPackager.metainfo.xml",
+          "contents": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<component type=\"console-application\">\n  <id>io.github.arran4.PullPackager</id>\n  <name>Pull Packager</name>\n  <summary>Distribute release package definitions to package repositories</summary>\n  <metadata_license>CC0-1.0</metadata_license>\n  <project_license>AGPL-3.0-only</project_license>\n  <description><p>Generate package definitions from existing release assets and retrieve them into independent distribution repositories.</p></description>\n  <url type=\"homepage\">https://arran4.github.io/pull-packager/</url>\n  <provides><binary>pull-packager</binary></provides>\n  <releases><release version=\"{{ .Version }}\" date=\"{{ .ReleaseDate }}\"/></releases>\n  <content_rating type=\"oars-1.1\"/>\n</component>\n"
+        }
+      ]
+    },
+    {
+      "name": "github-cli",
+      "buildsystem": "simple",
+      "build-commands": [
+        "install -Dm755 bin/gh /app/bin/gh"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_amd64.tar.gz",
+          "sha256": "3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270",
+          "strip-components": 1,
+          "only-arches": [
+            "x86_64"
+          ]
+        }
+      ]
+    }
+  ]
 }

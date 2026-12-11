@@ -8,6 +8,7 @@ case "$PUBLICATION_MODE" in
 esac
 case "$TARGET" in
   homebrew|scoop|arch|nix|winget|chocolatey) ;;
+  flatpak) [[ "$PUBLICATION_MODE" == create-pr ]] || { echo 'Flatpak updates require PR review before AetherPak publication' >&2; exit 1; } ;;
   *) echo "Target $TARGET requires its own publication pipeline" >&2; exit 1 ;;
 esac
 # Never publish from an arbitrary PR or tag checkout.
@@ -31,7 +32,7 @@ while IFS= read -r -d '' source; do
   if [[ "$TARGET:$p" == arch:packages/*/.SRCINFO ]]; then safe_path="${p%/.SRCINFO}/SRCINFO"; fi
   [[ "$safe_path" =~ ^[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*$ && "$safe_path" != .* && "$safe_path" != */.* ]]
   case "$TARGET:$p" in
-    homebrew:Formula/*.rb|homebrew:Casks/*.rb|scoop:bucket/*.json|arch:packages/*/PKGBUILD|arch:packages/*/.SRCINFO|nix:packages/*/default.nix|winget:manifests/*.yaml|chocolatey:packages/*.nuspec|chocolatey:packages/*/tools/*.ps1) ;;
+    homebrew:Formula/*.rb|homebrew:Casks/*.rb|scoop:bucket/*.json|arch:packages/*/PKGBUILD|arch:packages/*/.SRCINFO|nix:packages/*/default.nix|winget:manifests/*.yaml|chocolatey:packages/*.nuspec|chocolatey:packages/*/tools/*.ps1|flatpak:aetherpak.yaml|flatpak:flatpak/apps/*.json|flatpak:manifests/*.json) ;;
     *) echo "Disallowed package path: $p" >&2; exit 1 ;;
   esac
   check="$p"

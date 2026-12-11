@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"text/template"
+	"time"
 
 	"golang.org/x/tools/txtar"
 )
@@ -38,10 +39,12 @@ type Asset struct {
 	GentooArch string `json:"-"`
 }
 type ReleaseInfo struct {
-	Tag        string  `json:"tagName"`
-	Draft      bool    `json:"isDraft"`
-	Prerelease bool    `json:"isPrerelease"`
-	Assets     []Asset `json:"assets"`
+	Tag         string  `json:"tagName"`
+	Draft       bool    `json:"isDraft"`
+	Prerelease  bool    `json:"isPrerelease"`
+	Assets      []Asset `json:"assets"`
+	CreatedAt   string  `json:"createdAt"`
+	PublishedAt string  `json:"publishedAt"`
 }
 
 //go:embed defaults/*
@@ -56,36 +59,39 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
-	EAPI                string   `json:"eapi,omitempty"`
-	Slot                string   `json:"slot,omitempty"`
-	Keywords            []string `json:"keywords,omitempty"`
-	Restrict            *string  `json:"restrict,omitempty"`
-	IUSE                string   `json:"iuse,omitempty"`
-	BuildDependencies   string   `json:"build-dependencies,omitempty"`
-	CompileDependencies string   `json:"compile-dependencies,omitempty"`
-	Dobin               []string `json:"dobin,omitempty"`
-	Dosbin              []string `json:"dosbin,omitempty"`
-	Dodoc               []string `json:"dodoc,omitempty"`
-	Doman               []string `json:"doman,omitempty"`
-	SourceURL           string   `json:"source-url"`
-	RuntimeDependencies string   `json:"runtime-dependencies"`
-	Name                string   `json:"name"`
-	Description         string   `json:"description"`
-	Homepage            string   `json:"homepage"`
-	License             string   `json:"license"`
-	Assets              []string `json:"assets"`
-	Binary              string   `json:"binary"`
-	ID                  string   `json:"id"`
-	Asset               string   `json:"asset"`
-	Type                string   `json:"type"`
-	Category            string   `json:"category"`
-	Filename            string   `json:"filename"`
+	EAPI                string            `json:"eapi,omitempty"`
+	Slot                string            `json:"slot,omitempty"`
+	Keywords            []string          `json:"keywords,omitempty"`
+	Restrict            *string           `json:"restrict,omitempty"`
+	IUSE                string            `json:"iuse,omitempty"`
+	BuildDependencies   string            `json:"build-dependencies,omitempty"`
+	CompileDependencies string            `json:"compile-dependencies,omitempty"`
+	Dobin               []string          `json:"dobin,omitempty"`
+	Dosbin              []string          `json:"dosbin,omitempty"`
+	Dodoc               []string          `json:"dodoc,omitempty"`
+	Doman               []string          `json:"doman,omitempty"`
+	SourceURL           string            `json:"source-url"`
+	RuntimeDependencies string            `json:"runtime-dependencies"`
+	Name                string            `json:"name"`
+	Description         string            `json:"description"`
+	Homepage            string            `json:"homepage"`
+	License             string            `json:"license"`
+	Assets              []string          `json:"assets"`
+	Binary              string            `json:"binary"`
+	ID                  string            `json:"id"`
+	Asset               string            `json:"asset"`
+	Type                string            `json:"type"`
+	Category            string            `json:"category"`
+	Filename            string            `json:"filename"`
+	Branch              string            `json:"branch"`
+	FlatpakAssets       map[string]string `json:"flatpak-assets,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
 	Target                                                         Target
 	Assets                                                         []Asset
 	Asset                                                          Asset
+	ReleaseDate                                                    string
 }
 type File struct {
 	Target string `json:"target"`
@@ -301,6 +307,18 @@ func openOutput(output string) (*os.Root, error) {
 func Release(config, tag, output string, upload bool, targets string) error {
 	return release(context.Background(), githubSupplier{}, os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets)
 }
+
+// releaseDate uses the published release timestamp, or its creation timestamp
+// when the producer is preparing a draft. Never substitute the receiver's date.
+func releaseDate(rel ReleaseInfo) string {
+	for _, value := range []string{rel.PublishedAt, rel.CreatedAt} {
+		if stamp, err := time.Parse(time.RFC3339, value); err == nil {
+			return stamp.UTC().Format("2006-01-02")
+		}
+	}
+	return ""
+}
+
 func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, tag, output string, upload bool, targets string) error {
 	files, err := load(fsys, config)
 	if err != nil && !os.IsNotExist(err) {
@@ -411,6 +429,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if kind == "source" {
 			return fmt.Errorf("%s-source: source packaging is not supported yet", target)
 		}
+		if target == "flatpak" && !flatpakID.MatchString(cfg.ID) {
+			return fmt.Errorf("flatpak requires an explicit reverse-DNS application id")
+		}
 		if cfg.ID == "" {
 			cfg.ID = metadata.Name
 			if target == "winget" {
@@ -423,7 +444,18 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if !namePattern.MatchString(cfg.Binary) {
 			return fmt.Errorf("invalid binary name")
 		}
+		flatpakTemplate := files["flatpak-binary/manifest.json.tmpl"]
 		names := cfg.Assets
+		var explicitFlatpakPlatforms map[string]string
+		if len(cfg.FlatpakAssets) != 0 {
+			if target != "flatpak" || len(names) != 0 || cfg.Asset != "" {
+				return fmt.Errorf("flatpak-assets requires Flatpak and is mutually exclusive with asset/assets")
+			}
+			names, explicitFlatpakPlatforms, err = selectFlatpakAssets(rel.Assets, cfg.FlatpakAssets)
+			if err != nil {
+				return err
+			}
+		}
 		if cfg.Asset != "" {
 			if len(names) > 0 {
 				return fmt.Errorf("asset and assets are mutually exclusive")
@@ -431,7 +463,12 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			names = []string{cfg.Asset}
 		}
 		if len(names) == 0 {
-			if cfg.Type == "binary" {
+			if target == "flatpak" && len(flatpakTemplate) != 0 {
+				names = candidateAssets(rel.Assets, "arch", "binary")
+				if len(names) == 0 {
+					return fmt.Errorf("flatpak manifest requires Linux release assets")
+				}
+			} else if cfg.Type == "binary" {
 				names = candidateAssets(rel.Assets, target, cfg.Type)
 			}
 			if len(names) == 0 {
@@ -454,6 +491,18 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 				return e
 			}
 			a = platform(a)
+			if arch, ok := explicitFlatpakPlatforms[a.Name]; ok {
+				if a.OS != "" && a.OS != "linux" {
+					return fmt.Errorf("Flatpak asset %s is not Linux", a.Name)
+				}
+				if a.Arch != "" {
+					detected, e := flatpakArchitecture(a)
+					if e != nil || detected != arch {
+						return fmt.Errorf("Flatpak asset %s architecture conflicts with %s", a.Name, arch)
+					}
+				}
+				a.OS, a.Arch = "linux", arch
+			}
 			if cfg.Type == "binary" && target != "flatpak" {
 				valid := (target == "cask" || target == "homebrew") && (a.OS == "macos" || a.OS == "linux") || (target == "scoop" || target == "winget" || target == "chocolatey") && a.OS == "windows" || (target == "arch" || target == "nix") && a.OS == "linux"
 				key := a.OS + "/" + a.Arch
@@ -476,9 +525,6 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if len(selectedAssets) > 1 && cfg.Type != "binary" {
 			return fmt.Errorf("multiple assets require binary target")
 		}
-		if target == "flatpak" && len(selectedAssets) > 1 {
-			return fmt.Errorf("multiple Flatpak bundles not yet supported")
-		}
 		if (target == "arch" || target == "winget" || target == "chocolatey") && metadata.License == "" {
 			if automatic {
 				fmt.Fprintf(os.Stderr, "Skipping %s: license not detected\n", target)
@@ -487,17 +533,15 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return fmt.Errorf("%s: license not detected; specify the actual license", target)
 		}
 		if target == "flatpak" {
-			if !strings.HasSuffix(selected.Name, ".flatpak") {
-				return fmt.Errorf("flatpak needs an existing .flatpak bundle")
-			}
-			dest, err := destination(target, cfg.ID, strings.TrimPrefix(rel.Tag, "v"), selected.Name)
+			d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected, releaseDate(rel)}
+			generated, err := flatpakRecipe(root, repo, rel, d, flatpakTemplate, used)
 			if err != nil {
 				return err
 			}
-			index.Files = append(index.Files, File{target, selected.Name, dest, selected.SHA256})
+			index.Files = append(index.Files, generated...)
 			continue
 		}
-		d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected}
+		d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected, releaseDate(rel)}
 		// The selected assets are hashed before template rendering.
 
 		recipe, ok := recipes[target]
@@ -597,9 +641,6 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		return fmt.Errorf("supplier does not support release uploads")
 	}
 	for _, f := range index.Files {
-		if f.Target == "flatpak" {
-			continue
-		}
 		if err = uploader.Upload(ctx, repo, rel.Tag, path.Join(output, f.Asset)); err != nil {
 			return err
 		}
@@ -610,6 +651,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 func permitted(target, p string) bool {
 	if target == "ebuild" {
 		return permittedEbuild(p)
+	}
+	if target == "flatpak" {
+		return flatpakPath(p)
 	}
 	prefixes := map[string]string{"homebrew": "Formula/", "cask": "Casks/", "scoop": "bucket/", "winget": "manifests/", "arch": "packages/", "nix": "packages/", "chocolatey": "packages/", "flatpak": "bundles/"}
 	prefix := prefixes[target]
@@ -640,6 +684,8 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 	}
 	defer root.Close()
 	seen := map[string]string{}
+	flatpakOwners := map[string]string{}
+	flatpakManifests := map[string]string{}
 	for _, repo := range sources {
 		rel, err := supplier.Release(ctx, repo, "")
 		if err != nil {
@@ -676,6 +722,14 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 				return fmt.Errorf("collision %s: %s and %s", f.Path, old, repo)
 			}
 			seen[f.Path] = repo
+			if f.Target == "flatpak" {
+				id := strings.TrimSuffix(path.Base(f.Path), ".json")
+				if f.Path == flatpakEntryPath(id) {
+					flatpakOwners[id] = repo
+				} else {
+					flatpakManifests[id] = repo
+				}
+			}
 			if _, err = chooseAsset(rel.Assets, f.Asset); err != nil {
 				return err
 			}
@@ -698,9 +752,36 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 			if hex.EncodeToString(h.Sum(nil)) != f.SHA256 {
 				return fmt.Errorf("checksum mismatch: %s", f.Asset)
 			}
+			if f.Target == "flatpak" && strings.HasPrefix(f.Path, "flatpak/apps/") {
+				b, err := root.ReadFile(f.Path)
+				if err != nil {
+					return err
+				}
+				var entry flatpakEntry
+				if err = json.Unmarshal(b, &entry); err != nil {
+					return err
+				}
+				for _, bundle := range entry.App.Bundles {
+					found := false
+					for _, asset := range rel.Assets {
+						if strings.HasSuffix(asset.Name, ".flatpak") && bundle.URL == flatpakAssetURL(repo, rel.Tag, asset.Name) {
+							found = true
+							break
+						}
+					}
+					if !found {
+						return fmt.Errorf("bundle URL is not an asset of the indexed release")
+					}
+				}
+			}
 		}
 	}
-	return nil
+	for id, repo := range flatpakManifests {
+		if flatpakOwners[id] != repo {
+			return fmt.Errorf("manifest without matching producer entry: %s", id)
+		}
+	}
+	return reconcileFlatpak(fsys, root, flatpakOwners)
 }
 
 // targetVariant separates the distribution target from the package's build kind.
