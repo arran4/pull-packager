@@ -1,0 +1,7 @@
+Chocolatey XML scenarios: no dependencies, one dependency, and several dependencies with escaped metadata.
+-- none.json --
+{"Name":"App","Version":"1.2.3","Repository":"owner/app","Description":"An app","Homepage":"https://example.invalid","Target":{"id":"app"}}
+-- one.json --
+{"Name":"App & tools","Version":"1.2.3","Repository":"owner/app","Description":"Use <this> & \"that\"","Homepage":"https://example.invalid/?a=1&b=2","Target":{"id":"app","dependencies":["gh"]}}
+-- multiple.json --
+{"Name":"日本語 – café","Version":"2.0.0","Repository":"owner/app","Description":"<dependency id=\"fake\" /> & café","Homepage":"https://example.invalid/?a=1&b=2","Target":{"id":"app","dependencies":["gh","git","7zip"]}}
