@@ -137,6 +137,19 @@ This uses the Nix CLI with flakes and nix-command enabled. The repository contai
 
 Install using the [local manifest instructions](https://github.com/arran4/winget-pkgs#readme). Native installation has been verified, but an online WinGet source is not yet configured.
 
+### Flatpak (Linux)
+
+Install [Flatpak](https://flatpak.org/setup/) for your distribution (signed OCI remotes require 1.17.1 or newer). Add the [signed Arran Flatpak repository](https://arran4.github.io/flatpak-repo/) and Flathub for shared runtimes:
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists arran4-flatpak https://arran4.github.io/flatpak-repo/arran4-flatpak.flatpakrepo
+flatpak install --user arran4-flatpak io.github.arran4.PullPackager//master
+flatpak run --user --branch=master io.github.arran4.PullPackager help
+```
+
+Update with `flatpak update --user`. The Flatpak is available for x86_64 Linux. For host automation, prefer the native package because the Flatpak sandbox restricts filesystem access. See the [repository instructions](https://github.com/arran4/flatpak-repo#readme) for troubleshooting.
+
 ### Build from source
 
 Use Go 1.26 or later. The generated Go Subcommand CLI is tracked, so you can install directly: 
