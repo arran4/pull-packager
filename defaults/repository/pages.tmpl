@@ -26,14 +26,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-[[%if eq .Target "arch"%]]      - uses: arran4/arch-site-action@latest
-[[%else if eq .Target "chocolatey"%]]      - uses: arran4/chocolatey-site-action@latest
-[[%end%]]      - name: Verify catalogue output
+      - uses: [[%.CatalogueAction%]]
+      - name: Verify catalogue output
         run: |
           test -s public/index.html
           test -s public/packages.json
           test -s public/sitemap.xml
-          jq -e 'type == "array"' public/packages.json
+[[%if .CatalogueWrapped%]]          jq -e '.packages | type == "array"' public/packages.json
+[[%else%]]          jq -e 'type == "array"' public/packages.json
+[[%end%]]
       - uses: actions/upload-artifact@v4
         with:
           name: catalogue-preview
