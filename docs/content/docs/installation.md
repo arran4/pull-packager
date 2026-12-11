@@ -40,14 +40,19 @@ This uses the Nix CLI with flakes and nix-command enabled. The repository contai
 
 ## Build from source
 
-Use Go 1.26 or later and the Go Subcommand generator pinned by the repository:
+Use Go 1.26 or later. The generated Go Subcommand CLI is tracked, so you can install directly: 
+
+~~~sh
+go install github.com/arran4/pull-packager/cmd/pull-packager@latest
+~~~
+
+To build from a checkout:
 
 ~~~sh
 git clone https://github.com/arran4/pull-packager.git
 cd pull-packager
-go generate ./...
 go build -o pull-packager ./cmd/pull-packager
 ~~~
 
-The generated command-line source is not committed, so run generation before building. Prebuilt releases do not require Go or the generator.
+Run `go generate ./...` when changing command definitions. CI checks that regeneration leaves the committed CLI unchanged. Prebuilt releases do not require Go or the generator.
 
