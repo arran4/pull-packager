@@ -14,10 +14,10 @@ on:
     inputs:
       mode:
         type: choice
-        options: [build, release-patch, release-minor, release-major, release-rc, release-alpha, release-test, publish-tag, monthly-maintenance, native-smoke, gentoo-smoke, mise-smoke]
+        options: [build, release-patch, release-minor, release-major, release-rc, release-alpha, release-test, publish-tag, monthly-maintenance, native-smoke, gentoo-smoke, mise-smoke, candidate-smoke]
         default: build
       release_version_override:
-        description: Optional explicit version; required for publish-tag; native-smoke defaults to latest
+        description: Optional explicit version; required for publish-tag; native-smoke and candidate-smoke default to latest
         type: string
         default: ''
 permissions:
@@ -55,7 +55,7 @@ jobs:
           if [[ -n "$TAG" ]]; then TAG="v${TAG#v}"; [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == *-smoke ]]; then
             case "$MODE" in
-              native-smoke) smoke=native; tag="${TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"; [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]];;
+              native-smoke|candidate-smoke) smoke=${MODE%-smoke}; tag="${TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"; [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]];;
               gentoo-smoke) smoke=gentoo;;
               mise-smoke) smoke=mise;;
               *) exit 1;;
@@ -218,6 +218,23 @@ jobs:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: mise exec github:arran4/pull-packager@latest -- pull-packager help
 
+  published-candidate:
+    needs: route
+    if: needs.route.outputs.smoke == 'candidate'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download published candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.route.outputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-candidate"
+      - name: Verify published candidate
+        env:
+          TAG: ${{ needs.route.outputs.tag }}
+        run: bash tests/release-candidate.sh "$RUNNER_TEMP/release-candidate" "$TAG"
   publisher:
     needs: [route, verify, gentoo-portage]
     if: ${{ needs.route.outputs.publish == 'true' }}
@@ -292,7 +309,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GORELEASER_CURRENT_TAG: ${{ steps.release-tag.outputs.tag }}
-      - name: Attach own package files and finalise draft
+      - name: Attach own package files
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -307,6 +324,34 @@ jobs:
           test -s "$tmp/candidate/pull-packager-cask.rb"
           test -s "$tmp/candidate/pull-packager.json"
           test -s "$tmp/candidate/pull-packager-index.json"
+      - name: Download exact draft candidate
+        if: ${{ !contains(steps.release-tag.outputs.tag, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/release-candidate"
+          gh release download "$TAG" --dir "$dir"
+          gh release view "$TAG" --json assets,isDraft,tagName > "$RUNNER_TEMP/release-candidate.json"
+          jq -e --arg tag "$TAG" '.isDraft and .tagName == $tag' "$RUNNER_TEMP/release-candidate.json" >/dev/null
+          while IFS=$'\t' read -r asset size; do
+            [[ "$asset" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*$ ]]
+            [[ "$(stat -c %s "$dir/$asset")" == "$size" ]]
+          done < <(jq -r '.assets[] | [.name, .size] | @tsv' "$RUNNER_TEMP/release-candidate.json")
+      - name: Verify exact draft candidate
+        if: ${{ !contains(steps.release-tag.outputs.tag, '-') }}
+        env:
+          TAG: ${{ steps.release-tag.outputs.tag }}
+        run: bash tests/release-candidate.sh "$RUNNER_TEMP/release-candidate" "$TAG"
+      - name: Finalise verified draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="$TAG"
           if [[ "$tag" == *-* ]]; then
             gh release edit "$tag" --draft=false --prerelease --latest=false
           else

@@ -3,26 +3,41 @@ set -euo pipefail
 overlay="$RUNNER_TEMP/overlay"
 distfiles="$RUNNER_TEMP/distfiles"
 mkdir -p "$overlay"/{metadata,profiles} "$distfiles"
+candidate_version=${1:-}
+if [[ -n "$candidate_version" ]]; then
+  [[ "$candidate_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+  candidate_dir=$(realpath "${2:?candidate release asset directory}")
+fi
 printf '%s\n' pull-packager-smoke > "$overlay/profiles/repo_name"
 printf '%s\n' 8 > "$overlay/profiles/eapi"
 printf '%s\n' app-misc > "$overlay/profiles/categories"
 printf '%s\n' 'masters = gentoo' 'thin-manifests = true' 'manifest-hashes = BLAKE2B SHA512' 'manifest-required-hashes = BLAKE2B SHA512' > "$overlay/metadata/layout.conf"
-for version in 0.0.8 0.0.9; do
-  asset="pull-packager_${version}_linux_amd64.tar.gz"
-  gh release download "v$version" --repo arran4/pull-packager --pattern "$asset" --output "$distfiles/$asset"
-done
-binary="$RUNNER_TEMP/binary"
-mkdir -p "$binary"
-printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("binary smoke"); return 0; }' > "$binary/binary-smoke.c"
-cc -o "$binary/binary-smoke" "$binary/binary-smoke.c"
-printf '%s\n' 'all:' $'\tfalse' > "$binary/Makefile"
-tar -C "$binary" -czf "$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" binary-smoke Makefile
-PULL_PACKAGER_GENTOO_ARCHIVE="$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilot$' -v .
-src="$RUNNER_TEMP/source"
-mkdir -p "$src/pull-packager-source-smoke-1.0.0"
-printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("source smoke"); return 0; }' > "$src/pull-packager-source-smoke-1.0.0/main.c"
-printf '%s\n' 'all: pull-packager-source-smoke' 'pull-packager-source-smoke: main.c' $'\t$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<' > "$src/pull-packager-source-smoke-1.0.0/Makefile"
-tar -C "$src" -czf "$distfiles/pull-packager-source-smoke-1.0.0.tar.gz" pull-packager-source-smoke-1.0.0
+if [[ -n "$candidate_version" ]]; then
+  pkg="pull-packager-bin-$candidate_version"
+  mkdir -p "$overlay/app-misc/pull-packager-bin"
+  cp -- "$candidate_dir/$pkg.ebuild" "$overlay/app-misc/pull-packager-bin/"
+  for arch in amd64 arm64; do
+    asset="pull-packager_${candidate_version}_linux_${arch}.tar.gz"
+    cp -- "$candidate_dir/$asset" "$distfiles/$pkg-$asset"
+  done
+else
+  for version in 0.0.8 0.0.9; do
+    asset="pull-packager_${version}_linux_amd64.tar.gz"
+    gh release download "v$version" --repo arran4/pull-packager --pattern "$asset" --output "$distfiles/$asset"
+  done
+  binary="$RUNNER_TEMP/binary"
+  mkdir -p "$binary"
+  printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("binary smoke"); return 0; }' > "$binary/binary-smoke.c"
+  cc -o "$binary/binary-smoke" "$binary/binary-smoke.c"
+  printf '%s\n' 'all:' $'\tfalse' > "$binary/Makefile"
+  tar -C "$binary" -czf "$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" binary-smoke Makefile
+  PULL_PACKAGER_GENTOO_ARCHIVE="$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilot$' -v .
+  src="$RUNNER_TEMP/source"
+  mkdir -p "$src/pull-packager-source-smoke-1.0.0"
+  printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("source smoke"); return 0; }' > "$src/pull-packager-source-smoke-1.0.0/main.c"
+  printf '%s\n' 'all: pull-packager-source-smoke' 'pull-packager-source-smoke: main.c' $'\t$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<' > "$src/pull-packager-source-smoke-1.0.0/Makefile"
+  tar -C "$src" -czf "$distfiles/pull-packager-source-smoke-1.0.0.tar.gz" pull-packager-source-smoke-1.0.0
+fi
 # Use the same pinned images as the existing Gentoo smoke overlay.
 stage3=gentoo/stage3@sha256:b49a69efcf22e141a2cc5e6a08fe75d651463d8ecec0ec055c2da4b97056ec89
 portage=gentoo/portage@sha256:ba123797c5c0f8b5c3de0af4cddbaf5878e9d277161dbdb45e740c7d449f7058
@@ -32,6 +47,7 @@ docker create --name "$container" -v /var/db/repos/gentoo "$portage" /bin/true >
 docker run --rm --volumes-from "$container:ro" \
   --mount "type=bind,src=$overlay,dst=/var/db/repos/smoke" \
   --mount "type=bind,src=$distfiles,dst=/var/cache/distfiles" \
+  -e "CANDIDATE_VERSION=$candidate_version" \
   "$stage3" /bin/bash -euc '
     mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
     printf "%s\n" "[gentoo]" "location = /var/db/repos/gentoo" "auto-sync = no" > /etc/portage/repos.conf/gentoo.conf
@@ -43,6 +59,13 @@ docker run --rm --volumes-from "$container:ro" \
       bash -n "$ebuild"
       ebuild "$ebuild" manifest
     done
+    if [[ -n "$CANDIDATE_VERSION" ]]; then
+      emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-bin-$CANDIDATE_VERSION::pull-packager-smoke"
+      test -d "/var/db/pkg/app-misc/pull-packager-bin-$CANDIDATE_VERSION"
+      command -v gh
+      /usr/bin/pull-packager help
+      exit 0
+    fi
     for version in 0.0.8 0.0.9; do
       emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-bin-$version::pull-packager-smoke"
       test -d "/var/db/pkg/app-misc/pull-packager-bin-$version"
