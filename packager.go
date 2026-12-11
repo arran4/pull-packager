@@ -36,6 +36,8 @@ type Asset struct {
 	Arch       string `json:"arch,omitempty"`
 	URL        string `json:"url"`
 	SHA256     string `json:"sha256"`
+	Size       int64  `json:"size,omitempty"`
+	Digest     string `json:"digest,omitempty"`
 	GentooArch string `json:"-"`
 }
 type ReleaseInfo struct {
@@ -73,6 +75,7 @@ type Target struct {
 	Doman               []string          `json:"doman,omitempty"`
 	SourceURL           string            `json:"source-url"`
 	RuntimeDependencies string            `json:"runtime-dependencies"`
+	ArchiveWrapper      string            `json:"archive-wrapper,omitempty"`
 	Name                string            `json:"name"`
 	Description         string            `json:"description"`
 	Homepage            string            `json:"homepage"`

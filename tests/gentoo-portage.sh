@@ -7,17 +7,17 @@ printf '%s\n' pull-packager-smoke > "$overlay/profiles/repo_name"
 printf '%s\n' 8 > "$overlay/profiles/eapi"
 printf '%s\n' app-misc > "$overlay/profiles/categories"
 printf '%s\n' 'masters = gentoo' 'thin-manifests = true' 'manifest-hashes = BLAKE2B SHA512' 'manifest-required-hashes = BLAKE2B SHA512' > "$overlay/metadata/layout.conf"
-PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilot$' -v .
 for version in 0.0.8 0.0.9; do
   asset="pull-packager_${version}_linux_amd64.tar.gz"
-  gh release download "v$version" --repo arran4/pull-packager --pattern "$asset" --output "$distfiles/pull-packager-bin-$version-$asset"
+  gh release download "v$version" --repo arran4/pull-packager --pattern "$asset" --output "$distfiles/$asset"
 done
 binary="$RUNNER_TEMP/binary"
 mkdir -p "$binary"
-printf '%s\n' '#!/bin/sh' 'echo binary smoke' > "$binary/binary-smoke"
-chmod +x "$binary/binary-smoke"
+printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("binary smoke"); return 0; }' > "$binary/binary-smoke.c"
+cc -o "$binary/binary-smoke" "$binary/binary-smoke.c"
 printf '%s\n' 'all:' $'\tfalse' > "$binary/Makefile"
-tar -C "$binary" -czf "$distfiles/binary-smoke-bin-1.0.0-binary-smoke_1.0.0_linux_amd64.tar.gz" binary-smoke Makefile
+tar -C "$binary" -czf "$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" binary-smoke Makefile
+PULL_PACKAGER_GENTOO_ARCHIVE="$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilot$' -v .
 src="$RUNNER_TEMP/source"
 mkdir -p "$src/pull-packager-source-smoke-1.0.0"
 printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("source smoke"); return 0; }' > "$src/pull-packager-source-smoke-1.0.0/main.c"

@@ -127,3 +127,26 @@ func (githubSupplier) SourceArchiveURL(repo, tag string) (string, error) {
 	}
 	return "https://github.com/" + repo + "/archive/refs/tags/" + url.PathEscape(tag) + ".tar.gz", nil
 }
+
+// ReleaseAssetMetadata provides the REST release digest when gh release view
+// does not expose it. The selected name must match exactly.
+func (githubSupplier) ReleaseAssetMetadata(ctx context.Context, repo, tag, name string) (Asset, error) {
+	if !repoPattern.MatchString(repo) || tag == "" || !namePattern.MatchString(name) {
+		return Asset{}, fmt.Errorf("invalid release asset identity")
+	}
+	b, err := githubAPI(ctx, "repos/"+repo+"/releases/tags/"+url.PathEscape(tag), false)
+	if err != nil {
+		return Asset{}, err
+	}
+	var rel struct {
+		Tag    string  `json:"tag_name"`
+		Assets []Asset `json:"assets"`
+	}
+	if err := json.Unmarshal(b, &rel); err != nil {
+		return Asset{}, err
+	}
+	if rel.Tag != tag {
+		return Asset{}, fmt.Errorf("release asset metadata returned a different tag")
+	}
+	return chooseAsset(rel.Assets, name)
+}
