@@ -606,7 +606,7 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 		if err = json.Unmarshal(buf.Bytes(), &idx); err != nil {
 			return err
 		}
-		if idx.Version != 1 || idx.Repository != repo || idx.Tag != rel.Tag {
+		if idx.Version != 1 || !strings.EqualFold(idx.Repository, repo) || idx.Tag != rel.Tag {
 			return fmt.Errorf("index identity mismatch")
 		}
 		for _, f := range idx.Files {
