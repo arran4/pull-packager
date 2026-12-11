@@ -215,7 +215,7 @@ modules:
         contents: {{ file "flatpak-binary/app.patch" | json }}
 `),
 		"flatpak-binary/app.xml.tmpl": []byte("<release version=\"{{ .Version }}\"/>\n"),
-		"flatpak-binary/app.patch": []byte("line 1\nline 2\n"),
+		"flatpak-binary/app.patch":    []byte("line 1\nline 2\n"),
 	}
 	chosen, err := selectFlatpakTemplate(files)
 	if err != nil || chosen != name {
