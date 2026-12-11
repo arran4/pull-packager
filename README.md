@@ -16,7 +16,7 @@ Application packaging configuration.
 }
 ~~~
 
-Omit targets for automatic binary target selection. The repository name, description, homepage and license are inferred from GitHub metadata where available. Override ambiguous assets and unknown licenses. Starter templates assume compatible binary archives; validate them before distribution.
+Omit targets for automatic binary target selection. Flatpak is always explicit opt-in; see below. The repository name, description, homepage and license are inferred from GitHub metadata where available. Override ambiguous assets and unknown licenses. Starter templates assume compatible binary archives; validate them before distribution.
 
 After uploading binaries to a draft GitHub Release:
 
@@ -46,6 +46,29 @@ arran4/pull-packager
 ~~~
 
 The default opens a PR when package files change. Give the publishing job contents: write and pull-requests: write and enable Actions PR creation in repository settings. Use publish-mode: stage for read-only retrieval and separate native validation. Other choices are commit, create-tag and create-release. No change means no publication. See the documentation for permissions and separating validation from publishing.
+
+## Flatpak with AetherPak
+
+Flatpak is opt-in even for Flutter applications. The app ID, runtime, permissions and architecture must be deliberate. For existing public GitHub release bundles:
+
+~~~text
+-- config.json --
+{
+  "targets": {
+    "flatpak": {
+      "id": "io.github.example.App",
+      "branch": "stable",
+      "assets": ["app_x86_64.flatpak", "app_aarch64.flatpak"]
+    }
+  }
+}
+~~~
+
+The release index references small JSON records containing the original bundle URLs and SHA-256 checksums. For binary archives instead, select explicit Linux assets and add the TXTAR member `flatpak-binary/manifest.json.tmpl` (use the normal Go template data, including asset URLs and checksums). The rendered manifest must declare app-id, runtime, runtime-version, SDK and modules. AetherPak performs the native build or downloads the bundles itself.
+
+Use the Flatpak receiver template with `pull-packager hydrate package --target flatpak-receiver`. In the receiver, keep `aetherpak.yaml` in JSON syntax (valid YAML) so Pull Packager can preserve unowned applications and branding without a YAML dependency. `flatpak/apps/<id>.json` records the trusted producer ownership; `manifests/<id>.json` holds a rendered manifest. Never commit bundles. Existing manually configured application IDs are not adopted automatically. Existing legacy bundle indices must be replaced with a new producer release before use.
+
+Stage and review the package PR before the native AetherPak workflow publishes GHCR and GitHub Pages. Enable Pages with GitHub Actions as the source and configure repository signing secrets. The receiver refuses direct commit/tag/release publication for this target.
 
 ## Install the CLI
 
