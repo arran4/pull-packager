@@ -399,9 +399,6 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return fmt.Errorf("invalid binary name")
 		}
 		flatpakTemplate := files["flatpak-binary/manifest.json.tmpl"]
-		if target == "flatpak" && len(flatpakTemplate) != 0 && cfg.Asset == "" && len(cfg.Assets) == 0 {
-			return fmt.Errorf("flatpak manifest requires explicit release assets")
-		}
 		names := cfg.Assets
 		if cfg.Asset != "" {
 			if len(names) > 0 {
@@ -410,7 +407,12 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			names = []string{cfg.Asset}
 		}
 		if len(names) == 0 {
-			if cfg.Type == "binary" {
+			if target == "flatpak" && len(flatpakTemplate) != 0 {
+				names = candidateAssets(rel.Assets, "arch", "binary")
+				if len(names) == 0 {
+					return fmt.Errorf("flatpak manifest requires Linux release assets")
+				}
+			} else if cfg.Type == "binary" {
 				names = candidateAssets(rel.Assets, target, cfg.Type)
 			}
 			if len(names) == 0 {
