@@ -131,10 +131,11 @@ func renderSummary(out io.Writer, before, after fs.FS, body string) error {
 
 // Summarize is a subcommand `pull-packager summarize` -- Render a package change summary.
 // Flags:
-//   before: --before (required)
-//   after: --after (required)
-//   output: --output (required)
-//   templateFile: --template-file
+//
+//	before: --before (required)
+//	after: --after (required)
+//	output: --output (required)
+//	templateFile: --template-file
 func Summarize(before, after, output, templateFile string) error {
 	body, err := defaults.ReadFile("defaults/summary.tmpl")
 	if templateFile != "" {
