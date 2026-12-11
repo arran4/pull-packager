@@ -13,6 +13,30 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// templateFormats includes the requested output format followed by the
+// intermediate formats, in filename order (execution is right to left).
+func templateFormats(name, output string) []string {
+	suffix := strings.TrimSuffix(strings.TrimPrefix(name, output), ".tmpl")
+	return append([]string{strings.TrimPrefix(path.Ext(output), ".")}, strings.Split(strings.TrimPrefix(suffix, "."), ".")...)
+}
+
+func validTemplateChain(name, output string) bool {
+	if !strings.HasPrefix(name, output+".") || !strings.HasSuffix(name, ".tmpl") {
+		return false
+	}
+	if name == output+".tmpl" {
+		return true
+	}
+	formats := templateFormats(name, output)
+	for i := len(formats) - 1; i > 0; i-- {
+		from, to := formats[i], formats[i-1]
+		if from == "" || to == "" || (from != to && !(from == "yaml" && to == "json")) || from == "tmpl" || to == "tmpl" {
+			return false
+		}
+	}
+	return true
+}
+
 // selectPackageTemplate resolves a logical output name to exactly one input
 // template. A conversion suffix is explicit, never a fallback on parse failure.
 func selectPackageTemplate(files map[string][]byte, output string) (string, error) {
@@ -21,7 +45,7 @@ func selectPackageTemplate(files map[string][]byte, output string) (string, erro
 		if !strings.HasPrefix(name, output+".") || !strings.HasSuffix(name, ".tmpl") {
 			continue
 		}
-		if name != output+".tmpl" && !(path.Ext(output) == ".json" && name == output+".yaml.tmpl") {
+		if !validTemplateChain(name, output) {
 			return "", fmt.Errorf("unsupported template extension chain %q for %q", name, output)
 		}
 		if selected != "" || len(bytes.TrimSpace(body)) == 0 {
@@ -41,7 +65,7 @@ func renderPackageTemplate(name, output string, files map[string][]byte, d Templ
 	if !ok {
 		return nil, fmt.Errorf("missing template %q", name)
 	}
-	if name != output+".tmpl" && !(path.Ext(output) == ".json" && name == output+".yaml.tmpl") {
+	if !validTemplateChain(name, output) {
 		return nil, fmt.Errorf("unsupported template extension chain %q for %q", name, output)
 	}
 	raw, err := renderWithFiles(string(body), d, files)
@@ -51,7 +75,17 @@ func renderPackageTemplate(name, output string, files map[string][]byte, d Templ
 	if name == output+".tmpl" {
 		return raw, nil
 	}
-	return convertYAMLToJSON(name, raw)
+	formats := templateFormats(name, output)
+	for i := len(formats) - 1; i > 0; i-- {
+		if formats[i] == formats[i-1] {
+			continue
+		}
+		raw, err = convertYAMLToJSON(name, raw)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return raw, nil
 }
 
 func convertYAMLToJSON(name string, raw []byte) ([]byte, error) {
