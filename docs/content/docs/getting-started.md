@@ -3,14 +3,14 @@ title: Getting started
 weight: 10
 ---
 
-Start with a read-only pull from an existing public release, using GitHub Actions on Linux or macOS. No Go compiler or personal access token is needed.
+Start with a read-only pull from an existing public release, using GitHub Actions on Linux or macOS. No Go compiler or personal access token is needed on a supported GitHub-hosted runner: the Action downloads a released executable and checks its SHA-256 checksum. This is a receiver-only trial, so you do not need to configure or publish an application first.
 
 Create .pull-packaging.txtar in a disposable receiver repository:
 
 ~~~text
 Trusted upstream package producers.
 -- sources.txt --
-arran4/pull-packager
+https://github.com/arran4/pull-packager
 ~~~
 
 Add a manual workflow:
@@ -25,16 +25,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: arran4/pull-packager@v0.0.2
+      - uses: arran4/pull-packager@v0.0.11
         with:
           mode: pull
           publish-mode: stage
           target: homebrew
-          version: v0.0.2
+          version: v0.0.11
       - run: ruby -c candidate/Casks/pull-packager.rb
 ~~~
 
 The public release contains the cask and index. The expected candidate is candidate/Casks/pull-packager.rb. The Action does not change your Git repository in this mode. Inspect the file before installing or committing it. Native installation tests are distinct from syntax validation.
+
+When you are ready to adopt it, [configure a producer](../producer/) to generate definitions for your own application, or [hydrate a new receiver repository](../repository/) to get starter retrieval and verification workflows. For compatible binary archives the producer integration is a small configuration plus an Action step; nonstandard archives and native publishing infrastructure can need extra configuration.
 
 ## Flatpak receiver with AetherPak
 

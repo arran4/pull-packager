@@ -2,7 +2,33 @@
 
 [Documentation](https://arran4.github.io/pull-packager/) · [Releases](https://github.com/arran4/pull-packager/releases) · [Package reference](https://pkg.go.dev/github.com/arran4/pull-packager)
 
-Distribute package definitions through GitHub Releases without giving application repositories write access to distribution repositories. Pull Packager is a GitHub Action and optional CLI. It consumes existing release assets, including those created by GoReleaser or Fastforge, without requiring either build tool.
+**Release once. Distribute through multiple package managers.**
+
+Pull Packager turns existing GitHub Release assets into package definitions that independent distribution repositories can pull, review and publish. It is a GitHub Action and optional CLI that works with GoReleaser, Fastforge or your own build pipeline. Your application does not need write access to every package repository.
+
+## Why Pull Packager?
+
+- **Reuse what you already build.** Generate package-manager metadata from existing release archives rather than rebuilding your application for each distribution repository.
+- **Start small.** For compatible binary archives, built-in templates, automatic target selection and inferred GitHub metadata reduce producer configuration to a small TXTAR file and an Action step. Override only what your application needs.
+- **Keep credentials local.** Public producers and receivers can use their own repository's GitHub token; no shared cross-repository write token or central publishing service is required.
+- **Put distribution maintainers in control.** Pull updates from trusted producers on your own schedule. Stage candidates for native tests, review changes in a PR, or choose another supported publication mode. Unchanged files do not trigger publication.
+- **Bootstrap a new package repository.** The CLI can generate starter repositories with a README, source list, package layout and retrieval/verification workflows. Selected ecosystems also get a searchable GitHub Pages catalogue.
+
+The producer publishes package definitions and a completion index alongside its binaries. Receivers select their ecosystem, check the indexed files against their SHA-256 checksums and stage them for review or publication. Checksums detect mismatched content; they do not replace trust in the producer or native validation.
+
+### Supported packaging targets
+
+| Ecosystem | What Pull Packager provides |
+| --- | --- |
+| Homebrew, Scoop | Binary formula/cask and bucket manifest templates |
+| Arch Linux, Nix | Binary-based PKGBUILD and Nix expressions |
+| WinGet, Chocolatey | Windows installer manifests and package recipe files |
+| Gentoo | Explicit source or binary ebuild generation and staging; overlay publication is separate |
+| Flatpak | Explicit bundle or manifest integration with AetherPak; native build, signing and publication are separate |
+
+See [target support and configuration](https://arran4.github.io/pull-packager/docs/reference/) for details. These are package definitions, not automatic submissions to official stores or a guarantee of a ready-to-use native feed. Archive layouts, runtime dependencies and native installation must be validated.
+
+**Try it without publishing anything:** the [read-only quick start](https://arran4.github.io/pull-packager/docs/getting-started/) pulls Pull Packager's own Homebrew cask into a staging directory. It requires no Go compiler or personal access token on a supported GitHub-hosted runner.
 
 ## Produce
 
@@ -21,26 +47,28 @@ Omit targets for automatic binary target selection. Flatpak is always explicit o
 After uploading binaries to a draft GitHub Release:
 
 ~~~yaml
-- uses: arran4/pull-packager@main
+- uses: arran4/pull-packager@v0.0.11
   with:
     mode: release
+    version: v0.0.11
     upload: 'true'
 ~~~
 
-Pin a tested release of the Action for production. Grant contents: write to the publishing job. Publish the draft after the completion index is attached.
+Pin both the Action and executable to a tested release for production; the examples use v0.0.11. Grant contents: write to the publishing job. Publish the draft after the completion index is attached.
 
 ## Receive
 
 ~~~text
 Trusted producer repositories.
 -- sources.txt --
-arran4/pull-packager
+https://github.com/arran4/pull-packager
 ~~~
 
 ~~~yaml
-- uses: arran4/pull-packager@main
+- uses: arran4/pull-packager@v0.0.11
   with:
     mode: pull
+    version: v0.0.11
     target: homebrew
     publish-mode: create-pr
 ~~~
