@@ -293,6 +293,7 @@ func openOutput(output string) (*os.Root, error) {
 func Release(config, tag, output string, upload bool, targets string) error {
 	return release(context.Background(), githubSupplier{}, os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets)
 }
+
 // releaseDate uses the published release timestamp, or its creation timestamp
 // when the producer is preparing a draft. Never substitute the receiver's date.
 func releaseDate(rel ReleaseInfo) string {
