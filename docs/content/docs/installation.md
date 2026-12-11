@@ -74,3 +74,6 @@ go build -o pull-packager ./cmd/pull-packager
 
 Run `go generate ./...` when changing command definitions. CI checks that regeneration leaves the committed CLI unchanged. Prebuilt releases do not require Go or the generator.
 
+## Verification workflows
+
+Use the repository's **CI/CD** workflow for manual native smoke tests: `native-smoke` tests published native Linux packages (latest stable by default; specify `release_version_override` for a numbered release), `gentoo-smoke` runs the disposable Portage fixtures, and `mise-smoke` tests optional Mise installation. These modes do not publish or deploy documentation. `release-test` builds and verifies a snapshot, not a release.
