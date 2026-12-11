@@ -36,7 +36,7 @@ func TestHydrateRepository(t *testing.T) {
 				}
 				for _, want := range []string{
 					wantAction,
-					"branches: [main, test, 'test/**']",
+					"branches: [main]",
 					"pull_request:",
 					"workflow_dispatch:",
 					"schedule:",
@@ -47,6 +47,9 @@ func TestHydrateRepository(t *testing.T) {
 					if !strings.Contains(string(pages), want) {
 						t.Errorf("catalogue workflow missing %q", want)
 					}
+				}
+				if strings.Contains(string(pages), "test/**") || strings.Contains(string(pages), "branches: [main,") {
+					t.Fatal("temporary test branch triggers must not appear in generated workflows")
 				}
 				if strings.Contains(string(pages), "[[%") {
 					t.Fatal("unrendered catalogue workflow")
