@@ -14,10 +14,10 @@ on:
     inputs:
       mode:
         type: choice
-        options: [build, release-patch, release-minor, release-major, release-rc, release-alpha, release-test, publish-tag, monthly-maintenance, native-smoke, gentoo-smoke, mise-smoke, candidate-smoke]
+        options: [build, release-patch, release-minor, release-major, release-rc, release-alpha, release-test, publish-tag, monthly-maintenance, native-smoke, gentoo-smoke, mise-smoke, candidate-smoke, resume-draft]
         default: build
       release_version_override:
-        description: Optional explicit version; required for publish-tag; native-smoke and candidate-smoke default to latest
+        description: Optional explicit version; required for publish-tag and resume-draft; native-smoke and candidate-smoke default to latest
         type: string
         default: ''
 permissions:
@@ -65,6 +65,11 @@ jobs:
             ref="$GITHUB_SHA"
             tag="$TAG"
             prepare=true
+            publish=true
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == resume-draft ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            ref="$GITHUB_SHA"
+            tag="$TAG"
             publish=true
           elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == publish-tag ]]; then
             [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
@@ -288,6 +293,13 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
+          if [[ "$MODE" == resume-draft ]]; then
+            git fetch origin main --tags
+            [[ "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]]
+            target=$(git rev-parse "refs/tags/$TAG^{commit}")
+            git merge-base --is-ancestor "$target" "$GITHUB_SHA"
+            git merge-base --is-ancestor "$(git rev-parse refs/tags/latest^{commit})" "$target"
+          fi
           if [[ "$PREPARE" != true ]]; then
             echo "tag=$TAG" >> "$GITHUB_OUTPUT"
             exit 0
@@ -318,12 +330,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release-tag.outputs.tag }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
-          if state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+          if [[ "$MODE" == resume-draft ]]; then
+            gh release view "$TAG" --json isDraft,tagName | jq -e --arg tag "$TAG" '.isDraft and .tagName == $tag' >/dev/null
+            current=$(gh release view --json tagName --jq .tagName)
+            [[ "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            [[ "$(printf '%s\n' "$current" "$TAG" | sort -V | tail -1)" == "$TAG" ]]
+          elif state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             [[ "$state" == true ]] || { echo "Release already published; refusing to overwrite" >&2; exit 1; }
           fi
       - uses: goreleaser/goreleaser-action@v7
+        if: inputs.mode != 'resume-draft'
         with:
           distribution: goreleaser
           version: latest
@@ -332,6 +351,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GORELEASER_CURRENT_TAG: ${{ steps.release-tag.outputs.tag }}
       - name: Attach own package files
+        if: inputs.mode != 'resume-draft'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -361,6 +381,13 @@ jobs:
             [[ "$asset" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*$ ]]
             [[ "$(stat -c %s "$dir/$asset")" == "$size" ]]
           done < <(jq -r '.assets[] | [.name, .size] | @tsv' "$RUNNER_TEMP/release-candidate.json")
+          # Recovery must not accept a partial draft missing non-Linux CLI archives.
+          for arch in amd64 arm64; do
+            for suffix in darwin_${arch}.tar.gz windows_${arch}.zip; do
+              asset="pull-packager_${TAG#v}_$suffix"
+              (cd "$dir"; awk -v name="$asset" '$2 == name {print}' checksums.txt | sha256sum --check --strict)
+            done
+          done
       - name: Verify exact draft candidate
         if: ${{ !contains(steps.release-tag.outputs.tag, '-') }}
         env:
@@ -380,7 +407,8 @@ jobs:
             gh release edit "$tag" --draft=false --latest
             # Move the Action alias only after successful stable publication.
             previous=$(git ls-remote origin refs/tags/latest | cut -f1)
-            git push --force-with-lease="refs/tags/latest:$previous" origin "HEAD:refs/tags/latest"
+            target=$(git rev-parse "refs/tags/$tag^{commit}")
+            git push --force-with-lease="refs/tags/latest:$previous" origin "$target:refs/tags/latest"
           fi
 
   docs-build:
