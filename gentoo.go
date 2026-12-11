@@ -293,6 +293,7 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 			// Preserve the generic aliases for existing custom templates.
 			a = platform(a)
 		} else {
+			a = platform(a)
 			cfg.SourceURL = a.URL
 		}
 		if hashes[name] == "" {

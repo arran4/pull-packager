@@ -147,7 +147,7 @@ func TestGentooBinaryArchitecturesAndConfiguration(t *testing.T) {
 	}
 	empty := ""
 	target := Target{Type: "binary", Category: "app-misc", Slot: "1", Restrict: &empty,
-		Keywords: []string{"~x86", "~amd64", "~arm64", "~riscv"},
+		Keywords:          []string{"~x86", "~amd64", "~arm64", "~riscv"},
 		BuildDependencies: "dev-util/pkgconf", CompileDependencies: "dev-libs/example",
 		Dobin: []string{}, Dosbin: []string{"app"}, Dodoc: []string{"README.md"}, Doman: []string{"app.1"}}
 	rel := ReleaseInfo{Tag: "v1.2.3", Assets: assets}
