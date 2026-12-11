@@ -55,19 +55,19 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
-	SourceURL string `json:"source-url"`
-	RuntimeDependencies string `json:"runtime-dependencies"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Homepage    string   `json:"homepage"`
-	License     string   `json:"license"`
-	Assets      []string `json:"assets"`
-	Binary      string   `json:"binary"`
-	ID          string   `json:"id"`
-	Asset       string   `json:"asset"`
-	Type        string   `json:"type"`
-	Category    string   `json:"category"`
-	Filename    string   `json:"filename"`
+	SourceURL           string   `json:"source-url"`
+	RuntimeDependencies string   `json:"runtime-dependencies"`
+	Name                string   `json:"name"`
+	Description         string   `json:"description"`
+	Homepage            string   `json:"homepage"`
+	License             string   `json:"license"`
+	Assets              []string `json:"assets"`
+	Binary              string   `json:"binary"`
+	ID                  string   `json:"id"`
+	Asset               string   `json:"asset"`
+	Type                string   `json:"type"`
+	Category            string   `json:"category"`
+	Filename            string   `json:"filename"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
