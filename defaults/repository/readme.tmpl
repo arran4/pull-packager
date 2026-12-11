@@ -1,0 +1,15 @@
+# [[%.Repository%]]
+
+[[%.Title%]]. Packages are retrieved from trusted public release producers listed in .pull-packaging.txtar.
+
+The pull workflow stages candidate files, verifies them using the native package manager, and uses the configured publication mode ([[%.Publication%]]). Run manually or enable scheduled runs with the repository variable PULL_PACKAGER_ENABLED=true. The verification workflow also runs for package changes on the default branch and pull requests.
+
+[[%if eq .Target "flatpak"%]]Bundle import verification does not create or host a signed OSTree remote. Configure native repository signing, hosting and updates separately.
+[[%else if eq .Target "winget"%]]Manifest validation is not WinGet source registration or publication. Configure a supported REST or indexed source separately.
+[[%else if eq .Target "chocolatey"%]]Packing recipes is not publication to a Chocolatey feed. Configure a feed and publication credentials separately.
+[[%else if eq .Target "arch"%]]Review PKGBUILDs and build with makepkg as a non-root user. This is not a signed pacman repository.
+[[%else if eq .Target "nix"%]]Use nixpkgs.callPackage with a package's default.nix. This is not a binary cache.
+[[%else if eq .Target "homebrew"%]]Add the tap with brew tap [[%.Tap%]].
+[[%else%]]Add the bucket with scoop bucket add [[%.Repository%]] https://github.com/[[%.Repository%]].
+[[%end%]]
+See [Pull Packager documentation](https://arran4.github.io/pull-packager/) for configuration and permissions.

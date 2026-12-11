@@ -1,0 +1,127 @@
+name: Verify packages
+on:
+  workflow_call:
+    inputs:
+      candidate:
+        type: boolean
+        default: false
+  workflow_dispatch:
+  push:
+    paths: ['[[%.Layout%]]/**', 'Formula/**', '.github/workflows/verify.yml']
+  pull_request:
+    paths: ['[[%.Layout%]]/**', 'Formula/**', '.github/workflows/verify.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+[[%if eq .Target "homebrew"%]]    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+[[%else%]]    runs-on: [[%.Runner%]]
+[[%end%]]    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.candidate
+        with:
+          name: candidate
+          path: candidate
+      - name: Select package tree
+        shell: bash
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          if [[ "$CANDIDATE" == true ]]; then
+            echo "PACKAGE_ROOT=candidate" >> "$GITHUB_ENV"
+          else
+            echo "PACKAGE_ROOT=." >> "$GITHUB_ENV"
+          fi
+[[%if eq .Target "nix"%]]      - uses: cachix/install-nix-action@v32.1.0
+      - run: |
+          set -euo pipefail
+          for recipe in "$PACKAGE_ROOT"/packages/*/default.nix; do
+            [[ -f "$recipe" ]] || continue
+            export RECIPE="$PWD/$recipe"
+            nix build --impure --no-link --expr 'let pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/nixos-unstable") {}; in pkgs.callPackage (builtins.toPath (builtins.getEnv "RECIPE")) {}'
+          done
+[[%else if eq .Target "arch"%]]      - run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/$PACKAGE_ROOT/packages:/recipes:ro" archlinux:base-devel bash -euc '
+            pacman -Syu --noconfirm
+            useradd -m builder
+            for recipe in /recipes/*/PKGBUILD; do
+              [[ -f "$recipe" ]] || continue
+              work=$(mktemp -d)
+              cp -r "$(dirname "$recipe")/." "$work/"
+              chown -R builder:builder "$work"
+              cd "$work"
+              runuser -u builder -- makepkg --printsrcinfo
+              runuser -u builder -- makepkg --noconfirm
+              pacman -U --noconfirm --needed ./*.pkg.tar.zst
+            done
+          '
+[[%else if eq .Target "homebrew"%]]      - uses: Homebrew/actions/setup-homebrew@main
+      - env:
+          TAP: [[%quote .Tap%]]
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -euo pipefail
+          brew tap "$TAP"
+          tap=$(brew --repo "$TAP")
+          for recipe in "$PACKAGE_ROOT"/{Casks,Formula}/*.rb; do
+            [[ -f "$recipe" ]] || continue
+            dir=$(basename "$(dirname "$recipe")")
+            name=$(basename "$recipe" .rb)
+            ruby -c "$recipe"
+            mkdir -p "$tap/$dir"
+            cp "$recipe" "$tap/$dir/"
+            if [[ "$dir" == Casks ]]; then
+              brew install --cask "$TAP/$name"
+            else
+              brew install --formula "$TAP/$name"
+            fi
+          done
+[[%else if eq .Target "scoop"%]]      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem "$env:PACKAGE_ROOT/bucket" -Filter '*.json' -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) { exit 0 }
+          Invoke-RestMethod https://get.scoop.sh -OutFile "$env:RUNNER_TEMP/install-scoop.ps1"
+          & "$env:RUNNER_TEMP/install-scoop.ps1" -RunAsAdmin
+          $env:PATH = "$env:USERPROFILE\scoop\shims;$env:PATH"
+          foreach ($file in $files) {
+            $manifest = Get-Content -Raw $file.FullName | ConvertFrom-Json
+            if (-not $manifest.version) { throw "Missing version" }
+            scoop install $file.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+[[%else if eq .Target "winget"%]]      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem "$env:PACKAGE_ROOT/manifests" -Recurse -Filter '*.yaml' -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) { exit 0 }
+          foreach ($dir in ($files.DirectoryName | Sort-Object -Unique)) {
+            winget validate --manifest "$dir"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+[[%else if eq .Target "flatpak"%]]      - run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree
+          repo=$(mktemp -d)
+          ostree --repo="$repo" init --mode=archive-z2
+          while IFS= read -r -d '' bundle; do
+            flatpak build-import-bundle "$repo" "$bundle"
+          done < <(find "$PACKAGE_ROOT/bundles" -type f -name '*.flatpak' -print0)
+          ostree --repo="$repo" refs
+[[%else if eq .Target "chocolatey"%]]      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in (Get-ChildItem "$env:PACKAGE_ROOT/packages" -Recurse -Filter '*.nuspec' -ErrorAction SilentlyContinue)) {
+            choco pack $file.FullName --outputdirectory "$env:RUNNER_TEMP"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+[[%end%]]
