@@ -69,3 +69,33 @@ done
 cmp "$tmp/create-pr.notes" "$tmp/create-release.notes"
 grep -q '| example | — | 1.0.0 | Added |' "$tmp/create-pr.notes"
 echo 'Publication modes and identical PR/release notes verified'
+
+# Flatpak commit is explicitly restricted to a verified staged candidate.
+git clone -q --bare "$tmp/seed" "$tmp/flatpak.git"
+git clone -q "$tmp/flatpak.git" "$tmp/flatpak"
+(
+  cd "$tmp/flatpak"
+  export GH_TEST_LOG="$tmp/flatpak.log" GH_TEST_NOTES="$tmp/flatpak.notes"
+  export GITHUB_REF=refs/heads/main TARGET=flatpak OUTPUT=candidate PUBLICATION_MODE=commit
+  export PULL_PACKAGER_MODE=publish
+  mkdir -p candidate
+  printf '{"apps":[]}\n' > candidate/aetherpak.yaml
+  head=$(git rev-parse HEAD)
+  export VERIFIED_BASE="$head"
+  for result in '' failure skipped; do
+    if VERIFICATION_RESULT="$result" bash "$script"; then exit 1; fi
+    [[ "$(git rev-parse HEAD)" == "$head" ]]
+    git diff --cached --quiet
+  done
+  if VERIFICATION_RESULT=success VERIFIED_BASE=0000000000000000000000000000000000000000 bash "$script"; then exit 1; fi
+  if VERIFICATION_RESULT=success PULL_PACKAGER_MODE=pull bash "$script"; then exit 1; fi
+  VERIFICATION_RESULT=failure PUBLICATION_MODE=create-pr bash "$script"
+  [[ "$(git --git-dir="$tmp/flatpak.git" rev-parse main)" == "$head" ]]
+  grep -Fq 'Verification failed' "$GH_TEST_NOTES"
+  git switch main
+  VERIFICATION_RESULT=success bash "$script"
+  git --git-dir="$tmp/flatpak.git" show main:aetherpak.yaml | grep -Fq '"apps":[]'
+  export VERIFIED_BASE="$(git rev-parse HEAD)"
+  VERIFICATION_RESULT=success bash "$script"
+  [[ "$(git rev-parse HEAD)" == "$VERIFIED_BASE" ]]
+)

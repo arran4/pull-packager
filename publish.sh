@@ -8,7 +8,18 @@ case "$PUBLICATION_MODE" in
 esac
 case "$TARGET" in
   homebrew|scoop|arch|nix|winget|chocolatey) ;;
-  flatpak) [[ "$PUBLICATION_MODE" == create-pr ]] || { echo 'Flatpak updates require PR review before AetherPak publication' >&2; exit 1; } ;;
+  flatpak)
+    case "$PUBLICATION_MODE" in
+      create-pr) ;;
+      commit)
+        [[ "${PULL_PACKAGER_MODE:-}" == publish && "${VERIFICATION_RESULT:-}" == success && "${VERIFIED_BASE:-}" =~ ^[0-9a-f]{40}$ ]] ||
+          { echo 'Flatpak commit requires an independently verified staged candidate and its base SHA' >&2; exit 1; }
+        [[ "$(git rev-parse HEAD)" == "$VERIFIED_BASE" ]] ||
+          { echo 'Verified Flatpak candidate base has changed' >&2; exit 1; }
+        ;;
+      *) echo 'Flatpak supports review PR or verified commit before AetherPak publication' >&2; exit 1;;
+    esac
+    ;;
   *) echo "Target $TARGET requires its own publication pipeline" >&2; exit 1 ;;
 esac
 # Never publish from an arbitrary PR or tag checkout.
