@@ -39,3 +39,9 @@ func TestSelfPackageNames(t *testing.T){
   if strings.ReplaceAll(recipe.Asset,"NAME","pull-packager")==indexName{t.Fatal("package asset conflicts with reserved index")}
  }
 }
+
+func TestCompatibleBinaryTargets(t *testing.T){
+ assets:=[]Asset{{Name:"app_linux_amd64.tar.gz"},{Name:"app_linux_arm64.tar.gz"},{Name:"app_windows_amd64.zip"},{Name:"app_windows_arm64.zip"}}
+ for _,target:=range []string{"arch","nix","scoop","winget"}{if len(candidateAssets(assets,target,"binary"))!=2{t.Fatalf("%s: wrong assets",target)}}
+ if len(candidateAssets(assets,"flatpak","binary"))!=0{t.Fatal("invented Flatpak bundle")}
+}

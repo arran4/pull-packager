@@ -22,6 +22,9 @@ inputs:
   version:
     description: Release tag or latest
     default: latest
+  targets:
+    description: Optional comma-separated producer targets (default automatic or TXTAR selection)
+    default: ''
   publish-mode:
     description: stage, commit, create-pr, create-tag, or create-release
     default: stage
@@ -41,7 +44,7 @@ runs:
         cache: ${{ inputs.cache == 'true' }}
         cache-dependency-path: ${{ github.action_path }}/go.sum
     - name: Compile from Action source
-      if: ${{ inputs.build-from-source == 'true' }}
+      if: ${{ inputs.mode != 'publish' && inputs.build-from-source == 'true' }}
       shell: bash
       working-directory: ${{ github.action_path }}
       run: |
@@ -78,6 +81,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         MODE: ${{ inputs.mode }}
         TARGET: ${{ inputs.target }}
+        TARGETS: ${{ inputs.targets }}
         CONFIG: ${{ inputs.config }}
         TAG: ${{ inputs.tag }}
         OUTPUT: ${{ inputs.output }}
@@ -85,7 +89,7 @@ runs:
       run: |
         case "$MODE" in
           release)
-            args=(release --config "$CONFIG" --tag "$TAG" --output "$OUTPUT")
+            args=(release --config "$CONFIG" --tag "$TAG" --output "$OUTPUT" --targets "$TARGETS")
             if [[ "$UPLOAD" == true ]]; then args+=(--upload); fi
             ;;
           pull) args=(pull --config "$CONFIG" --target "$TARGET" --output "$OUTPUT");;

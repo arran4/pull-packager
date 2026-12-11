@@ -27,7 +27,9 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 while IFS= read -r -d '' source; do
   p=${source#"$candidate/"}
-  [[ "$p" =~ ^[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*$ && "$p" != .* && ( "$p" != */.* || "$TARGET:$p" == arch:packages/*/.SRCINFO ) ]]
+  safe_path="$p"
+  if [[ "$TARGET:$p" == arch:packages/*/.SRCINFO ]]; then safe_path="${p%/.SRCINFO}/SRCINFO"; fi
+  [[ "$safe_path" =~ ^[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*$ && "$safe_path" != .* && "$safe_path" != */.* ]]
   case "$TARGET:$p" in
     homebrew:Formula/*.rb|homebrew:Casks/*.rb|scoop:bucket/*.json|arch:packages/*/PKGBUILD|arch:packages/*/.SRCINFO|nix:packages/*/default.nix|winget:manifests/*.yaml|chocolatey:packages/*.nuspec|chocolatey:packages/*/tools/*.ps1) ;;
     *) echo "Disallowed package path: $p" >&2; exit 1 ;;
