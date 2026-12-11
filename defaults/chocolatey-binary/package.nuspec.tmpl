@@ -8,7 +8,10 @@
     <description>{{xml .Description}}</description>
     <projectUrl>{{xml .Homepage}}</projectUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
-  </metadata>
+{{if .Target.Dependencies}}    <dependencies>
+{{range .Target.Dependencies}}      <dependency id="{{xml .}}" />
+{{end}}    </dependencies>
+{{end}}  </metadata>
   <files>
     <file src="tools\**" target="tools" />
   </files>

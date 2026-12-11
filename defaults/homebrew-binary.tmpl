@@ -8,6 +8,7 @@ class {{ rubyClass .Target.ID }} < Formula
       sha256 {{json .SHA256}}
     end
   end
+{{end}}{{range .Target.Dependencies}}  depends_on {{json .}}
 {{end}}  def install
     bin.install {{json .Target.Binary}}
   end

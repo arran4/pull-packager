@@ -59,6 +59,7 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 }
 type Target struct {
+	Dependencies        []string          `json:"dependencies,omitempty"`
 	EAPI                string            `json:"eapi,omitempty"`
 	Slot                string            `json:"slot,omitempty"`
 	Keywords            []string          `json:"keywords,omitempty"`
@@ -407,6 +408,10 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return e
 		}
 		cfg.Type = kind
+		cfg.Dependencies, e = nativeDependencies(target, cfg.Dependencies)
+		if e != nil {
+			return e
+		}
 		metadata := targetMetadata(c, cfg)
 		if target == "ebuild" {
 			f, data, err := gentooRecipe(ctx, supplier, repo, rel, metadata, cfg, files, hashes)
@@ -876,4 +881,39 @@ func HydratePackage(target string) error {
 	}
 	_, err = os.Stdout.Write(b)
 	return err
+}
+
+var dependencyName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+/-]*$`)
+var nixDependencyName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
+
+// nativeDependencies accepts native package names, not shell or Nix code.
+func nativeDependencies(target string, names []string) ([]string, error) {
+	var result []string
+	seen := map[string]bool{}
+	for _, name := range names {
+		valid := dependencyName.MatchString(name) && !strings.Contains(name, "..")
+		if target == "nix" {
+			valid = nixDependencyName.MatchString(name)
+			switch name {
+			case "stdenvNoCC", "fetchurl", "lib", "makeWrapper", "if", "then", "else", "let", "in", "with", "assert", "rec", "inherit", "or", "true", "false", "null":
+				valid = false
+			}
+		}
+		if target == "ebuild" {
+			valid = validGentooIdentityParts(name)
+		}
+		if target == "flatpak" || !valid {
+			return nil, fmt.Errorf("%s: unsupported dependency %q", target, name)
+		}
+		if !seen[name] {
+			result = append(result, name)
+			seen[name] = true
+		}
+	}
+	return result, nil
+}
+
+func validGentooIdentityParts(name string) bool {
+	category, pkg, ok := strings.Cut(name, "/")
+	return ok && validGentooIdentity(category, pkg)
 }

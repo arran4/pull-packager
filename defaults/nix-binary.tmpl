@@ -1,4 +1,4 @@
-{ stdenvNoCC, fetchurl }:
+{ stdenvNoCC, fetchurl{{if .Target.Dependencies}}, lib, makeWrapper{{range .Target.Dependencies}}, {{.}}{{end}}{{end}} }:
 let
   assets = {
 {{range .Assets}}    {{if eq .Arch "intel"}}x86_64-linux{{else}}aarch64-linux{{end}} = { url = {{json .URL}}; sha256 = {{json .SHA256}}; };
@@ -9,8 +9,10 @@ in stdenvNoCC.mkDerivation {
   src = fetchurl assets.${stdenvNoCC.hostPlatform.system};
   sourceRoot = ".";
   dontBuild = true;
-  installPhase = ''
+{{if .Target.Dependencies}}  nativeBuildInputs = [ makeWrapper ];
+{{end}}  installPhase = ''
     mkdir -p "$out/bin"
     install -m755 {{ .Target.Binary }} "$out/bin/{{ .Target.Binary }}"
-  '';
+{{if .Target.Dependencies}}    wrapProgram "$out/bin/{{.Target.Binary}}" --prefix PATH : "${lib.makeBinPath [ {{range .Target.Dependencies}}{{.}} {{end}}]}"
+{{end}}  '';
 }

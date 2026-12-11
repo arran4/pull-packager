@@ -340,6 +340,9 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 			return fail(err)
 		}
 	}
+	if len(cfg.Dependencies) > 0 {
+		cfg.RuntimeDependencies = strings.TrimSpace(cfg.RuntimeDependencies + " " + strings.Join(cfg.Dependencies, " "))
+	}
 	d := TemplateData{Name: metadata.Name, Description: metadata.Description, Homepage: metadata.Homepage, License: license, Repository: repo, Tag: rel.Tag, Version: version, Target: cfg, Assets: assets}
 	if len(assets) != 0 {
 		d.Asset = assets[0]
