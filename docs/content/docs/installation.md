@@ -77,3 +77,5 @@ Run `go generate ./...` when changing command definitions. CI checks that regene
 ## Verification workflows
 
 Use the repository's **CI/CD** workflow for manual native smoke tests: `native-smoke` tests published native Linux packages (latest stable by default; specify `release_version_override` for a numbered release), `gentoo-smoke` runs the disposable Portage fixtures, and `mise-smoke` tests optional Mise installation. These modes do not publish or deploy documentation. `release-test` builds and verifies a snapshot, not a release.
+
+`candidate-smoke` verifies the exact assets of a published stable release, including the package index, checksums, architecture mappings, AMD64 native package installation and the actual Gentoo ebuild in a disposable overlay. Stable publication runs the same check against the draft before making it public. ARM64 native execution is covered by the snapshot matrix; draft ARM64 artifacts are checksum-checked.
