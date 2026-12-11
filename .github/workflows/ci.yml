@@ -238,8 +238,12 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             changed=$(git diff --name-only "$BASE" HEAD)
             if ! grep -Exq 'tests/(release-candidate|gentoo-portage|native-packages)\.sh|\.github/workflows/ci\.yml' <<< "$changed"; then exit 0; fi
+            # A Marketplace-only release may not contain executable assets.
+            # For PR regression testing use a complete previously published fixture.
+            TAG=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -r '[.[][] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))) | select(any(.assets[]; .name == "pull-packager-index.json") and any(.assets[]; .name | endswith(".ebuild")))] | .[0].tag_name // empty')
+          elif [[ -z "$TAG" ]]; then
+            TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
           fi
-          if [[ -z "$TAG" ]]; then TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Download published candidate

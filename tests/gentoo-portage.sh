@@ -18,7 +18,17 @@ if [[ -n "$candidate_version" ]]; then
   cp -- "$candidate_dir/$pkg.ebuild" "$overlay/app-misc/pull-packager-bin/"
   for arch in amd64 arm64; do
     asset="pull-packager_${candidate_version}_linux_${arch}.tar.gz"
-    cp -- "$candidate_dir/$asset" "$distfiles/$pkg-$asset"
+    # Shared publisher preserves already-versioned names; older templates
+    # use the literal ${P} prefix. Read the actual mapping without sourcing
+    # the ebuild, and only accept the two known safe destinations.
+    uri="https://github.com/arran4/pull-packager/releases/download/v$candidate_version/$asset"
+    dest=$(awk -v arch="$arch" -v uri="$uri" '$1 == arch "?" && $2 == "(" && $3 == uri && $4 == "->" && $6 == ")" && NF == 6 {print $5}' "$candidate_dir/$pkg.ebuild")
+    case "$dest" in
+      "$asset"|"$pkg-$asset") ;;
+      "\${P}-$asset") dest="$pkg-$asset";;
+      *) echo "Unexpected SRC_URI destination for $asset: $dest" >&2; exit 1;;
+    esac
+    cp -- "$candidate_dir/$asset" "$distfiles/$dest"
   done
 else
   for version in 0.0.8 0.0.9; do
