@@ -66,6 +66,7 @@ type Target struct {
 	Type        string   `json:"type"`
 	Category    string   `json:"category"`
 	Filename    string   `json:"filename"`
+	Branch      string   `json:"branch"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
@@ -352,7 +353,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		c.Targets = selected
 	} else if automatic {
-		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey", "flatpak"} {
+		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey"} {
 			if len(candidateAssets(rel.Assets, t, "binary")) > 0 {
 				c.Targets[t] = Target{}
 			}
@@ -382,6 +383,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if target == "ebuild" {
 			return fmt.Errorf("ebuild packaging is not supported yet")
 		}
+		if target == "flatpak" && !flatpakID.MatchString(cfg.ID) {
+			return fmt.Errorf("flatpak requires an explicit reverse-DNS application id")
+		}
 		if cfg.ID == "" {
 			cfg.ID = metadata.Name
 			if target == "winget" {
@@ -393,6 +397,10 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		if !namePattern.MatchString(cfg.Binary) {
 			return fmt.Errorf("invalid binary name")
+		}
+		flatpakTemplate := files["flatpak-binary/manifest.json.tmpl"]
+		if target == "flatpak" && len(flatpakTemplate) != 0 && cfg.Asset == "" && len(cfg.Assets) == 0 {
+			return fmt.Errorf("flatpak manifest requires explicit release assets")
 		}
 		names := cfg.Assets
 		if cfg.Asset != "" {
@@ -447,9 +455,6 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		if len(selectedAssets) > 1 && cfg.Type != "binary" {
 			return fmt.Errorf("multiple assets require binary target")
 		}
-		if target == "flatpak" && len(selectedAssets) > 1 {
-			return fmt.Errorf("multiple Flatpak bundles not yet supported")
-		}
 		if (target == "arch" || target == "winget" || target == "chocolatey") && metadata.License == "" {
 			if automatic {
 				fmt.Fprintf(os.Stderr, "Skipping %s: license not detected\n", target)
@@ -458,14 +463,12 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return fmt.Errorf("%s: license not detected; specify the actual license", target)
 		}
 		if target == "flatpak" {
-			if !strings.HasSuffix(selected.Name, ".flatpak") {
-				return fmt.Errorf("flatpak needs an existing .flatpak bundle")
-			}
-			dest, err := destination(target, cfg.ID, strings.TrimPrefix(rel.Tag, "v"), selected.Name)
+			d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected}
+			generated, err := flatpakRecipe(root, repo, rel, d, flatpakTemplate, used)
 			if err != nil {
 				return err
 			}
-			index.Files = append(index.Files, File{target, selected.Name, dest, selected.SHA256})
+			index.Files = append(index.Files, generated...)
 			continue
 		}
 		d := TemplateData{metadata.Name, metadata.Description, metadata.Homepage, metadata.License, repo, rel.Tag, strings.TrimPrefix(rel.Tag, "v"), cfg, selectedAssets, selected}
@@ -568,9 +571,6 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		return fmt.Errorf("supplier does not support release uploads")
 	}
 	for _, f := range index.Files {
-		if f.Target == "flatpak" {
-			continue
-		}
 		if err = uploader.Upload(ctx, repo, rel.Tag, path.Join(output, f.Asset)); err != nil {
 			return err
 		}
@@ -579,6 +579,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 }
 
 func permitted(target, p string) bool {
+	if target == "flatpak" {
+		return flatpakPath(p)
+	}
 	prefixes := map[string]string{"homebrew": "Formula/", "cask": "Casks/", "scoop": "bucket/", "winget": "manifests/", "arch": "packages/", "nix": "packages/", "chocolatey": "packages/", "flatpak": "bundles/"}
 	prefix := prefixes[target]
 	return prefix != "" && strings.HasPrefix(p, prefix) && fs.ValidPath(p) && !strings.Contains(p, "\\") && !strings.Contains(p, "/.")
@@ -608,6 +611,8 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 	}
 	defer root.Close()
 	seen := map[string]string{}
+	flatpakOwners := map[string]string{}
+	flatpakManifests := map[string]string{}
 	for _, repo := range sources {
 		rel, err := supplier.Release(ctx, repo, "")
 		if err != nil {
@@ -644,6 +649,14 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 				return fmt.Errorf("collision %s: %s and %s", f.Path, old, repo)
 			}
 			seen[f.Path] = repo
+			if f.Target == "flatpak" {
+				id := strings.TrimSuffix(path.Base(f.Path), ".json")
+				if f.Path == flatpakEntryPath(id) {
+					flatpakOwners[id] = repo
+				} else {
+					flatpakManifests[id] = repo
+				}
+			}
 			if _, err = chooseAsset(rel.Assets, f.Asset); err != nil {
 				return err
 			}
@@ -666,9 +679,28 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 			if hex.EncodeToString(h.Sum(nil)) != f.SHA256 {
 				return fmt.Errorf("checksum mismatch: %s", f.Asset)
 			}
+			if f.Target == "flatpak" && strings.HasPrefix(f.Path, "flatpak/apps/") {
+				b, err := root.ReadFile(f.Path)
+				if err != nil { return err }
+				var entry flatpakEntry
+				if err = json.Unmarshal(b, &entry); err != nil { return err }
+				for _, bundle := range entry.App.Bundles {
+					found := false
+					for _, asset := range rel.Assets {
+						if strings.HasSuffix(asset.Name, ".flatpak") && bundle.URL == flatpakAssetURL(repo, rel.Tag, asset.Name) {
+							found = true
+							break
+						}
+					}
+					if !found { return fmt.Errorf("bundle URL is not an asset of the indexed release") }
+				}
+			}
 		}
 	}
-	return nil
+	for id, repo := range flatpakManifests {
+		if flatpakOwners[id] != repo { return fmt.Errorf("manifest without matching producer entry: %s", id) }
+	}
+	return reconcileFlatpak(fsys, root, flatpakOwners)
 }
 
 // targetVariant separates the distribution target from the package's build kind.
