@@ -27,7 +27,7 @@ func (githubSupplier) Release(ctx context.Context, repo, tag string) (ReleaseInf
 	if !repoPattern.MatchString(repo) {
 		return rel, fmt.Errorf("invalid repository %q", repo)
 	}
-	args := []string{"release", "view", "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets"}
+	args := []string{"release", "view", "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets,createdAt,publishedAt"}
 	if tag != "" {
 		args = append(args, "--", tag)
 	}
