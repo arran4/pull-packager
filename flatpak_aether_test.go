@@ -2,7 +2,10 @@
 package pullpackager
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -114,6 +117,82 @@ func TestFlatpakAssetSelectors(t *testing.T) {
 	} {
 		if _, _, err := selectFlatpakAssets(assets, selectors); err == nil {
 			t.Fatalf("accepted %v", selectors)
+		}
+	}
+}
+
+type flatpakFixtureSupplier struct {
+	info ReleaseInfo
+	data map[string][]byte
+}
+
+func (s flatpakFixtureSupplier) Release(_ context.Context, _, _ string) (ReleaseInfo, error) {
+	return s.info, nil
+}
+
+func (s flatpakFixtureSupplier) Download(_ context.Context, _, _, asset string, out io.Writer) error {
+	b, ok := s.data[asset]
+	if !ok {
+		return fmt.Errorf("missing asset %s", asset)
+	}
+	_, err := out.Write(b)
+	return err
+}
+
+func TestFlatpakProducerReceiver(t *testing.T) {
+	const repo, tag, id = "arran4/pull-packager", "v0.9.0", "io.github.arran4.PullPackager"
+	name := "pull-packager_0.9.0_linux_amd64.tar.gz"
+	config, err := os.ReadFile(".pull-packaging.txtar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := flatpakFixtureSupplier{
+		info: ReleaseInfo{Tag: tag, CreatedAt: "2026-12-11T00:00:00Z", Assets: []Asset{{Name: name, URL: flatpakAssetURL(repo, tag, name)}}},
+		data: map[string][]byte{name: []byte("fixture binary archive")},
+	}
+	producer := t.TempDir() + "/producer"
+	if err := release(context.Background(), s, fstest.MapFS{"config.txtar": {Data: config}}, repo, "config.txtar", tag, producer, false, "flatpak"); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []string{indexName, id + "-flatpak-app.json", id + "-flatpak-manifest.json"} {
+		raw, err := os.ReadFile(producer + "/" + entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.info.Assets = append(s.info.Assets, Asset{Name: entry})
+		s.data[entry] = raw
+	}
+	receiver := t.TempDir() + "/receiver"
+	input := fstest.MapFS{"config.txtar": {Data: []byte("-- sources.txt --\n" + repo + "\n")}, "aetherpak.yaml": {Data: []byte(`{"remote_name":"existing","apps":[]}`)}}
+	if err := pull(context.Background(), s, input, "config.txtar", "flatpak", receiver); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{flatpakEntryPath(id), flatpakManifestPath(id), "aetherpak.yaml"} {
+		b, err := os.ReadFile(receiver + "/" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !json.Valid(b) {
+			t.Fatalf("invalid JSON at %s", path)
+		}
+		input[path] = &fstest.MapFile{Data: b}
+	}
+	manifest := string(input[flatpakManifestPath(id)].Data)
+	if !strings.Contains(manifest, flatpakAssetURL(repo, tag, name)) || !strings.Contains(manifest, digest(s.data[name])) || !strings.Contains(manifest, "2026-12-11") || !strings.Contains(manifest, "0.9.0") {
+		t.Fatalf("incorrect staged manifest: %s", manifest)
+	}
+	configJSON := string(input["aetherpak.yaml"].Data)
+	if !strings.Contains(configJSON, "existing") || !strings.Contains(configJSON, flatpakManifestPath(id)) || !strings.Contains(configJSON, "master") || strings.Contains(configJSON, "aarch64") {
+		t.Fatalf("incorrect staged catalogue: %s", configJSON)
+	}
+	repeated := t.TempDir() + "/repeat"
+	if err := pull(context.Background(), s, input, "config.txtar", "flatpak", repeated); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{flatpakEntryPath(id), flatpakManifestPath(id), "aetherpak.yaml"} {
+		raw, err := os.ReadFile(repeated + "/" + path)
+		if err != nil || string(raw) != string(input[path].Data) {
+			t.Fatalf("non-idempotent receiver output %s: %v", path, err)
 		}
 	}
 }
