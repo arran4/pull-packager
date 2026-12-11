@@ -43,3 +43,24 @@ func TestNestedTemplateExtensions(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentityTemplateChains(t *testing.T) {
+	for _, tc := range []struct {
+		name, output, input, want string
+	}{
+		{"a.yaml.yaml.tmpl", "a.yaml", "# comment\nx: 1\n", "# comment\nx: 1\n"},
+		{"a.json.json.tmpl", "a.json", "{\"x\":1}", "{\"x\":1}"},
+		{"a.json.yaml.yaml.tmpl", "a.json", "x: 1\n", "{\n  \"x\": 1\n}\n"},
+		{"a.json.json.yaml.yaml.tmpl", "a.json", "x: 1\n", "{\n  \"x\": 1\n}\n"},
+	} {
+		files := map[string][]byte{tc.name: []byte(tc.input)}
+		selected, err := selectPackageTemplate(files, tc.output)
+		if err != nil || selected != tc.name {
+			t.Fatalf("select %q: %q %v", tc.name, selected, err)
+		}
+		got, err := renderPackageTemplate(selected, tc.output, files, TemplateData{})
+		if err != nil || string(got) != tc.want {
+			t.Fatalf("render %q: %q %v", tc.name, got, err)
+		}
+	}
+}

@@ -36,9 +36,18 @@ Omit targets to discover compatible binary targets automatically, or select them
 
 The output filename is the logical identity. Optional processing suffixes are interpreted from right to left: render the outermost `.tmpl` first, parse its intermediate representation, then serialize to the requested output format. The final destination does not gain the intermediate suffixes.
 
-| Template input | Processing order | Output |\n| --- | --- | --- |\n| `file.json.tmpl` | Go template → JSON text | `file.json` |\n| `file.json.yaml.tmpl` | Go template → YAML text → YAML parse → JSON marshal | `file.json` |\n| `file.yaml.tmpl` | Go template → YAML text | `file.yaml` |\n| `file.metainfo.xml.tmpl` | Go template → XML text | `file.metainfo.xml` |\n| `file.json.xml.tmpl` | Unsupported conversion | Error |\n| `file.yaml.json.tmpl` | Unsupported conversion | Error |\n| `file.json.yaml.yaml.tmpl` | Unsupported repeated conversion | Error |
+| Template input | Processing order | Output |
+| --- | --- | --- |
+| `file.json.tmpl` | Go template → JSON text | `file.json` |
+| `file.json.yaml.tmpl` | Go template → YAML text → YAML parse → JSON marshal | `file.json` |
+| `file.yaml.tmpl` | Go template → YAML text | `file.yaml` |
+| `file.metainfo.xml.tmpl` | Go template → XML text | `file.metainfo.xml` |
+| `file.json.xml.tmpl` | Unsupported conversion | Error |
+| `file.yaml.json.tmpl` | Unsupported conversion | Error |
+| `file.json.yaml.yaml.tmpl` | Render → YAML identity (no-op) → YAML-to-JSON | `file.json` |
+| `file.yaml.yaml.tmpl` | Render → YAML identity (no-op) | `file.yaml` |
 
-Only YAML-to-JSON conversion is currently implemented; this is not an arbitrary conversion matrix. Do not infer a conversion from dotted filename components, silently fall back to another format, or assume lossless interchange (comments, aliases, and YAML-only types are not JSON). Duplicate keys, multiple documents and non-JSON-representable values fail. Direct templates retain their rendered bytes. Provide at most one variant of each logical output. Quote string-valued numbers and versions; JSON-quoted template values are valid YAML scalars. JSON-producing targets can use the same conversion at their canonical prefixed override paths, not just Flatpak.
+Identity transformations preserve bytes without parsing or serializing; they can appear anywhere in a valid chain. Only YAML-to-JSON non-identity conversion is currently implemented; this is not an arbitrary conversion matrix. Do not infer a conversion from dotted filename components, silently fall back to another format, or assume lossless interchange (comments, aliases, and YAML-only types are not JSON). Duplicate keys, multiple documents and non-JSON-representable values fail. Direct templates retain their rendered bytes. Provide at most one variant of each logical output. Quote string-valued numbers and versions; JSON-quoted template values are valid YAML scalars. JSON-producing targets can use the same conversion at their canonical prefixed override paths, not just Flatpak.
 
 ## Flatpak example
 
