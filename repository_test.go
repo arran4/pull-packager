@@ -92,3 +92,30 @@ func TestRepositoryPublicationFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestFlatpakRepositoryPublication(t *testing.T) {
+	files, err := repositoryFiles(RepositoryTemplate{Target: "flatpak", Repository: "owner/flatpak-repo", Version: "v0.1.0", Publication: "create-pr", Schedule: "0 19 * * *", Sources: []string{"owner/app"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"aetherpak.yaml", "manifests/.gitkeep", "flatpak/apps/.gitkeep", ".github/workflows/pull.yml", "README.md"} {
+		if _, ok := files[path]; !ok {
+			t.Fatalf("missing %s", path)
+		}
+	}
+	if _, ok := files["bundles/.gitkeep"]; ok {
+		t.Fatal("obsolete bundle layout")
+	}
+	workflow := string(files[".github/workflows/pull.yml"])
+	for _, want := range []string{"arran4/pull-packager@v0.1.0", "version: v0.1.0", "target: flatpak", "publish-mode: create-pr", "aetherpak/actions/", "workflow-path: .github/workflows/pull.yml", "signing: gpg", "deploy: true"} {
+		if !strings.Contains(workflow, want) {
+			t.Fatalf("missing workflow setting %q", want)
+		}
+	}
+	if strings.Contains(string(files["README.md"]), "does not host package binaries") {
+		t.Fatal("recipe-only description on native Flatpak catalogue")
+	}
+	if !strings.Contains(string(files["aetherpak.yaml"]), "https://owner.github.io/flatpak-repo") {
+		t.Fatal("incorrect catalogue URL")
+	}
+}
