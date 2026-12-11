@@ -681,9 +681,13 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 			}
 			if f.Target == "flatpak" && strings.HasPrefix(f.Path, "flatpak/apps/") {
 				b, err := root.ReadFile(f.Path)
-				if err != nil { return err }
+				if err != nil {
+					return err
+				}
 				var entry flatpakEntry
-				if err = json.Unmarshal(b, &entry); err != nil { return err }
+				if err = json.Unmarshal(b, &entry); err != nil {
+					return err
+				}
 				for _, bundle := range entry.App.Bundles {
 					found := false
 					for _, asset := range rel.Assets {
@@ -692,13 +696,17 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 							break
 						}
 					}
-					if !found { return fmt.Errorf("bundle URL is not an asset of the indexed release") }
+					if !found {
+						return fmt.Errorf("bundle URL is not an asset of the indexed release")
+					}
 				}
 			}
 		}
 	}
 	for id, repo := range flatpakManifests {
-		if flatpakOwners[id] != repo { return fmt.Errorf("manifest without matching producer entry: %s", id) }
+		if flatpakOwners[id] != repo {
+			return fmt.Errorf("manifest without matching producer entry: %s", id)
+		}
 	}
 	return reconcileFlatpak(fsys, root, flatpakOwners)
 }
