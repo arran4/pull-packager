@@ -5,6 +5,4 @@ Templates and examples: https://github.com/arran4/pull-packager/tree/main/defaul
 
 Producer example: select package targets; override target templates as needed.
 -- config.json --
-{
-  "targets": {"cask": {"type": "binary"}, "scoop": {"type": "binary"}}
-}
+{}

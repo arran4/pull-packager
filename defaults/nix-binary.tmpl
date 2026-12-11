@@ -1,0 +1,16 @@
+{ stdenvNoCC, fetchurl }:
+let
+  assets = {
+{{range .Assets}}    {{if eq .Arch "intel"}}x86_64-linux{{else}}aarch64-linux{{end}} = { url = {{json .URL}}; sha256 = {{json .SHA256}}; };
+{{end}}  };
+in stdenvNoCC.mkDerivation {
+  pname = {{json .Target.ID}};
+  version = {{json .Version}};
+  src = fetchurl assets.${stdenvNoCC.hostPlatform.system};
+  sourceRoot = ".";
+  dontBuild = true;
+  installPhase = ''
+    mkdir -p "$out/bin"
+    install -m755 {{ .Target.Binary }} "$out/bin/{{ .Target.Binary }}"
+  '';
+}
