@@ -11,9 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
-	"os/exec"
 	"path"
 	"regexp"
 	"sort"
@@ -46,15 +44,6 @@ type ReleaseInfo struct {
 
 //go:embed defaults/*
 var defaults embed.FS
-
-type repositoryInfo struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Homepage    string `json:"homepage"`
-	License     struct {
-		SPDXID string `json:"spdx_id"`
-	} `json:"license"`
-}
 
 type Config struct {
 	Version     int               `json:"version"`
@@ -92,36 +81,6 @@ type Index struct {
 	Files      []File `json:"files"`
 }
 
-func gh(ctx context.Context, out io.Writer, args ...string) error {
-	cmd := exec.CommandContext(ctx, "gh", args...)
-	cmd.Stdout, cmd.Stderr = out, os.Stderr
-	return cmd.Run()
-}
-func readRelease(ctx context.Context, repo, tag string) (ReleaseInfo, error) {
-	var out bytes.Buffer
-	var rel ReleaseInfo
-	if !repoPattern.MatchString(repo) {
-		return rel, fmt.Errorf("invalid repository %q", repo)
-	}
-	args := []string{"release", "view", "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets"}
-	if tag != "" {
-		args = append(args, "--", tag)
-	}
-	if err := gh(ctx, &out, args...); err != nil {
-		return rel, err
-	}
-	err := json.Unmarshal(out.Bytes(), &rel)
-	for i := range rel.Assets {
-		rel.Assets[i].URL = "https://github.com/" + repo + "/releases/download/" + url.PathEscape(rel.Tag) + "/" + url.PathEscape(rel.Assets[i].Name)
-	}
-	return rel, err
-}
-func download(ctx context.Context, repo, tag, name string, out io.Writer) error {
-	if !namePattern.MatchString(name) {
-		return fmt.Errorf("invalid asset name %q", name)
-	}
-	return gh(ctx, out, "release", "download", "--repo", repo, "--pattern", name, "--output", "-", "--", tag)
-}
 func digest(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 func load(fsys fs.FS, filename string) (map[string][]byte, error) {
 	raw, err := fs.ReadFile(fsys, filename)
@@ -313,9 +272,9 @@ func openOutput(output string) (*os.Root, error) {
 //	upload: --upload
 //	targets: --targets Comma-separated target selection; empty uses configuration or automatic defaults
 func Release(config, tag, output string, upload bool, targets string) error {
-	return release(context.Background(), os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets)
+	return release(context.Background(), githubSupplier{}, os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets)
 }
-func release(ctx context.Context, fsys fs.FS, repo, config, tag, output string, upload bool, targets string) error {
+func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, tag, output string, upload bool, targets string) error {
 	files, err := load(fsys, config)
 	if err != nil && !os.IsNotExist(err) {
 		return err
@@ -324,36 +283,11 @@ func release(ctx context.Context, fsys fs.FS, repo, config, tag, output string, 
 	if err != nil {
 		return err
 	}
-	if !repoPattern.MatchString(repo) {
-		return fmt.Errorf("invalid repository %q", repo)
-	}
-	if c.Name == "" || c.Description == "" || c.Homepage == "" || c.License == "" {
-		var buf bytes.Buffer
-		if err := gh(ctx, &buf, "api", "repos/"+repo); err != nil {
-			return err
-		}
-		var info repositoryInfo
-		if err := json.Unmarshal(buf.Bytes(), &info); err != nil {
-			return err
-		}
-		if c.Name == "" {
-			c.Name = info.Name
-		}
-		if c.Description == "" {
-			c.Description = info.Description
-		}
-		if c.Homepage == "" {
-			c.Homepage = info.Homepage
-		}
-		if c.License == "" && info.License.SPDXID != "NOASSERTION" && info.License.SPDXID != "OTHER" {
-			c.License = info.License.SPDXID
-		}
+	if err := resolveMetadata(ctx, supplier, repo, &c); err != nil {
+		return err
 	}
 	if c.Name == "" {
 		c.Name = path.Base(repo)
-	}
-	if c.Homepage == "" {
-		c.Homepage = "https://github.com/" + repo
 	}
 	if !namePattern.MatchString(c.Name) {
 		return fmt.Errorf("invalid application name")
@@ -367,9 +301,15 @@ func release(ctx context.Context, fsys fs.FS, repo, config, tag, output string, 
 	if tag == "" {
 		return fmt.Errorf("release tag required")
 	}
-	rel, err := readRelease(ctx, repo, tag)
+	rel, err := supplier.Release(ctx, repo, tag)
 	if err != nil {
 		return err
+	}
+	if c.License == "" {
+		c.License, err = resolveLicense(ctx, supplier, repo, rel.Tag)
+		if err != nil {
+			return err
+		}
 	}
 	if upload && !rel.Draft {
 		return fmt.Errorf("initial uploader requires a draft release; publish after uploading")
@@ -481,7 +421,7 @@ func release(ctx context.Context, fsys fs.FS, repo, config, tag, output string, 
 			}
 			if hashes[a.Name] == "" {
 				h := sha256.New()
-				if err = download(ctx, repo, rel.Tag, a.Name, h); err != nil {
+				if err = supplier.Download(ctx, repo, rel.Tag, a.Name, h); err != nil {
 					return err
 				}
 				hashes[a.Name] = hex.EncodeToString(h.Sum(nil))
@@ -576,15 +516,19 @@ func release(ctx context.Context, fsys fs.FS, repo, config, tag, output string, 
 	if !upload {
 		return nil
 	}
+	uploader, ok := supplier.(AssetUploader)
+	if !ok {
+		return fmt.Errorf("supplier does not support release uploads")
+	}
 	for _, f := range index.Files {
 		if f.Target == "flatpak" {
 			continue
 		}
-		if err = gh(ctx, os.Stdout, "release", "upload", rel.Tag, path.Join(output, f.Asset), "--repo", repo); err != nil {
+		if err = uploader.Upload(ctx, repo, rel.Tag, path.Join(output, f.Asset)); err != nil {
 			return err
 		}
 	}
-	return gh(ctx, os.Stdout, "release", "upload", rel.Tag, path.Join(output, indexName), "--repo", repo)
+	return uploader.Upload(ctx, repo, rel.Tag, path.Join(output, indexName))
 }
 
 func permitted(target, p string) bool {
@@ -600,9 +544,9 @@ func permitted(target, p string) bool {
 //	target: --target (required)
 //	output: --output (default: "candidate")
 func Pull(config, target, output string) error {
-	return pull(context.Background(), os.DirFS("."), config, target, output)
+	return pull(context.Background(), githubSupplier{}, os.DirFS("."), config, target, output)
 }
-func pull(ctx context.Context, fsys fs.FS, config, target, output string) error {
+func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, output string) error {
 	files, err := load(fsys, config)
 	if err != nil {
 		return err
@@ -622,7 +566,7 @@ func pull(ctx context.Context, fsys fs.FS, config, target, output string) error 
 		if repo == "" || strings.HasPrefix(repo, "#") {
 			continue
 		}
-		rel, err := readRelease(ctx, repo, "")
+		rel, err := supplier.Release(ctx, repo, "")
 		if err != nil {
 			return err
 		}
@@ -633,7 +577,7 @@ func pull(ctx context.Context, fsys fs.FS, config, target, output string) error 
 			continue
 		}
 		var buf bytes.Buffer
-		if err = download(ctx, repo, rel.Tag, indexName, &buf); err != nil {
+		if err = supplier.Download(ctx, repo, rel.Tag, indexName, &buf); err != nil {
 			return err
 		}
 		if buf.Len() > 1024*1024 {
@@ -668,7 +612,7 @@ func pull(ctx context.Context, fsys fs.FS, config, target, output string) error 
 			if err != nil {
 				return err
 			}
-			err = download(ctx, repo, rel.Tag, f.Asset, io.MultiWriter(out, h))
+			err = supplier.Download(ctx, repo, rel.Tag, f.Asset, io.MultiWriter(out, h))
 			closeErr := out.Close()
 			if err != nil {
 				return err
