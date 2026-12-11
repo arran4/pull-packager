@@ -308,6 +308,14 @@ func reconcileFlatpak(fsys fs.FS, root *os.Root, owners map[string]string) error
 			if err != nil {
 				return err
 			}
+			var fields map[string]json.RawMessage
+			if err = json.Unmarshal(v, &fields); err != nil {
+				return err
+			}
+			v, err = json.Marshal(fields)
+			if err != nil {
+				return err
+			}
 			apps = append(apps, v)
 		}
 	}
