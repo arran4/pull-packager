@@ -36,6 +36,27 @@ This example assumes a tag-triggered workflow: the application release tag defau
 
 Omit targets to discover compatible binary targets automatically, or select them with the Action targets input. A binary recipe is distinct from a source recipe: use the target-binary.tmpl override for binaries. Generic source packaging is not yet available; Gentoo source ebuild generation is explicit and requires an application-specific template. See the [configuration reference](../reference/) and [producer Action inputs](../reference/#producer-action-release).
 
+## How to declare native dependencies
+
+If your executable invokes GitHub CLI at runtime, give each target the dependency name used by its ecosystem:
+
+~~~text
+Application packaging configuration.
+-- config.json --
+{
+  "targets": {
+    "cask-binary": {"dependencies": ["gh"]},
+    "scoop-binary": {"dependencies": ["gh"]},
+    "arch-binary": {"dependencies": ["github-cli"]},
+    "nix-binary": {"dependencies": ["gh"]}
+  }
+}
+~~~
+
+Dependencies are additive, not a translation layer. Nix wraps the executable so the named tools are available in PATH. Gentoo uses category/package atoms, e.g. `dev-util/github-cli`; versioned or conditional expressions use `runtime-dependencies`. Flatpak runtime dependencies belong in the manifest. See [native runtime dependencies](../reference/#native-runtime-dependencies).
+
+**Did you know?** A target-specific TXTAR configuration member can opt in to a target and override common settings without duplicating all metadata. See the [configuration reference](../reference/) for precedence and reset semantics.
+
 ## Template extension chains
 
 The output filename is the logical identity. Optional processing suffixes are interpreted from right to left: render the outermost `.tmpl` first, parse its intermediate representation, then serialize to the requested output format. The final destination does not gain the intermediate suffixes.
@@ -52,6 +73,27 @@ The output filename is the logical identity. Optional processing suffixes are in
 | `file.yaml.yaml.tmpl` | Render → YAML identity (no-op) | `file.yaml` |
 
 Identity transformations preserve bytes without parsing or serializing; they can appear anywhere in a valid chain. Only YAML-to-JSON non-identity conversion is currently implemented; this is not an arbitrary conversion matrix. Do not infer a conversion from dotted filename components, silently fall back to another format, or assume lossless interchange (comments, aliases, and YAML-only types are not JSON). Duplicate keys, multiple documents and non-JSON-representable values fail. Direct templates retain their rendered bytes. Provide at most one variant of each logical output. Quote string-valued numbers and versions; JSON-quoted template values are valid YAML scalars. JSON-producing targets can use the same conversion at their canonical prefixed override paths, not just Flatpak.
+
+## Flatpak: existing bundles and archive-based manifests
+
+Flatpak is opt-in even for Flutter applications. The app ID, runtime, permissions and architecture must be deliberate. For existing public GitHub release bundles:
+
+~~~text
+-- config.json --
+{
+  "targets": {
+    "flatpak": {
+      "id": "io.github.example.App",
+      "branch": "stable",
+      "assets": ["app_x86_64.flatpak", "app_aarch64.flatpak"]
+    }
+  }
+}
+~~~
+
+The release index references small JSON records containing the original bundle URLs and SHA-256 checksums. For binary archives instead, add the TXTAR member `flatpak-binary/manifest.json.tmpl` (use the normal Go template data, including asset URLs and checksums). If assets are omitted, conventional Linux tar.gz assets are selected; unknown or duplicate architectures fail. For archives that omit an architecture in the filename, use explicit unique per-architecture globs, for example `"flatpak-assets": {"x86_64": "flutter_google_datastore-*-linux.zip"}`. This is an explicit architecture declaration, not an inference; native build and install tests must verify it. This is mutually exclusive with `asset` and `assets`. Use `.Version` and `.ReleaseDate` in AppStream release metadata; `.ReleaseDate` is the upstream published (or draft creation) UTC date. The rendered manifest must declare app-id, runtime, runtime-version, SDK and modules. AetherPak performs the native build or downloads the bundles itself.
+
+See the [receiver guide](../receiver/#flatpak-with-aetherpak) for ownership, staging and publication.
 
 ## Flatpak example
 
