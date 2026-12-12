@@ -36,6 +36,7 @@ func applyTargetOverlays(c *Config, files map[string][]byte) error {
 	// null are not collapsed by omitempty before overlaying.
 	var common struct {
 		Targets map[string]json.RawMessage `json:"targets"`
+		Groups  []targetGroup              `json:"target-groups"`
 	}
 	if raw, ok := files["config.json"]; ok {
 		if err := json.Unmarshal(raw, &common); err != nil {
@@ -44,6 +45,12 @@ func applyTargetOverlays(c *Config, files map[string][]byte) error {
 	}
 	if c.Targets == nil {
 		c.Targets = map[string]Target{}
+	}
+	if common.Targets == nil {
+		common.Targets = map[string]json.RawMessage{}
+	}
+	if err := applyTargetGroups(c, common.Targets, common.Groups); err != nil {
+		return err
 	}
 	var names []string
 	for name := range files {

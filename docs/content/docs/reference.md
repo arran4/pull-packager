@@ -177,3 +177,32 @@ Omitted fields inherit; explicit values replace the whole field (including lists
 ### Gentoo ARM variant preference
 
 For Gentoo binary targets only, a single ARM32 archive is selected automatically. Multiple ARM32 archives are an error unless an explicit GOARM variant (`armv5`, `armv6`, or `armv7`) is selected. Set `"arm-variant": "armv7"` on an ebuild binary target to choose an available variant matching your overlay policy, or `"arm-variant": "ignore"` to deliberately omit ARM32 assets (ARM64 and other architectures remain eligible). This option cannot be combined with explicit asset selection. Distinct archive families remain ambiguous and require explicit assets. ARM64 is independent. The archive verifier checks ELF architecture, not the exact instruction-set baseline. Other ecosystems have their own architecture and ABI policies.
+
+### Shared target groups
+
+Use `target-groups` in `config.json` to share defaults across explicitly selected targets without template variables or OS inference. For example:
+
+```json
+{
+  "name": "mlocate_explorer",
+  "license": "BSD-3-Clause",
+  "target-groups": [
+    {
+      "targets": ["scoop", "winget", "chocolatey"],
+      "defaults": {
+        "name": "mlocate Explorer",
+        "description": "Browse and search mlocate databases",
+        "binary": "mlocate_explorer",
+        "platform-assets": {"windows/x86_64": "mlocate_explorer-windows.zip"}
+      }
+    }
+  ],
+  "targets": {
+    "scoop": {"id": "mlocate-explorer"},
+    "winget": {"id": "arran4.mlocate-explorer"},
+    "chocolatey": {"id": "mlocate-explorer"}
+  }
+}
+```
+
+Group membership explicitly enables its targets and disables automatic target selection. The ordinary `targets` map may add other targets (e.g. Flatpak). Group defaults are overridden by `targets` entries, then by target-specific TXTAR fragments. A field is replaced as a whole: omitted inherits; null clears; empty arrays/maps replace. Canonical aliases cannot belong to more than one group. Unknown default fields and targets are rejected. CLI selection remains authoritative. This is declarative config inheritance, not an executable template language; no release-tool-specific assumptions are made.
