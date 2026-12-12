@@ -50,6 +50,12 @@ reject() {
 reject env VERIFICATION_RESULT=failure
 reject env VERIFIED_BASE=0000000000000000000000000000000000000000
 reject env PUBLICATION_MODE=commit
+advanced=$(git -c user.name=test -c user.email=test@example.invalid commit-tree \
+  "$VERIFIED_BASE^{tree}" -p "$VERIFIED_BASE" -m 'Advance default branch after verification')
+git push -q origin "$advanced:refs/heads/main"
+reject env
+test "$(git --git-dir="$test_dir/remote.git" rev-parse main)" = "$advanced"
+git --git-dir="$test_dir/remote.git" update-ref refs/heads/main "$VERIFIED_BASE" "$advanced"
 printf 'changed auxiliary\n' > "$OUTPUT/$pkg/files/local.patch"
 reject env
 cp "$pkg/files/local.patch" "$OUTPUT/$pkg/files/local.patch"

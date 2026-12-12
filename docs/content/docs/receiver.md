@@ -72,7 +72,8 @@ For review publication, set `mode: publish`, `target: ebuild`,
 `publish-mode: create-pr`, `verification-result: success` and
 `verified-base` to the verified overlay commit. The publishing job uses the
 default branch and needs permission to push the review branch and open a pull
-request. It copies new ebuilds and changed Manifests. Existing package files
+request. If the remote default branch advances after verification, stage and
+verify again against its new commit. Publication copies new ebuilds and changed Manifests. Existing package files
 included for validation must match the checkout. Apply this flow first in a
 disposable overlay before deploying it for `app-misc/pull-packager-bin`.
 
