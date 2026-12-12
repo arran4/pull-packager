@@ -1,0 +1,25 @@
+project_name: app
+archives:
+  - files:
+      - src: app.1
+        dst: first
+      - src: app.1
+        dst: second
+      - src: app.1
+        dst: first
+      - src: ../unsafe.1
+        dst: man
+      - src: ignored.1
+        dst: ../outside
+      - src: example.1
+        dst: man
+nfpms:
+  - contents:
+      - src: app.1
+        dst: /usr/share/man/man1/app.1
+      - src: ../unsafe.1
+        dst: /usr/share/man/man1/unsafe.1
+      - src: ignored.1
+        dst: /usr/share/man/man1/ignored.1
+      - src: example.1
+        dst: /usr/share/man/man1/example.1
