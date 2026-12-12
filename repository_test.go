@@ -46,7 +46,6 @@ func TestHydrateRepository(t *testing.T) {
 					catalogue,
 					"jq -e 'if type == \"array\" then true elif type == \"object\" then (.packages | type == \"array\") else false end'",
 					"branches: [main]",
-					"pull_request:",
 					"workflow_dispatch:",
 					"workflow_run:",
 					"workflows: ['Pull packages']",
@@ -64,7 +63,7 @@ func TestHydrateRepository(t *testing.T) {
 						t.Errorf("catalogue workflow missing %q", want)
 					}
 				}
-				if strings.Contains(string(pages), "test/**") || strings.Contains(string(pages), "branches: [main,") {
+				if strings.Contains(string(pages), "pull_request:") || strings.Contains(string(pages), "test/**") || strings.Contains(string(pages), "branches: [main,") {
 					t.Fatal("temporary test branch triggers must not appear in generated workflows")
 				}
 				if strings.Contains(string(pages), "[[%") {
