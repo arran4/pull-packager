@@ -67,6 +67,12 @@ func DecodeFilename(groupedWordMap map[string][]*GroupedFilenamePartMeaning, fil
 			for _, meaning := range meanings {
 				keyLen := len(meaning.Key)
 				if i+keyLen <= length && meaning.Match(filename[i:i+keyLen]) {
+					// Suffix tokens must be actual dot-delimited extensions, not
+					// prefixes of project names (txtar, md2png, shineyshot).
+					end := i + keyLen
+					if meaning.SuffixOnly && (i == 0 || filename[i-1] != '.' || (end < length && filename[end] != '.')) {
+						continue
+					}
 					// A manual-page section is an actual suffix, not a component
 					// of a semantic version or an architecture name.
 					if meaning.ManualPage != 0 && !manualPageTail(filename[i+keyLen:]) {
