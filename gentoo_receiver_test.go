@@ -103,7 +103,7 @@ func TestGentooReceiverTXTAR(t *testing.T) {
 			pull := func(version string, recipes map[string][]byte, wantErr bool) fs.FS {
 				t.Helper()
 				output := filepath.Join(t.TempDir(), "candidate")
-				err := pullGentoo(ctx, newReceiverFixture(t, sources[0], version, recipes), base, sources, output, fetcher)
+				err := pullGentoo(ctx, newReceiverFixture(t, sources[0], version, recipes), base, sources, output, fetcher, nil)
 				if (err != nil) != wantErr {
 					t.Fatalf("pull %s: %v (expected error %v)", version, err, wantErr)
 				}
@@ -175,4 +175,33 @@ func assertNoReceiverFiles(t *testing.T, staged fs.FS) {
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("expected empty candidate, got %v, %v", entries, err)
 	}
+}
+
+func TestGentooReceiverOwnership(t *testing.T) {
+	const pkg = "app-misc/tool-bin"
+	fixture, err := load(os.DirFS("."), "testdata/gentoo-receiver.txtar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := []string{"example/tool", "other/tool"}
+	owners, err := gentooReceiverOwners(fixture, sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := fstest.MapFS{"metadata/layout.conf": {Data: []byte("thin-manifests = true\n")}}
+	output := filepath.Join(t.TempDir(), "candidate")
+	other := newReceiverFixture(t, "other/tool", "1.0", map[string][]byte{pkg: fixture["ebuild/binary"]})
+	err = pullGentoo(context.Background(), other, base, []string{"other/tool"}, output, nil, owners)
+	if err == nil || !strings.Contains(err.Error(), "is owned by EXAMPLE/tool") {
+		t.Fatalf("unexpected result: %v", err)
+	}
+	assertNoReceiverFiles(t, os.DirFS(output))
+
+	// A binary pin neither authorizes nor enqueues the unsuffixed source recipe.
+	owner := newReceiverFixture(t, "example/tool", "1.0", map[string][]byte{"app-misc/tool": fixture["ebuild/source"]})
+	output = filepath.Join(t.TempDir(), "candidate")
+	if err := pullGentoo(context.Background(), owner, base, []string{"example/tool"}, output, nil, owners); err != nil {
+		t.Fatal(err)
+	}
+	assertNoReceiverFiles(t, os.DirFS(output))
 }

@@ -21,7 +21,7 @@ type gentooReceiverCandidate struct {
 	file      File
 }
 
-func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher) error {
+func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string) error {
 	root, err := openOutput(output)
 	if err != nil {
 		return err
@@ -49,6 +49,16 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 				continue
 			}
 			pkg := path.Dir(file.Path)
+			if owners != nil {
+				owner, selected := owners[pkg]
+				if !selected {
+					continue
+				}
+				if !strings.EqualFold(owner, repo) {
+					failures = append(failures, fmt.Errorf("%s: %s is owned by %s", repo, pkg, owner))
+					continue
+				}
+			}
 			if len(candidates[pkg]) == 0 {
 				packages = append(packages, pkg)
 			}
@@ -73,6 +83,40 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// gentooReceiverOwners returns nil for a receiver using the trusted source
+// list alone and a package allowlist when the optional TXTAR member is present.
+func gentooReceiverOwners(config map[string][]byte, sources []string) (map[string]string, error) {
+	const name = "gentoo-packages.txt"
+	body, ok := config[name]
+	if !ok {
+		return nil, nil
+	}
+	owners := map[string]string{}
+	for i, line := range strings.Split(string(body), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("%s:%d: expected category/package and owner/repository", name, i+1)
+		}
+		pkg, owner := fields[0], fields[1]
+		category, pn, found := strings.Cut(pkg, "/")
+		if !found || !validGentooIdentity(category, pn) {
+			return nil, fmt.Errorf("%s:%d: invalid Gentoo package %q", name, i+1, pkg)
+		}
+		if !slices.ContainsFunc(sources, func(repo string) bool { return strings.EqualFold(repo, owner) }) {
+			return nil, fmt.Errorf("%s:%d: %s is missing from receiver sources", name, i+1, owner)
+		}
+		if _, exists := owners[pkg]; exists {
+			return nil, fmt.Errorf("%s:%d: duplicate owner for %s", name, i+1, pkg)
+		}
+		owners[pkg] = owner
+	}
+	return owners, nil
 }
 
 func receiverGentooLayout(base fs.FS) (*g2.LayoutConf, error) {

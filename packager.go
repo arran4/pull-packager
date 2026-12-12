@@ -778,7 +778,11 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 		return err
 	}
 	if target == "ebuild" {
-		return pullGentoo(ctx, supplier, fsys, sources, output, g2.DefaultManifestFetcher{})
+		owners, err := gentooReceiverOwners(files, sources)
+		if err != nil {
+			return err
+		}
+		return pullGentoo(ctx, supplier, fsys, sources, output, g2.DefaultManifestFetcher{}, owners)
 	}
 	root, err := openOutput(output)
 	if err != nil {

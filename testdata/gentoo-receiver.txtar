@@ -26,3 +26,6 @@ preserve this file
 -- invalid --
 EAPI=8
 src_install() {
+-- gentoo-packages.txt --
+# Binary stays pinned even if its producer skips a release.
+app-misc/tool-bin EXAMPLE/tool

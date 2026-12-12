@@ -73,3 +73,16 @@ default branch and needs permission to push the review branch and open a pull
 request. It copies new ebuilds and changed Manifests. Existing package files
 included for validation must match the checkout. Apply this flow first in a
 disposable overlay before deploying it for `app-misc/pull-packager-bin`.
+
+To limit a Gentoo receiver to specific package directories, add a
+`gentoo-packages.txt` member to its TXTAR configuration. Each line pairs a
+Gentoo package with a producer already in the source list. A producer can own
+both variants by listing both directories on separate lines. The following
+configuration selects only the first planned production package.
+
+```text
+-- sources.txt --
+https://github.com/arran4/pull-packager
+-- gentoo-packages.txt --
+app-misc/pull-packager-bin arran4/pull-packager
+```
