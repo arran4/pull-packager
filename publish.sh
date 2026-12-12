@@ -99,7 +99,27 @@ if [[ "$PUBLICATION_MODE" == create-pr ]]; then
   if [[ -n "$existing" ]]; then
     gh pr edit "$existing" --title "Update $TARGET packages" --body-file "$notes"
   else
-    gh pr create --head "$branch" --base "$base" --title "Update $TARGET packages" --body-file "$notes"
+    if gh pr create --head "$branch" --base "$base" --title "Update $TARGET packages" --body-file "$notes"; then
+      exit 0
+    else
+      status=$?
+      # Only undo a branch created by this attempt, and only if GitHub can
+      # confirm that no PR was created despite the failed command.
+      if [[ -z "$remote_sha" ]]; then
+        if known=$(gh pr list --state all --head "$branch" --base "$base" --json url --jq '.[0].url // ""'); then
+          if [[ -z "$known" ]]; then
+            pushed_sha=$(git rev-parse HEAD)
+            if git push --force-with-lease="refs/heads/$branch:$pushed_sha" origin ":refs/heads/$branch"; then
+              echo "Removed newly created review branch after PR creation failed." >&2
+            else
+              echo "Review branch changed; leaving it untouched for manual recovery." >&2
+            fi
+          fi
+        fi
+      fi
+      echo "Could not create package review PR; check Actions PR permissions and the review branch." >&2
+      exit "$status"
+    fi
   fi
   exit 0
 fi

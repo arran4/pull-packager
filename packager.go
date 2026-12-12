@@ -69,6 +69,7 @@ type Target struct {
 	IUSE                string            `json:"iuse,omitempty"`
 	BuildDependencies   string            `json:"build-dependencies,omitempty"`
 	CompileDependencies string            `json:"compile-dependencies,omitempty"`
+	Bindir              string            `json:"bindir,omitempty"`
 	Dobin               []string          `json:"dobin,omitempty"`
 	Dosbin              []string          `json:"dosbin,omitempty"`
 	Dodoc               []string          `json:"dodoc,omitempty"`
@@ -90,6 +91,7 @@ type Target struct {
 	Category            string            `json:"category"`
 	Filename            string            `json:"filename"`
 	Branch              string            `json:"branch"`
+	ArchiveID           string            `json:"archive-id,omitempty"`
 	FlatpakAssets       map[string]string `json:"flatpak-assets,omitempty"`
 }
 type TemplateData struct {
@@ -437,9 +439,18 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return e
 		}
 		cfg.Type = kind
+		targetRel := rel
 		if kind == "binary" {
-			if e := resolveBinaries(hints, c.Name, &cfg); e != nil {
+			selectedHints, selectedAssets, e := selectGoReleaserArchive(hints, c.Name, cfg, rel.Assets)
+			if e != nil {
 				return fmt.Errorf("%s: %w", target, e)
+			}
+			targetRel.Assets = selectedAssets
+			if e := resolveBinaries(selectedHints, c.Name, &cfg); e != nil {
+				return fmt.Errorf("%s: %w", target, e)
+			}
+			if target == "ebuild" && len(files["ebuild-binary/ebuild.tmpl"]) == 0 && len(files["ebuild-binary.tmpl"]) == 0 {
+				applyGoReleaserDocumentation(selectedHints, c.Name, &cfg)
 			}
 			if target == "flatpak" && len(cfg.BinaryNames()) != 1 {
 				return fmt.Errorf("flatpak requires an explicit command for multi-binary archives")
@@ -451,7 +462,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		metadata := targetMetadata(c, cfg)
 		if target == "ebuild" {
-			f, data, err := gentooRecipe(ctx, supplier, repo, rel, metadata, cfg, files, hashes)
+			f, data, err := gentooRecipe(ctx, supplier, repo, targetRel, metadata, cfg, files, hashes)
 			if err != nil {
 				return err
 			}
@@ -509,15 +520,15 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		if len(names) == 0 {
 			if target == "flatpak" && flatpakTemplate != "" {
-				names = candidateAssets(rel.Assets, "arch", "binary")
+				names = candidateAssets(targetRel.Assets, "arch", "binary")
 				if len(names) == 0 {
 					return fmt.Errorf("flatpak manifest requires Linux release assets")
 				}
 			} else if cfg.Type == "binary" {
-				names = candidateAssets(rel.Assets, target, cfg.Type)
+				names = candidateAssets(targetRel.Assets, target, cfg.Type)
 			}
 			if len(names) == 0 {
-				n, e := inferAsset(rel.Assets, target)
+				n, e := inferAsset(targetRel.Assets, target)
 				if e != nil {
 					return e
 				}

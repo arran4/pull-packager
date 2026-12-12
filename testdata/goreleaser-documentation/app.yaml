@@ -1,0 +1,14 @@
+project_name: app
+builds:
+  - id: app
+    binary: app
+archives:
+  - files:
+      - README.md
+      - app.1
+nfpms:
+  - contents:
+      - src: README.md
+        dst: /usr/share/doc/app/README.md
+      - src: app.1
+        dst: /usr/share/man/man1/app.1
