@@ -92,6 +92,7 @@ type Target struct {
 	Branch              string            `json:"branch"`
 	ArchiveID           string            `json:"archive-id,omitempty"`
 	FlatpakAssets       map[string]string `json:"flatpak-assets,omitempty"`
+	PlatformAssets      map[string]string `json:"platform-assets,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
@@ -502,6 +503,16 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		names := cfg.Assets
 		var explicitFlatpakPlatforms map[string]string
+		var explicitPlatforms map[string]Asset
+		if len(cfg.PlatformAssets) != 0 {
+			if target == "flatpak" || cfg.Type != "binary" || len(names) != 0 || cfg.Asset != "" || len(cfg.FlatpakAssets) != 0 {
+				return fmt.Errorf("platform-assets requires a non-Flatpak binary target and is mutually exclusive with other selectors")
+			}
+			names, explicitPlatforms, err = selectPlatformAssets(targetRel.Assets, cfg.PlatformAssets, target)
+			if err != nil {
+				return err
+			}
+		}
 		if len(cfg.FlatpakAssets) != 0 {
 			if target != "flatpak" || len(names) != 0 || cfg.Asset != "" {
 				return fmt.Errorf("flatpak-assets requires Flatpak and is mutually exclusive with asset/assets")
@@ -546,6 +557,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 				return e
 			}
 			a = platform(a)
+			if declared, ok := explicitPlatforms[a.Name]; ok {
+				a.OS, a.Arch = declared.OS, declared.Arch
+			}
 			if arch, ok := explicitFlatpakPlatforms[a.Name]; ok {
 				if a.OS != "" && a.OS != "linux" {
 					return fmt.Errorf("Flatpak asset %s is not Linux", a.Name)
