@@ -3,10 +3,8 @@ package pullpackager
 
 import (
 	_ "embed"
-	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 )
 
 //go:embed skills/pull-packager/SKILL.md
@@ -34,26 +32,10 @@ func exportSkill(w io.Writer, output string) error {
 		_, err := w.Write(agentSkill)
 		return err
 	}
-	// Mkdir is exclusive: never modify an existing directory or symlink.
-	if err := os.Mkdir(output, 0755); err != nil {
-		return fmt.Errorf("create new skill directory: %w", err)
-	}
-	root, err := os.OpenRoot(output)
+	root, err := openOutput(output)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	f, err := root.OpenFile("SKILL.md", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-	if err != nil {
-		return err
-	}
-	_, writeErr := f.Write(agentSkill)
-	closeErr := f.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	if closeErr != nil {
-		return fmt.Errorf("close %s: %w", filepath.Join(output, "SKILL.md"), closeErr)
-	}
-	return nil
+	return writeOutput(root, "SKILL.md", agentSkill)
 }
