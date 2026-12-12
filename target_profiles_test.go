@@ -5,10 +5,10 @@ import "testing"
 
 func TestNamedTargetProfiles(t *testing.T) {
 	c, err := readConfig(map[string][]byte{
-		"config.json":           []byte(`{"profiles":{"windows":{"id":"app","binary":"app","dependencies":["one"],"platform-assets":{"windows/x86_64":"*.zip"}}},"targets":{"scoop":{"extends":"windows","dependencies":[]},"winget":{"extends":"windows","id":"owner.app"}}}`),
-		"profiles/portable.json":[]byte(`{"binary":"portable","dependencies":["two"]}`),
-		"winget-config.json":    []byte(`{"extends":"portable","dependencies":null}`),
-		"chocolatey-config.json":[]byte(`{"extends":"windows"}`),
+		"config.json":            []byte(`{"profiles":{"windows":{"id":"app","binary":"app","dependencies":["one"],"platform-assets":{"windows/x86_64":"*.zip"}}},"targets":{"scoop":{"extends":"windows","dependencies":[]},"winget":{"extends":"windows","id":"owner.app"}}}`),
+		"profiles/portable.json": []byte(`{"binary":"portable","dependencies":["two"]}`),
+		"winget-config.json":     []byte(`{"extends":"portable","dependencies":null}`),
+		"chocolatey-config.json": []byte(`{"extends":"windows"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
