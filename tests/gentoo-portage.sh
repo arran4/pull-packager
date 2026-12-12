@@ -45,11 +45,14 @@ else
   sed -i 's/thin-manifests = true/thin-manifests = false/' "$overlay/metadata/layout.conf"
   src="$RUNNER_TEMP/source"
   mkdir -p "$src/pull-packager-source-smoke-1.0.0"
-  printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("source smoke"); return 0; }' > "$src/pull-packager-source-smoke-1.0.0/main.c"
+  printf '%s\n' '#include <stdio.h>' '#ifdef SMOKE_REVISION' '#define SMOKE_OUTPUT "source smoke revision"' '#else' '#define SMOKE_OUTPUT "source smoke"' '#endif' 'int main(void) { puts(SMOKE_OUTPUT); return 0; }' > "$src/pull-packager-source-smoke-1.0.0/main.c"
   cat > "$src/pull-packager-source-smoke-1.0.0/CMakeLists.txt" <<'CMAKE'
 cmake_minimum_required(VERSION 3.20)
 project(pull-packager-source-smoke C)
 add_executable(pull-packager-source-smoke main.c)
+if(SMOKE_REVISION)
+  target_compile_definitions(pull-packager-source-smoke PRIVATE SMOKE_REVISION)
+endif()
 install(TARGETS pull-packager-source-smoke DESTINATION bin)
 CMAKE
   tar -C "$src" -czf "$distfiles/pull-packager-source-smoke-1.0.0.tar.gz" pull-packager-source-smoke-1.0.0
@@ -91,6 +94,8 @@ docker run --rm --volumes-from "$container:ro" \
     for version in 1.0.0 1.0.0-r1; do
       emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-source-smoke-$version::pull-packager-smoke"
       test -d "/var/db/pkg/app-misc/pull-packager-source-smoke-$version"
-      /usr/bin/pull-packager-source-smoke | grep -Fx "source smoke"
+      expected="source smoke"
+      if [[ "$version" == *-r1 ]]; then expected+=" revision"; fi
+      /usr/bin/pull-packager-source-smoke | grep -Fx "$expected"
     done
   '

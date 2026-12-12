@@ -16,12 +16,12 @@ import (
 )
 
 type gentooReceiverCandidate struct {
-	repo, tag string
-	assetErr  error
-	file      File
+	repo, tag     string
+	validationErr error
+	file          File
 }
 
-func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher) error {
+func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string) error {
 	root, err := openOutput(output)
 	if err != nil {
 		return err
@@ -44,16 +44,33 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 			if file.Target != "ebuild" {
 				continue
 			}
-			if !permittedEbuild(file.Path) || g2.ParseEbuildVariables(path.Base(file.Path))["PV"] != strings.TrimPrefix(rel.Tag, "v") || !namePattern.MatchString(file.Asset) {
+			if !permittedEbuild(file.Path) {
 				failures = append(failures, fmt.Errorf("%s: invalid ebuild candidate %q (%s)", repo, file.Path, rel.Tag))
 				continue
 			}
 			pkg := path.Dir(file.Path)
+			if owners != nil {
+				owner, selected := owners[pkg]
+				if !selected {
+					continue
+				}
+				if !strings.EqualFold(owner, repo) {
+					failures = append(failures, fmt.Errorf("%s: %s is owned by %s", repo, pkg, owner))
+					continue
+				}
+			}
 			if len(candidates[pkg]) == 0 {
 				packages = append(packages, pkg)
 			}
-			_, assetErr := chooseAsset(rel.Assets, file.Asset)
-			candidates[pkg] = append(candidates[pkg], gentooReceiverCandidate{repo: repo, tag: rel.Tag, assetErr: assetErr, file: file})
+			var validationErr error
+			if g2.ParseEbuildVariables(path.Base(file.Path))["PV"] != strings.TrimPrefix(rel.Tag, "v") || !namePattern.MatchString(file.Asset) {
+				validationErr = fmt.Errorf("invalid ebuild candidate %q (%s)", file.Path, rel.Tag)
+			} else {
+				_, validationErr = chooseAsset(rel.Assets, file.Asset)
+			}
+			candidates[pkg] = append(candidates[pkg], gentooReceiverCandidate{
+				repo: repo, tag: rel.Tag, file: file, validationErr: validationErr,
+			})
 		}
 	}
 	slices.Sort(packages)
@@ -64,8 +81,8 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 			continue
 		}
 		candidate := claims[0]
-		if candidate.assetErr != nil {
-			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, candidate.assetErr))
+		if candidate.validationErr != nil {
+			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, candidate.validationErr))
 			continue
 		}
 		if err := stageGentooPackage(ctx, supplier, base, root, pkg, candidate, layout, fetcher); err != nil {
@@ -73,6 +90,40 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// gentooReceiverOwners returns nil for a receiver using the trusted source
+// list alone and a package allowlist when the optional TXTAR member is present.
+func gentooReceiverOwners(config map[string][]byte, sources []string) (map[string]string, error) {
+	const name = "gentoo-packages.txt"
+	body, ok := config[name]
+	if !ok {
+		return nil, nil
+	}
+	owners := map[string]string{}
+	for i, line := range strings.Split(string(body), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("%s:%d: expected category/package and owner/repository", name, i+1)
+		}
+		pkg, owner := fields[0], fields[1]
+		category, pn, found := strings.Cut(pkg, "/")
+		if !found || !validGentooIdentity(category, pn) {
+			return nil, fmt.Errorf("%s:%d: invalid Gentoo package %q", name, i+1, pkg)
+		}
+		if !slices.ContainsFunc(sources, func(repo string) bool { return strings.EqualFold(repo, owner) }) {
+			return nil, fmt.Errorf("%s:%d: %s is missing from receiver sources", name, i+1, owner)
+		}
+		if _, exists := owners[pkg]; exists {
+			return nil, fmt.Errorf("%s:%d: duplicate owner for %s", name, i+1, pkg)
+		}
+		owners[pkg] = owner
+	}
+	return owners, nil
 }
 
 func receiverGentooLayout(base fs.FS) (*g2.LayoutConf, error) {
@@ -125,6 +176,10 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 			return fmt.Errorf("required Manifest hash %s is missing from manifest-hashes", hash)
 		}
 	}
+	original, previous, err := stageGentooDistManifest(snapshot, pkg, hashes)
+	if err != nil {
+		return err
+	}
 	result, err := g2.InstallEbuild(g2.InstallEbuildOptions{
 		RepoDir: scratch, Category: category, PackageName: name, CandidateFilename: path.Base(candidate.file.Path),
 		CandidateContent: content, CacheMode: g2.InstallCacheNone, Hashes: hashes,
@@ -133,11 +188,11 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err != nil {
 		return err
 	}
-	localChanged, err := applyGentooManifestPolicy(snapshot, pkg, result.ManifestResult.Manifest, layout.ThinManifests(), hashes)
+	manifestChanged, err := applyGentooManifestPolicy(snapshot, pkg, result.ManifestResult.Manifest, previous, original, layout.ThinManifests(), hashes)
 	if err != nil {
 		return err
 	}
-	if len(result.ApplyReport.Completed) == 0 && !localChanged {
+	if !manifestChanged && !slices.ContainsFunc(result.ApplyReport.Completed, func(m g2.MutationRecord) bool { return m.Kind != "manifest" }) {
 		return nil
 	}
 	if err := output.MkdirAll(category, 0755); err != nil {
@@ -150,6 +205,9 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 func lintGentooCandidate(_, _, _, _ string, ebuild *g2.Ebuild, _ *g2.Manifest, _ *g2.PkgMetadata) ([]g2.InstallLintFinding, error) {
 	if ebuild.Vars["LICENSE"] == "" || ebuild.Vars["EAPI"] == "" {
 		return nil, fmt.Errorf("ebuild requires LICENSE and EAPI")
+	}
+	if inherited := ebuild.Vars["INHERITED"]; inherited != "" {
+		return nil, fmt.Errorf("cannot verify SRC_URI for inherited eclasses (%s): staged eclass evaluation is required", inherited)
 	}
 	if !ebuild.IsSrcUriAuthoritative() || len(ebuild.SrcUri) == 0 {
 		return nil, fmt.Errorf("ebuild requires a statically authoritative SRC_URI")

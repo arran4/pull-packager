@@ -46,6 +46,9 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 gentoo_updates=()
 if [[ "$TARGET" == ebuild ]]; then
+  remote_base=$(git ls-remote --exit-code origin "refs/heads/$base" | cut -f1)
+  [[ "$remote_base" == "$VERIFIED_BASE" ]] ||
+    { echo 'Overlay default branch advanced since Gentoo verification' >&2; exit 1; }
   while IFS= read -r -d '' source; do
     p=${source#"$candidate/"}
     [[ "$p" =~ ^([A-Za-z0-9][A-Za-z0-9_.+-]*)/([A-Za-z0-9][A-Za-z0-9_.+-]*)/(.+)$ ]] ||

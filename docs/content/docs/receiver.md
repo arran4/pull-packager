@@ -53,10 +53,12 @@ producers trusted to supply packages for the overlay.
 
 The receiver requires a statically resolvable HTTPS `SRC_URI` and verifies the
 actual distfile bytes. Use a new distfile name when its bytes change so retained
-ebuilds remain installable. Ebuilds whose origins depend on inherited eclasses
-or dynamic shell expressions require a separate update path. A failed package
-is excluded from the candidate and the overall pull exits with an error. Inspect
-the diagnostics and rerun before publishing the staged update.
+ebuilds remain installable. A recipe with `inherit` requires staged eclass
+evaluation even when it declares a literal `SRC_URI`. Use a separate update path
+for inherited eclasses and dynamic source expressions until
+[G2 staged source evaluation](https://github.com/arran4/g2/issues/653) is available.
+A failed package is excluded from the candidate and the overall pull exits with
+an error. Inspect the diagnostics and rerun before publishing the staged update.
 
 For GitHub Actions, use `mode: pull`, `target: ebuild` and
 `publish-mode: stage` in the staging job. Save both the candidate artifact
@@ -70,6 +72,20 @@ For review publication, set `mode: publish`, `target: ebuild`,
 `publish-mode: create-pr`, `verification-result: success` and
 `verified-base` to the verified overlay commit. The publishing job uses the
 default branch and needs permission to push the review branch and open a pull
-request. It copies new ebuilds and changed Manifests. Existing package files
+request. If the remote default branch advances after verification, stage and
+verify again against its new commit. Publication copies new ebuilds and changed Manifests. Existing package files
 included for validation must match the checkout. Apply this flow first in a
 disposable overlay before deploying it for `app-misc/pull-packager-bin`.
+
+To limit a Gentoo receiver to specific package directories, add a
+`gentoo-packages.txt` member to its TXTAR configuration. Each line pairs a
+Gentoo package with a producer already in the source list. A producer can own
+both variants by listing both directories on separate lines. The following
+configuration selects only the first planned production package.
+
+```text
+-- sources.txt --
+https://github.com/arran4/pull-packager
+-- gentoo-packages.txt --
+app-misc/pull-packager-bin arran4/pull-packager
+```

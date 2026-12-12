@@ -5,13 +5,13 @@ import (
 	"context"
 	"io/fs"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
+	"testing"
 
 	"github.com/arran4/g2"
-	"os"
-	"path/filepath"
-	"testing"
 )
 
 // TestGentooPortagePilot prepares real published binary recipes and a
@@ -51,7 +51,7 @@ func TestGentooPortagePilot(t *testing.T) {
 		version := g2.ParseEbuildVariables(path.Base(f.Path))["PV"]
 		output := filepath.Join(t.TempDir(), "candidate")
 		input := newReceiverFixture(t, producer, version, map[string][]byte{path.Dir(f.Path): data})
-		if err := pullGentoo(ctx, input, base, []string{producer}, output, fetcher); err != nil {
+		if err := pullGentoo(ctx, input, base, []string{producer}, output, fetcher, nil); err != nil {
 			t.Fatal(err)
 		}
 		// Publish the staged files into the disposable overlay for the native test.
@@ -105,6 +105,13 @@ func TestGentooPortagePilot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	auxDir := filepath.Join(dir, filepath.FromSlash(path.Dir(f.Path)), "files")
+	if err := os.MkdirAll(auxDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(auxDir, "pull-packager-source-smoke-1.0.0.tar.gz"), []byte("local file sharing the DIST basename\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	stage(f, data)
-	stage(f, []byte(strings.Replace(string(data), "Source fixture", "Revised CMake fixture", 1)))
+	stage(f, []byte(strings.Replace(string(data), "-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_INSTALL_PREFIX=/usr -DSMOKE_REVISION=ON", 1)))
 }
