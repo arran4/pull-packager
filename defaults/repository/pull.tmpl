@@ -1,6 +1,12 @@
 name: Pull packages
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pull.yml', '.github/workflows/verify.yml', '.pull-packaging.txtar']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pull.yml', '.github/workflows/verify.yml', '.pull-packaging.txtar']
   schedule:
     - cron: [[%quote .Schedule%]]
 permissions:
@@ -10,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pull:
-    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch }}
+    if: ${{ !github.event.repository.private && (github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch) }}
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.candidate.outputs.present }}
@@ -25,10 +31,21 @@ jobs:
 [[%if ne .Version "latest"%]]          version: [[%.Version%]]
 [[%end%]]          publish-mode: stage
       - id: candidate
+        shell: bash
         run: |
-          if [[ -n "$(find candidate -type f -print -quit)" ]]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          # Keep complete candidates for native verification, but skip identical updates.
+          changed=false
+          if [[ -d candidate ]]; then
+            while IFS= read -r -d '' file; do
+              dest=${file#candidate/}
+              if [[ -L "$dest" || ! -f "$dest" ]] || ! git ls-files --error-unmatch -- "$dest" >/dev/null 2>&1 || ! cmp -s -- "$file" "$dest"; then
+                changed=true
+                break
+              fi
+            done < <(find candidate -type f -print0)
           fi
+          echo "present=$changed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.candidate.outputs.present == 'true'
         with:
@@ -42,7 +59,7 @@ jobs:
       candidate: true
 [[%if ne .Publication "stage"%]]  publish:
     needs: [pull, verify]
-    if: ${{ always() && needs.pull.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'failure' && '[[%.Publication%]]' == 'create-release')) && github.ref_name == github.event.repository.default_branch }}
+    if: ${{ always() && needs.pull.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'failure' && '[[%.Publication%]]' == 'create-release')) && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

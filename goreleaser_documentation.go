@@ -31,7 +31,7 @@ type declaredNFPMFile struct {
 // Only literal paths are interpreted. GoReleaser templates, globs, symlinks,
 // hooks and native-packager-specific install operations remain explicit.
 func literalMember(name string) bool {
-	return fs.ValidPath(name) && name != "." && !strings.ContainsAny(name, "*?[]{}\\\r\n\t")
+	return fs.ValidPath(name) && name != "." && !strings.HasPrefix(name, "-") && !strings.ContainsAny(name, "*?[]{}\\\r\n\t")
 }
 
 func declaredArchiveMembers(a goReleaserArchive) map[string]string {

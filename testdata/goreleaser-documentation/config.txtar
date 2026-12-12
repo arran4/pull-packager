@@ -1,0 +1,2 @@
+-- config.json --
+{"name":"app","license":"MIT","targets":{"ebuild-binary":{"category":"app-misc"}}}
