@@ -108,6 +108,7 @@ func gentooPlatform(a Asset, project, tag string) (Asset, error) {
 	meanings := GenerateWordMeanings(project, []string{strings.TrimPrefix(tag, "v")}, []string{tag})
 	// Go release architecture spellings that are not exact decoder aliases.
 	meanings["386"] = &FilenamePartMeaning{Keyword: "~x86"}
+	meanings["armv5"] = &FilenamePartMeaning{Keyword: "~arm"}
 	meanings["riscv64"] = &FilenamePartMeaning{Keyword: "~riscv"}
 	var osName, keyword string
 	for _, part := range DecodeFilename(GroupAndSort(meanings), a.Name) {
@@ -254,6 +255,9 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 	if !namePattern.MatchString(cfg.Binary) {
 		return fail(fmt.Errorf("invalid binary name"))
 	}
+	if cfg.ARMVariant != "" && (cfg.Type != "binary" || cfg.Asset != "" || len(cfg.Assets) != 0) {
+		return fail(fmt.Errorf("arm-variant requires automatic Gentoo binary asset selection"))
+	}
 	if cfg.Asset != "" && len(cfg.Assets) > 0 {
 		return fail(fmt.Errorf("asset and assets are mutually exclusive"))
 	}
@@ -288,6 +292,10 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 		}
 		if len(names) == 0 {
 			names = gentooCandidateAssets(rel.Assets, metadata.Name, rel.Tag)
+			names, err = selectGentooARMVariant(rel.Assets, names, metadata.Name, rel.Tag, cfg.ARMVariant)
+			if err != nil {
+				return fail(err)
+			}
 		}
 		if len(names) == 0 {
 			return fail(fmt.Errorf("no compatible Linux binary archives"))
