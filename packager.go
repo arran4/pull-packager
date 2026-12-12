@@ -59,6 +59,7 @@ type Config struct {
 	Homepage    string            `json:"homepage"`
 	License     string            `json:"license"`
 	Targets     map[string]Target `json:"targets"`
+	autoTargets bool
 }
 type Target struct {
 	Dependencies        []string          `json:"dependencies,omitempty"`
@@ -401,7 +402,8 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	}
 	defer root.Close()
 	index := Index{Version: 1, Repository: repo, Tag: rel.Tag}
-	automatic := len(c.Targets) == 0 && strings.TrimSpace(targets) == ""
+	automatic := c.autoTargets && strings.TrimSpace(targets) == ""
+	autoAdded := map[string]bool{}
 	if c.Targets == nil {
 		c.Targets = map[string]Target{}
 	}
@@ -410,14 +412,26 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		for _, t := range strings.Split(targets, ",") {
 			t = strings.TrimSpace(t)
 			if t != "" {
-				selected[t] = c.Targets[t]
+				key, e := matchingTargetKey(c.Targets, t)
+				if e != nil {
+					return e
+				}
+				if key == "" {
+					key = t
+				}
+				selected[key] = c.Targets[key]
 			}
 		}
 		c.Targets = selected
 	} else if automatic {
 		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey"} {
-			if len(candidateAssets(rel.Assets, t, "binary")) > 0 {
+			key, e := matchingTargetKey(c.Targets, t)
+			if e != nil {
+				return e
+			}
+			if key == "" && len(candidateAssets(rel.Assets, t, "binary")) > 0 {
 				c.Targets[t] = Target{}
+				autoAdded[t] = true
 			}
 		}
 	}
@@ -432,6 +446,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	used := map[string]bool{}
 	hashes := map[string]string{}
 	for _, target := range keys {
+		implicit := autoAdded[target]
 		cfg := c.Targets[target]
 		target, kind, e := targetVariant(target, cfg.Type)
 		if e != nil {
@@ -581,7 +596,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return fmt.Errorf("multiple assets require binary target")
 		}
 		if (target == "arch" || target == "winget" || target == "chocolatey") && metadata.License == "" {
-			if automatic {
+			if implicit {
 				fmt.Fprintf(os.Stderr, "Skipping %s: license not detected\n", target)
 				continue
 			}
@@ -887,6 +902,10 @@ func readConfig(files map[string][]byte) (Config, error) {
 	}
 	if c.Version != 1 {
 		return c, fmt.Errorf("unsupported configuration version %d", c.Version)
+	}
+	c.autoTargets = len(c.Targets) == 0
+	if err := applyTargetOverlays(&c, files); err != nil {
+		return c, err
 	}
 	seen := map[string]bool{}
 	for key, cfg := range c.Targets {

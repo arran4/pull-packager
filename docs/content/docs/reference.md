@@ -156,3 +156,18 @@ src_install() {
 ~~~
 
 This is an application-specific example, not an inferred policy. Verify the actual archive layout, required files, service paths, ownership and executable invocation before publication. No automatic migration of existing installed packages is implied.
+
+### Target-specific configuration
+
+Keep common application metadata in `config.json`. A TXTAR entry such as `arch-config.json`, `ebuild-config.json` or `ebuild-source-config.json` opts in to that target and overlays its settings in the common targets map. For example:
+
+~~~text
+-- config.json --
+{"name":"example"}
+-- ebuild-config.json --
+{"category":"app-misc"}
+-- arch-config.json --
+{"dependencies":["git"]}
+~~~
+
+Omitted fields inherit; explicit values replace the whole field (including lists or maps); null resets the value so normal defaults apply, while an empty list remains explicit where the target supports it. Target aliases refer to one canonical variant. If the common targets map is omitted or empty, ordinary compatible targets are still discovered automatically in addition to the explicit fragments. A nonempty common map limits selection to its entries plus explicit fragments. CLI target selection takes precedence. List add/remove operators are not yet supported.
