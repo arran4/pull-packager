@@ -2,8 +2,14 @@
 package pullpackager
 
 import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
+	"testing/fstest"
 )
 
 func TestTargetConfigurationOverlay(t *testing.T) {
@@ -47,5 +53,53 @@ func TestTargetConfigurationOverlayErrors(t *testing.T) {
 		if _, err := readConfig(files); err == nil {
 			t.Fatalf("accepted %v", files)
 		}
+	}
+}
+
+//go:embed testdata/target-overlays/cli.txtar
+var cliTargetConfig []byte
+
+func TestTargetOverlayReleaseDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		name, selection string
+		platforms       []string
+		want            []string
+	}{
+		{"ordinary-cli", "", []string{"linux_amd64.tar.gz", "darwin_arm64.tar.gz", "windows_amd64.zip"}, []string{"arch", "cask", "chocolatey", "ebuild", "nix", "scoop", "winget"}},
+		{"linux-only", "", []string{"linux_amd64.tar.gz"}, []string{"arch", "cask", "ebuild", "nix"}},
+		{"explicit-cli-selection", "ebuild", []string{"linux_amd64.tar.gz"}, []string{"ebuild"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rel := ReleaseInfo{Tag: "v1.2.3"}
+			for _, platform := range tc.platforms {
+				name := "app_1.2.3_" + platform
+				rel.Assets = append(rel.Assets, Asset{Name: name, URL: "https://example.invalid/" + name})
+			}
+			supplier := fixtureGentooSupplier(t, rel, "app", "")
+			fsys := fstest.MapFS{"config.txtar": {Data: cliTargetConfig}}
+			out := filepath.Join(t.TempDir(), "candidate")
+			if err := release(context.Background(), supplier, fsys, "owner/app", "config.txtar", rel.Tag, out, false, tc.selection); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(out, indexName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var idx Index
+			if err := json.Unmarshal(raw, &idx); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]bool{}
+			for _, file := range idx.Files {
+				got[file.Target] = true
+			}
+			want := map[string]bool{}
+			for _, target := range tc.want {
+				want[target] = true
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("targets = %v, want %v", got, want)
+			}
+		})
 	}
 }
