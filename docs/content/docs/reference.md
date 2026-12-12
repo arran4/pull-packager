@@ -39,21 +39,83 @@ The default binary path uses [Gentoo Overlay Publisher v0.0.3](https://github.co
 
 ## Action
 
-| Input | Purpose |
-| --- | --- |
-| mode | release, pull, publish |
-| config | TXTAR file path |
-| tag | Existing producer release tag |
-| targets | Optional comma-separated producer target variants |
-| target | Receiver ecosystem |
-| output | New staging directory, or existing candidate for publish |
-| upload | Attach producer assets (default false) |
-| version | Executable release tag; defaults to latest stable |
-| build-from-source | Compile Action revision instead |
-| cache | Cache Go build and modules in source mode |
-| publish-mode | create-pr (default), stage, commit, create-tag, create-release |
+Use the composite Action on Linux or macOS with an AMD64 or ARM64 runner when downloading a prebuilt executable. Windows CLI archives are available separately; the default Action installer does not support Windows. Check out the calling repository first. GitHub-hosted runners supply Bash, Git, GitHub CLI (`gh`), `shasum`, `tar` and standard shell utilities; self-hosted runners must supply these tools. Go is installed by the Action only in source-build mode. Native package validation may require additional tools.
 
-The standard Action reference is `arran4/pull-packager@latest`, a moving tag updated after stable publication. To reproduce an exact release, use its numbered Action tag and the same `version` input.
+### Shared inputs
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| version | `latest` | Executable release tag, independent of the Action ref |
+| build-from-source | `false` | Compile the checked-out Action revision instead of downloading an executable |
+| cache | `true` | Cache Go modules and build outputs in source-build mode |
+| output | `candidate` | New staging directory, or existing candidate for publish |
+
+### Producer Action (release)
+
+Use this in the application's release workflow after its binaries have been attached to a draft. See [producer setup](../producer/).
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| mode | Required | Set to `release` |
+| config | `.pull-packaging.txtar` | Producer TXTAR configuration |
+| tag | Empty | Existing producer release tag; pass explicitly when the workflow ref is not the release tag |
+| targets | Empty | Optional comma-separated producer target variants; otherwise use configuration or automatic selection |
+| upload | `false` | Attach generated producer assets to an existing draft release |
+
+~~~yaml
+- uses: arran4/pull-packager@latest
+  with:
+    mode: release
+    upload: 'true'
+~~~
+
+Use `contents: read` for generation without uploading; use `contents: write` for draft uploads. Pass the actual release tag if the workflow runs from a branch.
+
+### Consumer Action (pull and publish)
+
+Use this in the receiving package repository. See [receiver setup](../receiver/) and [repository hydration](../repository/).
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| mode | Required | `pull` retrieves files; `publish` publishes an existing candidate |
+| config | `.pull-packaging.txtar` | Receiver TXTAR configuration for pull |
+| target | Empty | Receiver ecosystem; set for pull and publish |
+| publish-mode | `create-pr` | `stage`, `create-pr`, `commit`, `create-tag` or `create-release` (subject to ecosystem restrictions) |
+| pr-branch | Empty | Override the default review branch `pull-packager/<target>` |
+| verification-result | Empty | Independent verification result; use `failure` only with review PR publication; Flatpak commit requires explicit `success` |
+| verified-base | Empty | Base commit SHA of the verified candidate; required for Flatpak commit |
+| summary-template | Empty | Optional Go text/template path for receiver PR and release summaries |
+
+~~~yaml
+- uses: arran4/pull-packager@latest
+  with:
+    mode: pull
+    target: homebrew
+    publish-mode: stage
+~~~
+
+| Operation | Permissions |
+| --- | --- |
+| Pull with stage | `contents: read` |
+| Create PR | `contents: write`, `pull-requests: write`; repository must allow Actions to create PRs |
+| Commit, create-tag, create-release | `contents: write` |
+
+The Action uses the calling job's GitHub token. Branch protection, rulesets and ecosystem restrictions still apply. Keep native tests and untrusted recipe execution in separate read-only jobs; do not give those jobs publishing credentials.
+
+### Version selection
+
+The standard Action reference is `arran4/pull-packager@latest`, a moving tag updated after stable publication. The executable independently defaults to the latest stable GitHub Release. A numbered Action reference alone does not pin the executable. To reproduce a known release, use both the numbered Action tag (or its immutable commit SHA) and the corresponding executable version:
+
+~~~yaml
+- uses: arran4/pull-packager@v0.1.3
+  with:
+    version: v0.1.3
+    mode: pull
+    target: homebrew
+    publish-mode: stage
+~~~
+
+Use a release that contains the matching archives and checksums. Source-build mode instead compiles the checked-out Action revision and does not download the numbered executable. See the [read-only quick start](../getting-started/) for the complete workflow.
 
 ## Hydration
 

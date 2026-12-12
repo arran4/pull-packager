@@ -28,8 +28,10 @@ type goReleaserBuild struct {
 }
 
 type goReleaserArchive struct {
-	IDs    []string `yaml:"ids"`
-	Builds []string `yaml:"builds"`
+	ID           string   `yaml:"id"`
+	NameTemplate string   `yaml:"name_template"`
+	IDs          []string `yaml:"ids"`
+	Builds       []string `yaml:"builds"`
 }
 
 type goReleaserHints struct {
