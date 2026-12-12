@@ -106,5 +106,5 @@ func TestGentooPortagePilot(t *testing.T) {
 		t.Fatal(err)
 	}
 	stage(f, data)
-	stage(f, []byte(strings.Replace(string(data), "Source fixture", "Revised CMake fixture", 1)))
+	stage(f, []byte(strings.Replace(string(data), "-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_INSTALL_PREFIX=/usr -DSMOKE_REVISION=ON", 1)))
 }

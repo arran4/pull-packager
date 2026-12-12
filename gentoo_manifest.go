@@ -29,9 +29,15 @@ import (
 // determines which local records must accompany them.
 func applyGentooManifestPolicy(snapshot *os.Root, pkg string, distManifest *g2.Manifest, thin bool, hashes []string) (bool, error) {
 	manifest := &g2.Manifest{}
+	localRecords := map[string]map[string]*g2.ManifestEntry{}
 	for _, entry := range distManifest.Entries {
 		if entry.Type == "DIST" {
 			manifest.Entries = append(manifest.Entries, entry)
+		} else {
+			if localRecords[entry.Type] == nil {
+				localRecords[entry.Type] = map[string]*g2.ManifestEntry{}
+			}
+			localRecords[entry.Type][entry.Filename] = entry
 		}
 	}
 	if !thin {
@@ -70,9 +76,21 @@ func applyGentooManifestPolicy(snapshot *os.Root, pkg string, distManifest *g2.M
 				return err
 			}
 			defer f.Close()
-			record, err := hashGentooLocalFile(f, kind, relative, hashes)
+			old := localRecords[kind][relative]
+			algorithms := hashes
+			if old != nil {
+				algorithms = slices.Clone(hashes)
+				for _, h := range old.Hashes {
+					algorithms = append(algorithms, h.Type)
+				}
+			}
+			record, err := hashGentooLocalFile(f, kind, relative, algorithms)
 			if err != nil {
 				return err
+			}
+			if old != nil && old.Size == record.Size && len(old.Hashes) == len(record.Hashes) &&
+				!g2.ManifestEntriesConflict(old, record) {
+				record = old
 			}
 			manifest.Entries = append(manifest.Entries, record)
 			return nil

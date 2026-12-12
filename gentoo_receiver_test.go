@@ -123,6 +123,17 @@ func TestGentooReceiverTXTAR(t *testing.T) {
 				t.Fatalf("patch changed: %q", got)
 			}
 			copyReceiverFixture(t, base, first)
+			var retainedLocalRecord string
+			if !thin {
+				record, err := hashGentooLocalFile(strings.NewReader(string(fixture["files/local.patch"])), "AUX", "local.patch", []string{g2.HashBlake2b, g2.HashSha512})
+				if err != nil {
+					t.Fatal(err)
+				}
+				original := record.String()
+				record.AddHash(g2.HashSha256, digest(fixture["files/local.patch"]))
+				retainedLocalRecord = record.String()
+				base[source+"/Manifest"].Data = []byte(strings.Replace(manifest, original, retainedLocalRecord, 1))
+			}
 			assertNoReceiverFiles(t, pull("1.0", recipes, false))
 
 			changedDistfile = true
@@ -132,6 +143,9 @@ func TestGentooReceiverTXTAR(t *testing.T) {
 			revised := []byte(strings.ReplaceAll(string(recipes[source]), "Example source", "Revised source"))
 			second := pull("1.0", map[string][]byte{source: revised, binary: fixture["invalid"]}, true)
 			mustReadReceiverFile(t, second, source+"/tool-1.0-r1.ebuild")
+			if !thin && !strings.Contains(mustReadReceiverFile(t, second, source+"/Manifest"), retainedLocalRecord) {
+				t.Fatal("lost an existing valid local Manifest record")
+			}
 			if _, err := fs.Stat(second, binary); !errors.Is(err, fs.ErrNotExist) {
 				t.Fatalf("failed binary was staged: %v", err)
 			}
