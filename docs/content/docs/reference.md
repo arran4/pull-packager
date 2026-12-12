@@ -206,3 +206,13 @@ Use `target-groups` in `config.json` to share defaults across explicitly selecte
 ```
 
 Group membership explicitly enables its targets and disables automatic target selection. The ordinary `targets` map may add other targets (e.g. Flatpak). Group defaults are overridden by `targets` entries, then by target-specific TXTAR fragments. A field is replaced as a whole: omitted inherits; null clears; empty arrays/maps replace. Canonical aliases cannot belong to more than one group. Unknown default fields and targets are rejected. CLI selection remains authoritative. This is declarative config inheritance, not an executable template language; no release-tool-specific assumptions are made.
+
+
+### Desktop application bundles
+
+Set `bundle` explicitly on a binary target when the archive is a complete desktop application rather than a standalone executable.
+
+- Cask: `"bundle":{"app":"Example.app"}` selects a macOS application from a DMG, instead of installing a CLI symlink. Declare the actual supported architecture in platform-assets.
+- Arch and Nix: `"bundle":{"desktop-id":"org.example.App","icon":"assets/icon.png","categories":"Utility;"}` preserves the full archive directory containing the named binary, generates a desktop launcher and installs a PNG icon. The icon path is relative to the executable's directory. The archive must be ZIP or tar.gz. Declare native dependencies for the ecosystem. Nix uses autoPatchelf for store paths and supports `"gtk":true` for GTK application wrapping.
+
+These are generic bundle recipes, not proof of binary ABI compatibility. Verify the archive layout and native installation separately before publication. Existing non-bundle recipes are unchanged.
