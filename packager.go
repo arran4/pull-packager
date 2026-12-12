@@ -62,39 +62,40 @@ type Config struct {
 	autoTargets bool
 }
 type Target struct {
-	Dependencies        []string          `json:"dependencies,omitempty"`
-	EAPI                string            `json:"eapi,omitempty"`
-	Slot                string            `json:"slot,omitempty"`
-	Keywords            []string          `json:"keywords,omitempty"`
-	Restrict            *string           `json:"restrict,omitempty"`
-	IUSE                string            `json:"iuse,omitempty"`
-	BuildDependencies   string            `json:"build-dependencies,omitempty"`
-	CompileDependencies string            `json:"compile-dependencies,omitempty"`
-	Bindir              string            `json:"bindir,omitempty"`
-	Dobin               []string          `json:"dobin,omitempty"`
-	Dosbin              []string          `json:"dosbin,omitempty"`
-	Dodoc               []string          `json:"dodoc,omitempty"`
-	Doman               []string          `json:"doman,omitempty"`
-	SourceURL           string            `json:"source-url"`
-	RuntimeDependencies string            `json:"runtime-dependencies"`
-	ArchiveWrapper      string            `json:"archive-wrapper,omitempty"`
-	ARMVariant          string            `json:"arm-variant,omitempty"`
-	Name                string            `json:"name"`
-	Description         string            `json:"description"`
-	Homepage            string            `json:"homepage"`
-	License             string            `json:"license"`
-	Assets              []string          `json:"assets"`
-	Binary              string            `json:"binary"`
-	Binaries            []string          `json:"binaries,omitempty"`
-	ID                  string            `json:"id"`
-	Asset               string            `json:"asset"`
-	Type                string            `json:"type"`
-	Category            string            `json:"category"`
-	Filename            string            `json:"filename"`
-	Branch              string            `json:"branch"`
-	ArchiveID           string            `json:"archive-id,omitempty"`
-	FlatpakAssets       map[string]string `json:"flatpak-assets,omitempty"`
-	PlatformAssets      map[string]string `json:"platform-assets,omitempty"`
+	Dependencies        []string           `json:"dependencies,omitempty"`
+	EAPI                string             `json:"eapi,omitempty"`
+	Slot                string             `json:"slot,omitempty"`
+	Keywords            []string           `json:"keywords,omitempty"`
+	Restrict            *string            `json:"restrict,omitempty"`
+	IUSE                string             `json:"iuse,omitempty"`
+	BuildDependencies   string             `json:"build-dependencies,omitempty"`
+	CompileDependencies string             `json:"compile-dependencies,omitempty"`
+	Bindir              string             `json:"bindir,omitempty"`
+	Dobin               []string           `json:"dobin,omitempty"`
+	Dosbin              []string           `json:"dosbin,omitempty"`
+	Dodoc               []string           `json:"dodoc,omitempty"`
+	Doman               []string           `json:"doman,omitempty"`
+	SourceURL           string             `json:"source-url"`
+	RuntimeDependencies string             `json:"runtime-dependencies"`
+	ArchiveWrapper      string             `json:"archive-wrapper,omitempty"`
+	ARMVariant          string             `json:"arm-variant,omitempty"`
+	Name                string             `json:"name"`
+	Description         string             `json:"description"`
+	Homepage            string             `json:"homepage"`
+	License             string             `json:"license"`
+	Assets              []string           `json:"assets"`
+	Binary              string             `json:"binary"`
+	Binaries            []string           `json:"binaries,omitempty"`
+	ID                  string             `json:"id"`
+	Asset               string             `json:"asset"`
+	Type                string             `json:"type"`
+	Category            string             `json:"category"`
+	Filename            string             `json:"filename"`
+	Branch              string             `json:"branch"`
+	ArchiveID           string             `json:"archive-id,omitempty"`
+	FlatpakAssets       map[string]string  `json:"flatpak-assets,omitempty"`
+	PlatformAssets      map[string]string  `json:"platform-assets,omitempty"`
+	Bundle              *ApplicationBundle `json:"bundle,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
@@ -605,6 +606,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			}
 			a.SHA256 = hashes[a.Name]
 			selectedAssets = append(selectedAssets, a)
+		}
+		if err := validateApplicationBundle(target, cfg, metadata, selectedAssets); err != nil {
+			return err
 		}
 		selected := selectedAssets[0]
 		if len(selectedAssets) > 1 && cfg.Type != "binary" {
