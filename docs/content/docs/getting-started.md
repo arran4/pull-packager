@@ -3,6 +3,23 @@ title: Getting started
 weight: 10
 ---
 
+Choose the role of your repository: **producer** (your application builds and releases artifacts) or **consumer** (a package repository retrieves, verifies and publishes package definitions). A producer does not need write access to the consumer.
+
+## Producer: generate package definitions
+
+If you already publish binaries to GitHub Releases, start with [producer setup](../producer/). Create the producer TXTAR configuration, then add the release Action after binary upload and before draft publication:
+
+~~~yaml
+- uses: arran4/pull-packager@latest
+  with:
+    mode: release
+    upload: 'true'
+~~~
+
+Grant the publishing job `contents: write`; pass the actual release tag for branch-triggered workflows. See [producer Action inputs](../reference/#producer-action-release) for options.
+
+## Consumer: try a read-only pull
+
 Start with a read-only pull from an existing public release, using GitHub Actions on Linux or macOS. No Go compiler or personal access token is needed on a supported GitHub-hosted runner: the Action downloads a released executable and checks its SHA-256 checksum. This is a receiver-only trial, so you do not need to configure or publish an application first.
 
 Create .pull-packaging.txtar in a disposable receiver repository:
@@ -39,7 +56,7 @@ The public release contains the cask and index. The expected candidate is candid
 
 When you are ready to adopt it, [configure a producer](../producer/) to generate definitions for your own application, or [hydrate a new receiver repository](../repository/) to get starter retrieval and verification workflows. For compatible binary archives the producer integration is a small configuration plus an Action step; nonstandard archives and native publishing infrastructure can need extra configuration.
 
-## Flatpak receiver with AetherPak
+### Flatpak receiver with AetherPak
 
 Flatpak is an explicit producer opt-in. Use the receiver workflow printed by:
 
