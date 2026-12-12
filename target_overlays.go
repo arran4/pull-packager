@@ -77,6 +77,9 @@ func applyTargetOverlays(c *Config, files map[string][]byte) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+		if changes == nil {
+			return fmt.Errorf("%s: expected a target configuration object", name)
+		}
 		patchRaw, err := json.Marshal(changes)
 		if err != nil {
 			return err
