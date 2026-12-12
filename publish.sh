@@ -8,6 +8,13 @@ case "$PUBLICATION_MODE" in
 esac
 case "$TARGET" in
   homebrew|scoop|arch|nix|winget|chocolatey) ;;
+  ebuild)
+    [[ "$PUBLICATION_MODE" == create-pr && "${PULL_PACKAGER_MODE:-}" == publish &&
+       "${VERIFICATION_RESULT:-}" == success && "${VERIFIED_BASE:-}" =~ ^[0-9a-f]{40}$ ]] ||
+      { echo 'Gentoo publication requires create-pr mode and an independently verified candidate and base SHA' >&2; exit 1; }
+    [[ "$(git rev-parse HEAD)" == "$VERIFIED_BASE" ]] ||
+      { echo 'Verified Gentoo candidate base has changed' >&2; exit 1; }
+    ;;
   flatpak)
     case "$PUBLICATION_MODE" in
       create-pr) ;;
@@ -37,24 +44,53 @@ candidate=$(cd "$OUTPUT" && pwd -P)
 root=$(git rev-parse --show-toplevel)
 [[ "$candidate" != "$root" ]]
 cd "$root"
-while IFS= read -r -d '' source; do
-  p=${source#"$candidate/"}
-  safe_path="$p"
-  if [[ "$TARGET:$p" == arch:packages/*/.SRCINFO ]]; then safe_path="${p%/.SRCINFO}/SRCINFO"; fi
-  [[ "$safe_path" =~ ^[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*$ && "$safe_path" != .* && "$safe_path" != */.* ]]
-  case "$TARGET:$p" in
-    homebrew:Formula/*.rb|homebrew:Casks/*.rb|scoop:bucket/*.json|arch:packages/*/PKGBUILD|arch:packages/*/.SRCINFO|nix:packages/*/default.nix|winget:manifests/*.yaml|chocolatey:packages/*.nuspec|chocolatey:packages/*/tools/*.ps1|flatpak:aetherpak.yaml|flatpak:flatpak/apps/*.json|flatpak:manifests/*.json) ;;
-    *) echo "Disallowed package path: $p" >&2; exit 1 ;;
-  esac
-  check="$p"
-  while [[ "$check" != "." ]]; do
-    if [[ -L "$check" ]]; then echo "Destination symlink: $check" >&2; exit 1; fi
-    check=$(dirname "$check")
+gentoo_updates=()
+if [[ "$TARGET" == ebuild ]]; then
+  while IFS= read -r -d '' source; do
+    p=${source#"$candidate/"}
+    [[ "$p" =~ ^([A-Za-z0-9][A-Za-z0-9_.+-]*)/([A-Za-z0-9][A-Za-z0-9_.+-]*)/(.+)$ ]] ||
+      { echo "Invalid Gentoo package path: $p" >&2; exit 1; }
+    package=${BASH_REMATCH[2]}
+    filename=${BASH_REMATCH[3]}
+    check="$p"
+    while [[ "$check" != "." ]]; do
+      [[ ! -L "$check" ]] || { echo "Destination symlink: $check" >&2; exit 1; }
+      check=$(dirname "$check")
+    done
+    if [[ -f "$p" ]] && cmp -s -- "$source" "$p"; then continue; fi
+    if [[ "$filename" != Manifest ]]; then
+      [[ ! -e "$p" && "$filename" == "$package-"* && "$filename" =~ ^[A-Za-z0-9_.+-]+\.ebuild$ ]] ||
+        { echo "Disallowed Gentoo package change: $p" >&2; exit 1; }
+    fi
+    [[ ! -d "$p" ]] ||
+      { echo "Destination is a directory: $p" >&2; exit 1; }
+    gentoo_updates+=("$p")
+  done < <(find "$candidate" -type f -print0)
+  for p in "${gentoo_updates[@]}"; do
+    mkdir -p "$(dirname "$p")"
+    cp -- "$candidate/$p" "$p"
+    git add -- "$p"
   done
-  mkdir -p "$(dirname "$p")"
-  cp -- "$source" "$p"
-  git add -- "$p"
-done < <(find "$candidate" -type f -print0)
+else
+  while IFS= read -r -d '' source; do
+    p=${source#"$candidate/"}
+    safe_path="$p"
+    if [[ "$TARGET:$p" == arch:packages/*/.SRCINFO ]]; then safe_path="${p%/.SRCINFO}/SRCINFO"; fi
+    [[ "$safe_path" =~ ^[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*$ && "$safe_path" != .* && "$safe_path" != */.* ]]
+    case "$TARGET:$p" in
+      homebrew:Formula/*.rb|homebrew:Casks/*.rb|scoop:bucket/*.json|arch:packages/*/PKGBUILD|arch:packages/*/.SRCINFO|nix:packages/*/default.nix|winget:manifests/*.yaml|chocolatey:packages/*.nuspec|chocolatey:packages/*/tools/*.ps1|flatpak:aetherpak.yaml|flatpak:flatpak/apps/*.json|flatpak:manifests/*.json) ;;
+      *) echo "Disallowed package path: $p" >&2; exit 1 ;;
+    esac
+    check="$p"
+    while [[ "$check" != "." ]]; do
+      if [[ -L "$check" ]]; then echo "Destination symlink: $check" >&2; exit 1; fi
+      check=$(dirname "$check")
+    done
+    mkdir -p "$(dirname "$p")"
+    cp -- "$source" "$p"
+    git add -- "$p"
+  done < <(find "$candidate" -type f -print0)
+fi
 if git diff --cached --quiet; then
   echo "No package changes."
   exit 0

@@ -57,3 +57,19 @@ ebuilds remain installable. Ebuilds whose origins depend on inherited eclasses
 or dynamic shell expressions require a separate update path. A failed package
 is excluded from the candidate and the overall pull exits with an error. Inspect
 the diagnostics and rerun before publishing the staged update.
+
+For GitHub Actions, use `mode: pull`, `target: ebuild` and
+`publish-mode: stage` in the staging job. Save both the candidate artifact
+and the overlay checkout's commit SHA. In a separate job with read-only
+permissions, overlay the candidate directories on that same commit in a
+disposable Portage repository. Validate the staged Manifests and install the
+affected atoms. Pass the exact candidate artifact from that successful job to
+the publishing job.
+
+For review publication, set `mode: publish`, `target: ebuild`,
+`publish-mode: create-pr`, `verification-result: success` and
+`verified-base` to the verified overlay commit. The publishing job uses the
+default branch and needs permission to push the review branch and open a pull
+request. It copies new ebuilds and changed Manifests. Existing package files
+included for validation must match the checkout. Apply this flow first in a
+disposable overlay before deploying it for `app-misc/pull-packager-bin`.

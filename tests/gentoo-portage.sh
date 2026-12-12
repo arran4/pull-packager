@@ -41,12 +41,19 @@ else
   cc -o "$binary/binary-smoke" "$binary/binary-smoke.c"
   printf '%s\n' 'all:' $'\tfalse' > "$binary/Makefile"
   tar -C "$binary" -czf "$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" binary-smoke Makefile
-  PULL_PACKAGER_GENTOO_ARCHIVE="$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" go test -count=1 -run '^TestGentooPortagePilot$' -v .
+  # Exercise complete thick Manifest staging in the receiver smoke.
+  sed -i 's/thin-manifests = true/thin-manifests = false/' "$overlay/metadata/layout.conf"
   src="$RUNNER_TEMP/source"
   mkdir -p "$src/pull-packager-source-smoke-1.0.0"
   printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("source smoke"); return 0; }' > "$src/pull-packager-source-smoke-1.0.0/main.c"
-  printf '%s\n' 'all: pull-packager-source-smoke' 'pull-packager-source-smoke: main.c' $'\t$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<' > "$src/pull-packager-source-smoke-1.0.0/Makefile"
+  cat > "$src/pull-packager-source-smoke-1.0.0/CMakeLists.txt" <<'CMAKE'
+cmake_minimum_required(VERSION 3.20)
+project(pull-packager-source-smoke C)
+add_executable(pull-packager-source-smoke main.c)
+install(TARGETS pull-packager-source-smoke DESTINATION bin)
+CMAKE
   tar -C "$src" -czf "$distfiles/pull-packager-source-smoke-1.0.0.tar.gz" pull-packager-source-smoke-1.0.0
+  PULL_PACKAGER_GENTOO_ARCHIVE="$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" PULL_PACKAGER_GENTOO_DISTFILES="$distfiles" go test -count=1 -run '^TestGentooPortagePilot$' -v .
 fi
 # Use the same pinned images as the existing Gentoo smoke overlay.
 stage3=gentoo/stage3@sha256:b49a69efcf22e141a2cc5e6a08fe75d651463d8ecec0ec055c2da4b97056ec89
@@ -64,18 +71,16 @@ docker run --rm --volumes-from "$container:ro" \
     printf "%s\n" "[pull-packager-smoke]" "location = /var/db/repos/smoke" "masters = gentoo" "auto-sync = no" > /etc/portage/repos.conf/smoke.conf
     printf "%s\n" "app-misc/pull-packager-bin ~amd64" "app-misc/pull-packager-source-smoke ~amd64" "app-misc/binary-smoke-bin ~amd64" > /etc/portage/package.accept_keywords/smoke
     chown -R portage:portage /var/cache/distfiles
-    # Portage creates the test-only Manifests. The production reconciler is a separate milestone.
-    for ebuild in /var/db/repos/smoke/app-misc/*/*.ebuild; do
-      bash -n "$ebuild"
-      ebuild "$ebuild" manifest
-    done
     if [[ -n "$CANDIDATE_VERSION" ]]; then
+      # The producer-only release gate receives an ebuild, not a receiver candidate.
+      ebuild "/var/db/repos/smoke/app-misc/pull-packager-bin/pull-packager-bin-$CANDIDATE_VERSION.ebuild" manifest
       emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-bin-$CANDIDATE_VERSION::pull-packager-smoke"
       test -d "/var/db/pkg/app-misc/pull-packager-bin-$CANDIDATE_VERSION"
       command -v gh
       /usr/bin/pull-packager help
       exit 0
     fi
+    emerge --color=n --ask=n --oneshot --getbinpkg dev-build/cmake
     for version in 0.0.8 0.0.9; do
       emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-bin-$version::pull-packager-smoke"
       test -d "/var/db/pkg/app-misc/pull-packager-bin-$version"
@@ -83,6 +88,9 @@ docker run --rm --volumes-from "$container:ro" \
     done
     emerge --color=n --ask=n --oneshot "=app-misc/binary-smoke-bin-1.0.0::pull-packager-smoke"
     /usr/bin/binary-smoke | grep -Fx "binary smoke"
-    emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-source-smoke-1.0.0::pull-packager-smoke"
-    /usr/bin/pull-packager-source-smoke | grep -Fx "source smoke"
+    for version in 1.0.0 1.0.0-r1; do
+      emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-source-smoke-$version::pull-packager-smoke"
+      test -d "/var/db/pkg/app-misc/pull-packager-source-smoke-$version"
+      /usr/bin/pull-packager-source-smoke | grep -Fx "source smoke"
+    done
   '
