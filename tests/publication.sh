@@ -13,8 +13,11 @@ set -euo pipefail
 printf '%s\n' "$*" >> "$GH_TEST_LOG"
 case "$1 $2" in
   'repo view') echo main;;
-  'pr list') if [[ -f "$GH_TEST_NOTES" ]]; then echo https://example.invalid/pr/1; fi;;
+  'pr list')
+    if [[ "${GH_TEST_LIST_FAIL_AFTER_CREATE:-false}" == true ]] && grep -q '^pr create ' "$GH_TEST_LOG"; then exit 1; fi
+    if [[ -f "$GH_TEST_NOTES" ]]; then echo https://example.invalid/pr/1; fi;;
   'pr create'|'pr edit'|'release create')
+    if [[ "$1 $2" == 'pr create' && "${GH_TEST_CREATE_FAIL:-false}" == true ]]; then exit 17; fi
     while (($#)); do
       case "$1" in
         --body-file|--notes-file) cp "$2" "$GH_TEST_NOTES"; exit 0;;
@@ -99,3 +102,29 @@ git clone -q "$tmp/flatpak.git" "$tmp/flatpak"
   VERIFICATION_RESULT=success bash "$script"
   [[ "$(git rev-parse HEAD)" == "$VERIFIED_BASE" ]]
 )
+
+# Failure to create a review PR must not strand a newly-created branch
+# when GitHub confirms no PR exists. Unknown outcomes stay fail-closed.
+for outcome in rollback unknown unrelated; do
+  git clone -q --bare "$tmp/seed" "$tmp/$outcome.git"
+  git clone -q "$tmp/$outcome.git" "$tmp/$outcome"
+  (
+    cd "$tmp/$outcome"
+    export GH_TEST_LOG="$tmp/$outcome.log" GH_TEST_NOTES="$tmp/$outcome.notes"
+    export GITHUB_REF=refs/heads/main TARGET=scoop OUTPUT=candidate PUBLICATION_MODE=create-pr
+    export GH_TEST_CREATE_FAIL=true
+    if [[ "$outcome" == unknown ]]; then export GH_TEST_LIST_FAIL_AFTER_CREATE=true; fi
+    if [[ "$outcome" == unrelated ]]; then git push origin HEAD:refs/heads/pull-packager/scoop; fi
+    mkdir -p candidate/bucket
+    printf '{"version":"1.0.0"}\n' > candidate/bucket/example.json
+    head=$(git rev-parse HEAD)
+    if bash "$script"; then exit 1; fi
+    [[ "$(git --git-dir="$tmp/$outcome.git" rev-parse main)" == "$head" ]]
+    branch=$(git ls-remote --heads origin refs/heads/pull-packager/scoop)
+    case "$outcome" in
+      rollback) [[ -z "$branch" ]];;
+      unknown) [[ -n "$branch" ]];;
+      unrelated) [[ "$branch" == "$head"$'\t'refs/heads/pull-packager/scoop ]];;
+    esac
+  )
+done

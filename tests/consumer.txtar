@@ -1,0 +1,3 @@
+Read-only consumer smoke fixture. A public trusted producer, no publication.
+-- sources.txt --
+https://github.com/arran4/pull-packager
