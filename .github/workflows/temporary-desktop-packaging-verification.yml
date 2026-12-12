@@ -1,0 +1,140 @@
+name: Temporary desktop packaging verification
+on:
+  push:
+    branches: [verify/flutter-desktop-packaging-20261212]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repo: arran4/mlocate_explorer
+            tag: v1.0.8
+            ref: f396ddd0422899cdf872beb111d6659756fedbf8
+          - repo: arran4/flutter_google_datastore
+            tag: v0.1.53
+            ref: d2168d0aca6ea151b410019eb57ed7b47f02c991
+          - repo: arran4/lemmy_notify
+            tag: v0.0.6
+            ref: 368a62c06227e3d9ac8a424db3b72a9b51adc61e
+          - repo: arran4/send_to_linkwarden
+            tag: v1.0.12
+            ref: a343bb9a03db5fd64ba7fc0f75cd390fcbc27d64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v0.1.9
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+          path: producer
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Preview all five recipes from the exact published binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_REPO: ${{ matrix.repo }}
+          PREVIEW_TAG: ${{ matrix.tag }}
+          PREVIEW_ROOT: ${{ github.workspace }}/producer
+          PREVIEW_OUT: ${{ runner.temp }}/package-candidate
+        run: |
+          set -euo pipefail
+          cat > published_preview_test.go <<'GO_TEST'
+          package pullpackager
+          
+          import (
+              "bytes"
+              "context"
+              "encoding/json"
+              "fmt"
+              "os"
+              "path/filepath"
+              "testing"
+          )
+          
+          // Test-only view: remove the already published metadata, not the application
+          // assets. Never modify a published release or relax the production guard.
+          type publishedPreviewSupplier struct{ githubSupplier }
+          
+          func (publishedPreviewSupplier) Upload(context.Context, string, string, string) error {
+              return fmt.Errorf("publication is forbidden in this test")
+          }
+          
+          func (s publishedPreviewSupplier) Release(ctx context.Context, repo, tag string) (ReleaseInfo, error) {
+              rel, err := s.githubSupplier.Release(ctx, repo, tag)
+              if err != nil { return rel, err }
+              if rel.Draft || rel.Prerelease || rel.Tag != tag {
+                  return rel, fmt.Errorf("expected exact published stable release")
+              }
+              var b bytes.Buffer
+              if err := s.Download(ctx, repo, tag, indexName, &b); err != nil { return rel, err }
+              var idx Index
+              if err := json.Unmarshal(b.Bytes(), &idx); err != nil { return rel, err }
+              if idx.Repository != repo || idx.Tag != tag { return rel, fmt.Errorf("wrong index identity") }
+              omit := map[string]bool{indexName: true}
+              for _, f := range idx.Files { omit[f.Asset] = true }
+              raw := make([]Asset, 0, len(rel.Assets))
+              for _, a := range rel.Assets {
+                  if !omit[a.Name] { raw = append(raw, a) }
+              }
+              rel.Assets = raw
+              return rel, nil
+          }
+          
+          func TestPublishedDesktopPreview(t *testing.T) {
+              repo, tag := os.Getenv("PREVIEW_REPO"), os.Getenv("PREVIEW_TAG")
+              out := os.Getenv("PREVIEW_OUT")
+              if err := release(context.Background(), publishedPreviewSupplier{}, os.DirFS(os.Getenv("PREVIEW_ROOT")), repo, ".pull-packaging.txtar", tag, out, false, "flatpak,scoop,winget,chocolatey,cask"); err != nil { t.Fatal(err) }
+              b, err := os.ReadFile(filepath.Join(out, indexName))
+              if err != nil { t.Fatal(err) }
+              var idx Index
+              if err := json.Unmarshal(b, &idx); err != nil { t.Fatal(err) }
+              if idx.Repository != repo || idx.Tag != tag || len(idx.Files) != 9 { t.Fatalf("unexpected generated index: %+v", idx) }
+              counts := map[string]int{}
+              for _, f := range idx.Files {
+                  counts[f.Target]++
+                  b, err := os.ReadFile(filepath.Join(out, f.Asset))
+                  if err != nil || digest(b) != f.SHA256 { t.Fatalf("invalid asset %s: %v", f.Asset, err) }
+              }
+              t.Logf("verified %s %s: %v", repo, tag, counts)
+          }
+          GO_TEST
+          go test -count=1 -v -run '^TestPublishedDesktopPreview$' .
+      - name: Install generated cask in disposable native runner
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_FROM_API: '1'
+          GIT_AUTHOR_NAME: Package verification
+          GIT_AUTHOR_EMAIL: package-verification@example.invalid
+          GIT_COMMITTER_NAME: Package verification
+          GIT_COMMITTER_EMAIL: package-verification@example.invalid
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          cask_file=$(find "$RUNNER_TEMP/package-candidate" -name '*-cask.rb')
+          test -f "$cask_file"
+          ruby -c "$cask_file"
+          id=$(sed -nE 's/^cask "([^"]+)" do$/\1/p' "$cask_file")
+          test -n "$id"
+          brew tap-new arran4-preview/desktop
+          tap=$(brew --repository arran4-preview/desktop)
+          mkdir -p "$tap/Casks" "$RUNNER_TEMP/apps"
+          cp "$cask_file" "$tap/Casks/$id.rb"
+          brew install --cask --appdir="$RUNNER_TEMP/apps" "arran4-preview/desktop/$id"
+          app=$(find "$RUNNER_TEMP/apps" -maxdepth 1 -type d -name '*.app')
+          test -d "$app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          test -x "$app/Contents/MacOS/$executable"
+          lipo -archs "$app/Contents/MacOS/$executable" | grep -w arm64
+          brew list --cask "$id"
