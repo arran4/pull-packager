@@ -8,7 +8,12 @@ Subcommands:
     {{formatHelpRow $maxSize "hydrate config" "Write an embedded configuration example to stdout."}}
     {{formatHelpRow $maxSize "hydrate package" "Write an embedded package template to stdout."}}
     {{formatHelpRow $maxSize "hydrate repository" "Generate a package receiver repository."}}
+    {{formatHelpRow $maxSize "hydrate skill" "Export the canonical agent skill."}}
 {{- end}}
     {{formatHelpRow $maxSize "pull" "Stage package files from trusted repositories."}}
     {{formatHelpRow $maxSize "release" "Render and upload package definitions to an existing release."}}
+    {{formatHelpRow $maxSize "skill" "Please use pull-packager hydrate skill."}}
+{{- if .Recursive}}
+    {{formatHelpRow $maxSize "skill install" "Install the bundled agent skill."}}
+{{- end}}
     {{formatHelpRow $maxSize "summarize" "Render a package change summary."}}

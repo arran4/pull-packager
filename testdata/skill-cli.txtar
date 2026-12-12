@@ -1,0 +1,116 @@
+Exercise the compiled CLI in an empty project and a disposable user home.
+The canonical fixture for stdout and written skills is skills/pull-packager/SKILL.md.
+
+-- root help discovers skill --
+{
+  "args": ["--help"],
+  "stderrContains": ["skill", "Please use pull-packager hydrate skill."]
+}
+-- bare skill prints the exact pointer --
+{
+  "args": ["skill"],
+  "stdout": "Please use `pull-packager hydrate skill`\n"
+}
+-- skill help describes export and installation --
+{
+  "args": ["skill", "--help"],
+  "stderrContains": ["pull-packager hydrate skill", "install"]
+}
+-- install help describes selection --
+{
+  "args": ["help", "skill", "install"],
+  "stderrContains": ["--scope", "--agent", "project", "common"]
+}
+-- hydration help advertises directory export --
+{
+  "args": ["hydrate", "skill", "--help"],
+  "stderrContains": ["Export the canonical agent skill", "--output"]
+}
+-- export the canonical bytes to stdout --
+{
+  "args": ["hydrate", "skill"],
+  "canonicalStdout": true
+}
+-- export to a chosen new directory --
+{
+  "args": ["hydrate", "skill", "--output", "my skill"],
+  "skillFile": "project/my skill/SKILL.md"
+}
+-- export refuses an existing directory --
+{
+  "args": ["hydrate", "skill", "--output", "existing"],
+  "existing": {"project/existing/notes.txt": "unrelated notes\n"},
+  "status": 1,
+  "stderrContains": ["output must be a new directory"]
+}
+-- default install is local to the project --
+{
+  "args": ["skill", "install"],
+  "skillFile": "project/.agents/skills/pull-packager/SKILL.md",
+  "reportInstall": true
+}
+-- Codex uses the documented shared project directory --
+{
+  "args": ["skill", "install", "--agent", "codex"],
+  "skillFile": "project/.agents/skills/pull-packager/SKILL.md",
+  "reportInstall": true
+}
+-- Copilot has a project-specific location --
+{
+  "args": ["skill", "install", "--scope=project", "--agent=copilot"],
+  "skillFile": "project/.github/skills/pull-packager/SKILL.md",
+  "reportInstall": true
+}
+-- explicit user scope goes to the selected agent's home location --
+{
+  "args": ["skill", "install", "--scope", "user", "--agent", "claude"],
+  "skillFile": "home/.claude/skills/pull-packager/SKILL.md",
+  "reportInstall": true
+}
+-- user scope defaults to the common directory --
+{
+  "args": ["skill", "install", "--scope", "user"],
+  "skillFile": "home/.agents/skills/pull-packager/SKILL.md",
+  "reportInstall": true
+}
+-- Copilot has a distinct user location --
+{
+  "args": ["skill", "install", "--scope", "user", "--agent", "copilot"],
+  "skillFile": "home/.copilot/skills/pull-packager/SKILL.md",
+  "reportInstall": true
+}
+-- Cursor installs alongside existing skills --
+{
+  "args": ["skill", "install", "--agent", "cursor"],
+  "existing": {"project/.cursor/skills/other/SKILL.md": "other skill\n"},
+  "skillFile": "project/.cursor/skills/pull-packager/SKILL.md",
+  "reportInstall": true
+}
+-- install preserves unrelated content at its destination --
+{
+  "args": ["skill", "install"],
+  "existing": {
+    "project/.agents/skills/pull-packager/SKILL.md": "a locally maintained skill\n",
+    "project/.agents/skills/pull-packager/notes.txt": "local notes\n"
+  },
+  "status": 1,
+  "stderrContains": ["install requires a new skill directory"]
+}
+-- an unsupported agent has no fallback destination --
+{
+  "args": ["skill", "install", "--agent", "unknown"],
+  "status": 1,
+  "stderrContains": ["unsupported agent"]
+}
+-- an invalid scope has no fallback destination --
+{
+  "args": ["skill", "install", "--scope", "global"],
+  "status": 1,
+  "stderrContains": ["invalid scope"]
+}
+-- a supplied source is rejected before writing --
+{
+  "args": ["skill", "install", "owner/repo"],
+  "status": 1,
+  "stderrContains": ["unexpected argument"]
+}

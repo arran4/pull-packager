@@ -6,3 +6,4 @@ Subcommands:
     {{ $label := "config" }}{{ if .Recursive }}{{ $label = "hydrate config" }}{{ end }}{{formatHelpRow $maxSize $label "Write an embedded configuration example to stdout."}}
     {{ $label := "package" }}{{ if .Recursive }}{{ $label = "hydrate package" }}{{ end }}{{formatHelpRow $maxSize $label "Write an embedded package template to stdout."}}
     {{ $label := "repository" }}{{ if .Recursive }}{{ $label = "hydrate repository" }}{{ end }}{{formatHelpRow $maxSize $label "Generate a package receiver repository."}}
+    {{ $label := "skill" }}{{ if .Recursive }}{{ $label = "hydrate skill" }}{{ end }}{{formatHelpRow $maxSize $label "Export the canonical agent skill."}}
