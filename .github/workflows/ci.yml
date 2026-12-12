@@ -14,7 +14,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [build, release-patch, release-minor, release-major, release-rc, release-alpha, release-test, publish-tag, monthly-maintenance, native-smoke, gentoo-smoke, mise-smoke, candidate-smoke, resume-draft]
+        options: [build, release-patch, release-minor, release-major, release-rc, release-alpha, release-test, publish-tag, monthly-maintenance, native-smoke, gentoo-smoke, mise-smoke, candidate-smoke, consumer-smoke, resume-draft]
         default: build
       release_version_override:
         description: Optional explicit version; required for publish-tag and resume-draft; native-smoke and candidate-smoke default to latest
@@ -58,6 +58,7 @@ jobs:
               native-smoke|candidate-smoke) smoke=${MODE%-smoke}; tag="${TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"; [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]];;
               gentoo-smoke) smoke=gentoo;;
               mise-smoke) smoke=mise;;
+              consumer-smoke) smoke=consumer;;
               *) exit 1;;
             esac
           elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == release-* && "$MODE" != release-test ]]; then
@@ -278,6 +279,65 @@ jobs:
         env:
           TAG: ${{ steps.select.outputs.tag }}
         run: bash tests/release-candidate.sh "$RUNNER_TEMP/release-candidate" "$TAG"
+  consumer-smoke:
+    needs: route
+    if: ${{ needs.route.outputs.smoke == 'consumer' || github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select consumer regression test
+        id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed=$(git diff --name-only "$BASE" HEAD)
+            if ! grep -Exq 'action\.yml|publish\.sh|tests/consumer\.txtar|\.github/workflows/ci\.yml' <<< "$changed"; then exit 0; fi
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - name: Stage with rolling released Action
+        if: steps.select.outputs.run == 'true'
+        uses: arran4/pull-packager@latest
+        with:
+          mode: pull
+          config: tests/consumer.txtar
+          output: consumer-latest
+          target: homebrew
+          publish-mode: stage
+      - name: Stage with immutable release fixture
+        if: steps.select.outputs.run == 'true'
+        uses: arran4/pull-packager@v0.1.3
+        with:
+          mode: pull
+          version: v0.1.3
+          config: tests/consumer.txtar
+          output: consumer-pinned
+          target: homebrew
+          publish-mode: stage
+      - name: Stage with candidate Action source
+        if: steps.select.outputs.run == 'true'
+        uses: ./
+        with:
+          mode: pull
+          build-from-source: 'true'
+          config: tests/consumer.txtar
+          output: consumer-source
+          target: homebrew
+          publish-mode: stage
+      - name: Verify staged recipes and unchanged tracked files
+        if: steps.select.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          for dir in consumer-latest consumer-pinned consumer-source; do
+            ruby -c "$dir/Casks/pull-packager.rb"
+          done
+          git diff --exit-code
+          git diff --cached --exit-code
+
   release-validation:
     needs: [route, verify, workflow-validation, gentoo-portage]
     if: ${{ !failure() && !cancelled() && needs.route.outputs.publish == 'true' && needs.verify.result == 'success' && needs.workflow-validation.result == 'success' && needs.gentoo-portage.result == 'success' }}
