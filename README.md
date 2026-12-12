@@ -30,7 +30,9 @@ See [target support and configuration](https://arran4.github.io/pull-packager/do
 
 **Try it without publishing anything:** the [read-only quick start](https://arran4.github.io/pull-packager/docs/getting-started/) pulls Pull Packager's own Homebrew cask into a staging directory. It requires no Go compiler or personal access token on a supported GitHub-hosted runner.
 
-## Produce
+## Producer: release package definitions
+
+Use Pull Packager in the application repository that already builds and releases binaries. You do not need to manage the receiving repositories or their credentials. See the [producer guide](https://arran4.github.io/pull-packager/docs/producer/) and [producer Action inputs](https://arran4.github.io/pull-packager/docs/reference/#producer-action-release).
 
 Create `.pull-packaging.txtar` in an application repository. Its first section is a human-readable description; `config.json` overrides embedded defaults.
 
@@ -55,7 +57,9 @@ After uploading binaries to a draft GitHub Release from a tag-triggered workflow
 
 The Action follows the latest stable release by default. If reproducibility or a compatibility workaround requires an exact release, set both the Action ref and `version` to that release. For branch-triggered release workflows, pass the actual release tag via `tag` (for example, from the release step's output). Grant contents: write to the publishing job. Publish the draft after the completion index is attached.
 
-## Receive
+## Consumer: retrieve and publish package definitions
+
+Use Pull Packager in a package repository (receiver). It pulls from trusted producers and lets the maintainer choose how to verify and publish updates. See the [receiver guide](https://arran4.github.io/pull-packager/docs/receiver/) and [consumer Action inputs](https://arran4.github.io/pull-packager/docs/reference/#consumer-action-pull-and-publish).
 
 ~~~text
 Trusted producer repositories.
@@ -71,7 +75,9 @@ https://github.com/arran4/pull-packager
     publish-mode: create-pr
 ~~~
 
-The default opens a PR when package files change. Give the publishing job contents: write and pull-requests: write and enable Actions PR creation in repository settings. Use publish-mode: stage for read-only retrieval and separate native validation. Other choices are commit, create-tag and create-release. No change means no publication. See the documentation for permissions and separating validation from publishing.
+The default opens a PR when package files change. Grant the publishing job `contents: write` and `pull-requests: write`, and allow Actions PR creation in repository settings. Alternatively, use `publish-mode: stage` with `contents: read` to retrieve without publishing, verify in a separate native job, then invoke `mode: publish` on the verified candidate. Other publication modes are `commit`, `create-tag` and `create-release`. No change means no publication.
+
+Both roles use the same Action; the default prebuilt executable supports AMD64 and ARM64 Linux/macOS runners with GitHub CLI and standard shell tools. The CLI is also available for Windows. See the [shared Action reference](https://arran4.github.io/pull-packager/docs/reference/#action) for prerequisites and version selection.
 
 ## Flatpak with AetherPak
 
