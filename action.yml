@@ -35,10 +35,10 @@ inputs:
     description: Branch for package review PRs (default pull-packager/<target>)
     default: ''
   verification-result:
-    description: Result of independent verification (success or failure); explicit success required for Flatpak commit
+    description: Result of independent verification (success or failure); explicit success required for Gentoo publication and Flatpak commit
     default: ''
   verified-base:
-    description: Base commit SHA of independently verified candidate (required for Flatpak commit)
+    description: Base commit SHA of independently verified candidate (required for Gentoo publication and Flatpak commit)
     default: ''
   summary-template:
     description: Optional Go text/template file for receiver PR and release notes

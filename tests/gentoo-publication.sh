@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+test_dir=$(mktemp -d)
+trap 'rm -rf "$test_dir"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+git init -q --bare "$test_dir/remote.git"
+git init -qb main "$test_dir/overlay"
+mkdir "$test_dir/bin"
+cat > "$test_dir/bin/gh" <<'GH'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  'repo view') echo main ;;
+  'pr list') : ;;
+  'pr create') printf '%s\n' "$@" > "$GENTOO_TEST_PR_CALL" ;;
+  *) exit 1 ;;
+esac
+GH
+chmod +x "$test_dir/bin/gh"
+go build -o "$test_dir/bin/pull-packager" "$repo/cmd/pull-packager"
+export PATH="$test_dir/bin:$PATH" PULL_PACKAGER_BIN="$test_dir/bin/pull-packager"
+export GENTOO_TEST_PR_CALL="$test_dir/pr"
+export GITHUB_REF=refs/heads/main TARGET=ebuild OUTPUT="$test_dir/candidate"
+export PUBLICATION_MODE=create-pr PULL_PACKAGER_MODE=publish VERIFICATION_RESULT=success
+cd "$test_dir/overlay"
+pkg=app-misc/example-bin
+mkdir -p "$pkg/files" "$OUTPUT/$pkg"
+printf 'local patch\n' > "$pkg/files/local.patch"
+printf 'old ebuild\n' > "$pkg/example-bin-1.0.ebuild"
+git add .
+git -c user.name=test -c user.email=test@example.invalid commit -qm base
+git remote add origin "$test_dir/remote.git"
+git push -q origin main
+export VERIFIED_BASE
+VERIFIED_BASE=$(git rev-parse HEAD)
+cp -R "$pkg/." "$OUTPUT/$pkg/"
+printf 'new ebuild\n' > "$OUTPUT/$pkg/example-bin-1.1.ebuild"
+printf 'new manifest\n' > "$OUTPUT/$pkg/Manifest"
+
+reject() {
+  if "$@" bash "$repo/publish.sh"; then
+    echo "Unexpected successful publication" >&2
+    exit 1
+  fi
+  test -z "$(git status --porcelain)"
+  test ! -e "$GENTOO_TEST_PR_CALL"
+}
+reject env VERIFICATION_RESULT=failure
+reject env VERIFIED_BASE=0000000000000000000000000000000000000000
+reject env PUBLICATION_MODE=commit
+printf 'changed auxiliary\n' > "$OUTPUT/$pkg/files/local.patch"
+reject env
+cp "$pkg/files/local.patch" "$OUTPUT/$pkg/files/local.patch"
+printf 'changed ebuild\n' > "$OUTPUT/$pkg/example-bin-1.0.ebuild"
+reject env
+cp "$pkg/example-bin-1.0.ebuild" "$OUTPUT/$pkg/example-bin-1.0.ebuild"
+bash "$repo/publish.sh"
+test "$(git --git-dir="$test_dir/remote.git" rev-parse main)" = "$VERIFIED_BASE"
+test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/example-bin-1.1.ebuild")" = 'new ebuild'
+test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/files/local.patch")" = 'local patch'
+test -s "$GENTOO_TEST_PR_CALL"

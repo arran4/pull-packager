@@ -3,6 +3,12 @@ package pullpackager
 
 import (
 	"context"
+	"io/fs"
+	"net/url"
+	"path"
+	"strings"
+
+	"github.com/arran4/g2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,13 +22,55 @@ func TestGentooPortagePilot(t *testing.T) {
 		t.Skip("native Portage fixture only")
 	}
 	ctx := context.Background()
-	write := func(f File, data []byte) {
+	base := os.DirFS(dir)
+	distfiles := os.Getenv("PULL_PACKAGER_GENTOO_DISTFILES")
+	fetcher := receiverFetcher(func(rawURL string, hashes []string) (*g2.Checksums, error) {
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return nil, err
+		}
+		name := path.Base(u.Path)
+		f, err := os.Open(filepath.Join(distfiles, name))
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		entry, err := hashGentooLocalFile(f, "DIST", name, hashes)
+		if err != nil {
+			return nil, err
+		}
+		checksums := &g2.Checksums{Size: entry.Size, Hashes: map[string]string{}}
+		for _, h := range entry.Hashes {
+			checksums.Hashes[h.Type] = h.Value
+		}
+		return checksums, nil
+	})
+	stage := func(f File, data []byte) {
 		t.Helper()
-		dest := filepath.Join(dir, filepath.FromSlash(f.Path))
-		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+		const producer = "owner/native-smoke"
+		version := g2.ParseEbuildVariables(path.Base(f.Path))["PV"]
+		output := filepath.Join(t.TempDir(), "candidate")
+		input := newReceiverFixture(t, producer, version, map[string][]byte{path.Dir(f.Path): data})
+		if err := pullGentoo(ctx, input, base, []string{producer}, output, fetcher); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(dest, data, 0644); err != nil {
+		// Publish the staged files into the disposable overlay for the native test.
+		candidate := os.DirFS(output)
+		err := fs.WalkDir(candidate, ".", func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			dest := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+				return err
+			}
+			content, err := fs.ReadFile(candidate, name)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(dest, content, 0644)
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -37,10 +85,10 @@ func TestGentooPortagePilot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		write(f, data)
+		stage(f, data)
 	}
 	// Prebuilt archives may include a Makefile; Portage must not build it.
-	binaryAsset := Asset{Name: "binary-smoke_1.0.0_linux_amd64.tar.gz", URL: "https://example.invalid/binary-smoke.tar.gz"}
+	binaryAsset := Asset{Name: "binary-smoke_1.0.0_linux_amd64.tar.gz", URL: "https://example.invalid/binary-smoke_1.0.0_linux_amd64.tar.gz"}
 	binaryBytes, err := os.ReadFile(os.Getenv("PULL_PACKAGER_GENTOO_ARCHIVE"))
 	if err != nil {
 		t.Fatal(err)
@@ -51,11 +99,12 @@ func TestGentooPortagePilot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(f, data)
-	const source = "EAPI=8\nDESCRIPTION='Source fixture'\nHOMEPAGE='https://example.invalid'\nSRC_URI=\"{{.Target.SourceURL}} -> ${P}.tar.gz\"\nLICENSE='MIT'\nSLOT=0\nKEYWORDS='~amd64'\nsrc_compile() {\n\temake\n}\nsrc_install() {\n\tdobin pull-packager-source-smoke\n}\n"
-	f, data, err = gentooRecipe(ctx, gentooTestSupplier{}, "owner/source", ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/source.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{})
+	stage(f, data)
+	const source = "EAPI=8\nDESCRIPTION='Source fixture'\nHOMEPAGE='https://example.invalid'\nSRC_URI=\"{{.Target.SourceURL}} -> ${P}.tar.gz\"\nLICENSE='MIT'\nSLOT=0\nKEYWORDS='~amd64'\nBDEPEND='dev-build/cmake'\nsrc_configure() {\n\tcmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr || die\n}\nsrc_compile() {\n\tcmake --build build || die\n}\nsrc_install() {\n\tDESTDIR=\"${D}\" cmake --install build || die\n}\n"
+	f, data, err = gentooRecipe(ctx, gentooTestSupplier{}, "owner/source", ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/pull-packager-source-smoke-1.0.0.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(f, data)
+	stage(f, data)
+	stage(f, []byte(strings.Replace(string(data), "Source fixture", "Revised CMake fixture", 1)))
 }

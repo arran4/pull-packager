@@ -106,7 +106,7 @@ jobs:
           set -euo pipefail
           # GitHub checks out a merge commit; its first parent is the base.
           changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          if grep -Exq 'tests/(release-candidate|gentoo-portage|native-packages)\.sh|\.github/workflows/ci\.yml' <<< "$changed"; then
+          if grep -Exq 'tests/(release-candidate|gentoo-portage|gentoo-publication|native-packages)\.sh|\.github/workflows/ci\.yml' <<< "$changed"; then
             echo 'candidate=true' >> "$GITHUB_OUTPUT"
           fi
           if grep -Exq 'action\.yml|publish\.sh|tests/consumer\.txtar|\.github/workflows/ci\.yml' <<< "$changed"; then
@@ -238,6 +238,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tests/gentoo-portage.sh
+      - name: Test verified Gentoo review publication
+        run: bash tests/gentoo-publication.sh
 
   mise:
     needs: route
