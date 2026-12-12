@@ -243,3 +243,44 @@ func TestGentooReceiverDoesNotFetchUnverifiedInheritedSource(t *testing.T) {
 	}
 	assertNoReceiverFiles(t, os.DirFS(output))
 }
+
+func TestGentooReceiverRejectsInvalidDuplicatePackageClaim(t *testing.T) {
+	const repo, source, binary = "example/tool", "app-misc/tool", "app-misc/tool-bin"
+	fixture, err := load(os.DirFS("."), "testdata/gentoo-receiver.txtar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := newReceiverFixture(t, repo, "1.0", map[string][]byte{
+		source: fixture["ebuild/source"], binary: fixture["ebuild/binary"],
+	})
+	var index Index
+	if err := json.Unmarshal(input.assets[indexName], &index); err != nil {
+		t.Fatal(err)
+	}
+	index.Files = append(index.Files, File{
+		Target: "ebuild", Path: source + "/tool-2.0.ebuild", Asset: "tool-2.0.ebuild",
+	})
+	input.assets[indexName], err = json.Marshal(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := fstest.MapFS{"metadata/layout.conf": {Data: []byte("thin-manifests = true\n")}}
+	output := filepath.Join(t.TempDir(), "candidate")
+	fetcher := receiverFetcher(func(url string, _ []string) (*g2.Checksums, error) {
+		if url != "https://example.invalid/linux-1.0.tar.gz" {
+			t.Fatalf("unexpected download for conflicting candidate %s", url)
+		}
+		return &g2.Checksums{Size: 1, Hashes: map[string]string{
+			g2.HashBlake2b: strings.Repeat("a", 128), g2.HashSha512: strings.Repeat("b", 128),
+		}}, nil
+	})
+	err = pullGentoo(context.Background(), input, base, []string{repo}, output, fetcher, nil)
+	if err == nil || !strings.Contains(err.Error(), source+": multiple Gentoo candidates claim the package directory") {
+		t.Fatalf("unexpected result: %v", err)
+	}
+	staged := os.DirFS(output)
+	if _, err := fs.Stat(staged, source); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("conflicting source package was staged: %v", err)
+	}
+	mustReadReceiverFile(t, staged, binary+"/tool-bin-1.0.ebuild")
+}

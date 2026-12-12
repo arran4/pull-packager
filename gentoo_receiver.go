@@ -16,9 +16,9 @@ import (
 )
 
 type gentooReceiverCandidate struct {
-	repo, tag string
-	assetErr  error
-	file      File
+	repo, tag     string
+	validationErr error
+	file          File
 }
 
 func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string) error {
@@ -44,7 +44,7 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 			if file.Target != "ebuild" {
 				continue
 			}
-			if !permittedEbuild(file.Path) || g2.ParseEbuildVariables(path.Base(file.Path))["PV"] != strings.TrimPrefix(rel.Tag, "v") || !namePattern.MatchString(file.Asset) {
+			if !permittedEbuild(file.Path) {
 				failures = append(failures, fmt.Errorf("%s: invalid ebuild candidate %q (%s)", repo, file.Path, rel.Tag))
 				continue
 			}
@@ -62,8 +62,15 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 			if len(candidates[pkg]) == 0 {
 				packages = append(packages, pkg)
 			}
-			_, assetErr := chooseAsset(rel.Assets, file.Asset)
-			candidates[pkg] = append(candidates[pkg], gentooReceiverCandidate{repo: repo, tag: rel.Tag, assetErr: assetErr, file: file})
+			var validationErr error
+			if g2.ParseEbuildVariables(path.Base(file.Path))["PV"] != strings.TrimPrefix(rel.Tag, "v") || !namePattern.MatchString(file.Asset) {
+				validationErr = fmt.Errorf("invalid ebuild candidate %q (%s)", file.Path, rel.Tag)
+			} else {
+				_, validationErr = chooseAsset(rel.Assets, file.Asset)
+			}
+			candidates[pkg] = append(candidates[pkg], gentooReceiverCandidate{
+				repo: repo, tag: rel.Tag, file: file, validationErr: validationErr,
+			})
 		}
 	}
 	slices.Sort(packages)
@@ -74,8 +81,8 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 			continue
 		}
 		candidate := claims[0]
-		if candidate.assetErr != nil {
-			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, candidate.assetErr))
+		if candidate.validationErr != nil {
+			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, candidate.validationErr))
 			continue
 		}
 		if err := stageGentooPackage(ctx, supplier, base, root, pkg, candidate, layout, fetcher); err != nil {
