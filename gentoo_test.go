@@ -298,6 +298,16 @@ func TestSharedGentooArchiveSelection(t *testing.T) {
 	if !strings.Contains(string(got), `newbin "wrapped/app" "app"`) || strings.Contains(string(got), "unselected") {
 		t.Fatalf("wrong install selection:\n%s", got)
 	}
+	cfg.Bindir = "/opt/bin"
+	got, err = recipe(cfg, s.rel)
+	if err != nil || !strings.Contains(string(got), "/opt/bin") || !strings.Contains(string(got), "newexe ") || strings.Contains(string(got), "newbin ") {
+		t.Fatalf("wrong overlay install directory: %s (%v)", got, err)
+	}
+	cfg.Bindir = "/opt/../etc"
+	if _, err := recipe(cfg, s.rel); err == nil {
+		t.Fatal("accepted invalid bindir")
+	}
+	cfg.Bindir = ""
 	cfg.Binary = "missing"
 	if _, err := recipe(cfg, s.rel); err == nil {
 		t.Fatal("accepted a missing executable")

@@ -21,6 +21,8 @@ My application's distribution configuration.
 
 When a conventional GoReleaser configuration exists at the release tag, its literal project name and declared co-packaged binaries provide defaults. Explicit target binary or binaries overrides take precedence. When multiple archives declare distinct literal name prefixes, the default archive is selected automatically, or choose a different one with the target's `archive-id`. Ambiguous names or platform matrices require explicit asset and binary selection; hooks and dynamic binary templates are not executed to discover names. This does not infer executable names by scanning archives.
 
+For the default Gentoo binary recipe, literal nFPM documentation/man-page installation declarations can supply installation defaults only when the selected archive also declares the same source file. Safe literal archive destination mappings are supported; arbitrary glob expansion, hooks, native-packager-specific files, renames and special system configuration are not inferred. Explicit `dodoc` or `doman` lists take precedence (including empty lists). The existing archive verifier checks that each selected member actually exists. Custom ebuild templates are not modified by this discovery.
+
 Use archive names with OS and architecture such as my-app_1.0.0_linux_amd64.tar.gz and my-app_1.0.0_windows_amd64.zip. The binary templates assume the executable is at the archive root. Provide explicit asset names or custom templates for other layouts.
 
 ~~~yaml
@@ -32,7 +34,7 @@ Use archive names with OS and architecture such as my-app_1.0.0_linux_amd64.tar.
 
 This example assumes a tag-triggered workflow: the application release tag defaults to `GITHUB_REF_NAME`. If your workflow creates a release from a branch, pass the actual release tag with `tag` (for example, the release step's output). Grant contents: write only to the publishing job. Publish the draft only after the package index exists. The index is uploaded last; receivers ignore releases without it. Do not overwrite previously published assets. The producer need not know the destination repositories.
 
-Omit targets to discover compatible binary targets automatically, or select them with the Action targets input. A binary recipe is distinct from a source recipe: use the target-binary.tmpl override for binaries. Generic source packaging is not yet available; Gentoo source ebuild generation is explicit and requires an application-specific template. See the [configuration reference](../reference/).
+Omit targets to discover compatible binary targets automatically, or select them with the Action targets input. A binary recipe is distinct from a source recipe: use the target-binary.tmpl override for binaries. Generic source packaging is not yet available; Gentoo source ebuild generation is explicit and requires an application-specific template. See the [configuration reference](../reference/) and [producer Action inputs](../reference/#producer-action-release).
 
 ## Template extension chains
 

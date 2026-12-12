@@ -70,6 +70,7 @@ type Target struct {
 	IUSE                string            `json:"iuse,omitempty"`
 	BuildDependencies   string            `json:"build-dependencies,omitempty"`
 	CompileDependencies string            `json:"compile-dependencies,omitempty"`
+	Bindir              string            `json:"bindir,omitempty"`
 	Dobin               []string          `json:"dobin,omitempty"`
 	Dosbin              []string          `json:"dosbin,omitempty"`
 	Dodoc               []string          `json:"dodoc,omitempty"`
@@ -461,6 +462,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			targetRel.Assets = selectedAssets
 			if e := resolveBinaries(selectedHints, c.Name, &cfg); e != nil {
 				return fmt.Errorf("%s: %w", target, e)
+			}
+			if target == "ebuild" && len(files["ebuild-binary/ebuild.tmpl"]) == 0 && len(files["ebuild-binary.tmpl"]) == 0 {
+				applyGoReleaserDocumentation(selectedHints, c.Name, &cfg)
 			}
 			if target == "flatpak" && len(cfg.BinaryNames()) != 1 {
 				return fmt.Errorf("flatpak requires an explicit command for multi-binary archives")

@@ -39,36 +39,68 @@ The default binary path uses [Gentoo Overlay Publisher v0.0.3](https://github.co
 
 ## Action
 
-Use the composite Action on Linux or macOS with an AMD64 or ARM64 runner when downloading a prebuilt executable. Windows CLI archives are available separately; the default Action installer does not support Windows. Check out the consumer repository first. GitHub-hosted runners supply Bash, Git, GitHub CLI (`gh`), `shasum`, `tar` and standard shell utilities; self-hosted runners must supply these tools. Go is installed by the Action only in source-build mode. Native package validation may require additional tools.
+Use the composite Action on Linux or macOS with an AMD64 or ARM64 runner when downloading a prebuilt executable. Windows CLI archives are available separately; the default Action installer does not support Windows. Check out the calling repository first. GitHub-hosted runners supply Bash, Git, GitHub CLI (`gh`), `shasum`, `tar` and standard shell utilities; self-hosted runners must supply these tools. Go is installed by the Action only in source-build mode. Native package validation may require additional tools.
+
+### Shared inputs
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| mode | Required | `release` generates producer files, `pull` retrieves files, `publish` publishes an existing candidate |
-| config | `.pull-packaging.txtar` | TXTAR configuration path for release or pull |
-| tag | Empty | Existing producer release tag; pass explicitly when the workflow ref is not the release tag |
-| targets | Empty | Optional comma-separated producer target variants; otherwise use configuration or automatic selection |
-| target | Empty | Receiver ecosystem; set for pull and publish |
-| output | `candidate` | New staging directory, or existing candidate for publish |
-| upload | `false` | Attach generated producer assets to an existing draft release |
 | version | `latest` | Executable release tag, independent of the Action ref |
 | build-from-source | `false` | Compile the checked-out Action revision instead of downloading an executable |
 | cache | `true` | Cache Go modules and build outputs in source-build mode |
+| output | `candidate` | New staging directory, or existing candidate for publish |
+
+### Producer Action (release)
+
+Use this in the application's release workflow after its binaries have been attached to a draft. See [producer setup](../producer/).
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| mode | Required | Set to `release` |
+| config | `.pull-packaging.txtar` | Producer TXTAR configuration |
+| tag | Empty | Existing producer release tag; pass explicitly when the workflow ref is not the release tag |
+| targets | Empty | Optional comma-separated producer target variants; otherwise use configuration or automatic selection |
+| upload | `false` | Attach generated producer assets to an existing draft release |
+
+~~~yaml
+- uses: arran4/pull-packager@latest
+  with:
+    mode: release
+    upload: 'true'
+~~~
+
+Use `contents: read` for generation without uploading; use `contents: write` for draft uploads. Pass the actual release tag if the workflow runs from a branch.
+
+### Consumer Action (pull and publish)
+
+Use this in the receiving package repository. See [receiver setup](../receiver/) and [repository hydration](../repository/).
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| mode | Required | `pull` retrieves files; `publish` publishes an existing candidate |
+| config | `.pull-packaging.txtar` | Receiver TXTAR configuration for pull |
+| target | Empty | Receiver ecosystem; set for pull and publish |
 | publish-mode | `create-pr` | `stage`, `create-pr`, `commit`, `create-tag` or `create-release` (subject to ecosystem restrictions) |
 | pr-branch | Empty | Override the default review branch `pull-packager/<target>` |
 | verification-result | Empty | Independent verification result; use `failure` only with review PR publication; Flatpak commit requires explicit `success` |
 | verified-base | Empty | Base commit SHA of the verified candidate; required for Flatpak commit |
 | summary-template | Empty | Optional Go text/template path for receiver PR and release summaries |
 
-The Action uses the calling job's GitHub token. Only grant permissions needed for that job:
+~~~yaml
+- uses: arran4/pull-packager@latest
+  with:
+    mode: pull
+    target: homebrew
+    publish-mode: stage
+~~~
 
 | Operation | Permissions |
 | --- | --- |
-| Release generation without upload; pull with stage | `contents: read` |
-| Producer release upload | `contents: write` |
-| Receiver create-pr | `contents: write`, `pull-requests: write`; repository must allow Actions to create PRs |
-| Receiver commit, create-tag, create-release | `contents: write` |
+| Pull with stage | `contents: read` |
+| Create PR | `contents: write`, `pull-requests: write`; repository must allow Actions to create PRs |
+| Commit, create-tag, create-release | `contents: write` |
 
-Branch protection, rulesets and ecosystem restrictions still apply. Keep native tests and untrusted recipe execution in separate read-only jobs; do not give those jobs publishing credentials. See [receiver usage](../receiver/) for staging, verification and publication.
+The Action uses the calling job's GitHub token. Branch protection, rulesets and ecosystem restrictions still apply. Keep native tests and untrusted recipe execution in separate read-only jobs; do not give those jobs publishing credentials.
 
 ### Version selection
 
@@ -108,6 +140,22 @@ pull-packager hydrate package --target ebuild-binary
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
 
 The built-in Chocolatey nuspec starter uses `{{ nuspec . }}` to render a typed XML document. Custom templates can call the same function or retain their own XML structure using the existing `xml` escaping helper.
+
+### Gentoo binary installation directory
+
+Ordinary binary and source applications use `/usr/bin`. Do not set a different directory solely because the executable was downloaded rather than compiled. An exceptional binary package may set `"bindir": "/opt/bin"` to preserve an established installation path. The override only affects the selected ordinary executable(s), not `dosbin`, source builds or other ecosystems.
+
+For a more complex layout, start with the embedded template using `pull-packager hydrate package --target ebuild-binary`. Add the customized template to the producer TXTAR as `ebuild-binary/ebuild.tmpl`, retaining its metadata and source URI logic. For example, replace its install phase for an application that genuinely requires a dedicated directory:
+
+~~~bash
+src_install() {
+    exeinto /opt/example/bin
+    doexe example
+    dosym /opt/example/bin/example /usr/bin/example
+}
+~~~
+
+This is an application-specific example, not an inferred policy. Verify the actual archive layout, required files, service paths, ownership and executable invocation before publication. No automatic migration of existing installed packages is implied.
 
 ### Target-specific configuration
 
