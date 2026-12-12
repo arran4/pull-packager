@@ -178,7 +178,9 @@ Omitted fields inherit; explicit values replace the whole field (including lists
 
 For Gentoo binary targets only, a single ARM32 archive is selected automatically. Multiple ARM32 archives are an error unless an explicit GOARM variant (`armv5`, `armv6`, or `armv7`) is selected. Set `"arm-variant": "armv7"` on an ebuild binary target to choose an available variant matching your overlay policy, or `"arm-variant": "ignore"` to deliberately omit ARM32 assets (ARM64 and other architectures remain eligible). This option cannot be combined with explicit asset selection. Distinct archive families remain ambiguous and require explicit assets. ARM64 is independent. The archive verifier checks ELF architecture, not the exact instruction-set baseline. Other ecosystems have their own architecture and ABI policies.
 
-### Shared target groups
+### Shared target groups (legacy)
+
+For new configurations prefer named profiles below. Existing target groups remain supported; do not combine the two mechanisms.
 
 Use `target-groups` in `config.json` to share defaults across explicitly selected targets without template variables or OS inference. For example:
 
@@ -207,6 +209,30 @@ Use `target-groups` in `config.json` to share defaults across explicitly selecte
 
 Group membership explicitly enables its targets and disables automatic target selection. The ordinary `targets` map may add other targets (e.g. Flatpak). Group defaults are overridden by `targets` entries, then by target-specific TXTAR fragments. A field is replaced as a whole: omitted inherits; null clears; empty arrays/maps replace. Canonical aliases cannot belong to more than one group. Unknown default fields and targets are rejected. CLI selection remains authoritative. This is declarative config inheritance, not an executable template language; no release-tool-specific assumptions are made.
 
+
+### Named configuration profiles
+
+Profiles define reusable target defaults without enabling targets. Each target opts in with a single `extends` name.
+
+```json
+{
+  "name": "mlocate_explorer",
+  "profiles": {
+    "windows": {
+      "id": "mlocate-explorer",
+      "binary": "mlocate_explorer",
+      "platform-assets": {"windows/x86_64": "mlocate_explorer-windows.zip"}
+    }
+  },
+  "targets": {
+    "scoop": {"extends": "windows"},
+    "winget": {"extends": "windows", "id": "arran4.mlocate-explorer"},
+    "chocolatey": {"extends": "windows"}
+  }
+}
+```
+
+Alternatively define the same profile in a TXTAR member named `profiles/windows.json` (the member contains only the profile object). A target fragment such as `scoop-config.json` can also specify `{"extends":"windows"}`. The fragment may select a different profile; explicit target fields override the selected profile, and explicit fragment fields override target fields. Arrays and maps replace whole fields, including empty and null. Profiles cannot extend other profiles or set the target type. Duplicate names across inline and TXTAR definitions, unknown profiles and unknown profile fields are errors. Legacy target groups remain supported separately.
 
 ### Desktop application bundles
 
