@@ -219,3 +219,27 @@ func TestGentooReceiverOwnership(t *testing.T) {
 	}
 	assertNoReceiverFiles(t, os.DirFS(output))
 }
+
+func TestGentooReceiverDoesNotFetchUnverifiedInheritedSource(t *testing.T) {
+	const repo, pkg = "example/tool", "app-misc/tool"
+	fixture, err := load(os.DirFS("."), "testdata/gentoo-receiver.txtar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := fstest.MapFS{
+		"metadata/layout.conf":     {Data: []byte("thin-manifests = true\n")},
+		"eclass/cmake.eclass":      {Data: []byte("SRC_URI+=\" https://example.invalid/eclass-extra.tar.gz\"\n")},
+		pkg + "/files/local.patch": {Data: []byte("retained"), Mode: 0644},
+	}
+	output := filepath.Join(t.TempDir(), "candidate")
+	fetcher := receiverFetcher(func(url string, _ []string) (*g2.Checksums, error) {
+		t.Fatalf("attempted to fetch unverified source %q", url)
+		return nil, nil
+	})
+	input := newReceiverFixture(t, repo, "1.0", map[string][]byte{pkg: fixture["ebuild/cmake-inherited"]})
+	err = pullGentoo(context.Background(), input, base, []string{repo}, output, fetcher, nil)
+	if err == nil || !strings.Contains(err.Error(), "cannot verify SRC_URI for inherited eclasses (cmake)") {
+		t.Fatalf("unexpected result: %v", err)
+	}
+	assertNoReceiverFiles(t, os.DirFS(output))
+}

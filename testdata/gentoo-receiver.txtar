@@ -29,3 +29,12 @@ src_install() {
 -- gentoo-packages.txt --
 # Binary stays pinned even if its producer skips a release.
 app-misc/tool-bin EXAMPLE/tool
+-- ebuild/cmake-inherited --
+EAPI=8
+inherit cmake
+DESCRIPTION="Example CMake package"
+HOMEPAGE="https://example.invalid/"
+LICENSE="MIT"
+SLOT=0
+KEYWORDS="~amd64"
+SRC_URI="https://example.invalid/source-${PV}.tar.gz -> tool-${PV}.tar.gz"

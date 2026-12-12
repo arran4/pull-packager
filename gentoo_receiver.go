@@ -195,6 +195,9 @@ func lintGentooCandidate(_, _, _, _ string, ebuild *g2.Ebuild, _ *g2.Manifest, _
 	if ebuild.Vars["LICENSE"] == "" || ebuild.Vars["EAPI"] == "" {
 		return nil, fmt.Errorf("ebuild requires LICENSE and EAPI")
 	}
+	if inherited := ebuild.Vars["INHERITED"]; inherited != "" {
+		return nil, fmt.Errorf("cannot verify SRC_URI for inherited eclasses (%s): staged eclass evaluation is required", inherited)
+	}
 	if !ebuild.IsSrcUriAuthoritative() || len(ebuild.SrcUri) == 0 {
 		return nil, fmt.Errorf("ebuild requires a statically authoritative SRC_URI")
 	}

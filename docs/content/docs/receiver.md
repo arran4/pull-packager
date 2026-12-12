@@ -53,10 +53,12 @@ producers trusted to supply packages for the overlay.
 
 The receiver requires a statically resolvable HTTPS `SRC_URI` and verifies the
 actual distfile bytes. Use a new distfile name when its bytes change so retained
-ebuilds remain installable. Ebuilds whose origins depend on inherited eclasses
-or dynamic shell expressions require a separate update path. A failed package
-is excluded from the candidate and the overall pull exits with an error. Inspect
-the diagnostics and rerun before publishing the staged update.
+ebuilds remain installable. A recipe with `inherit` requires staged eclass
+evaluation even when it declares a literal `SRC_URI`. Use a separate update path
+for inherited eclasses and dynamic source expressions until
+[G2 staged source evaluation](https://github.com/arran4/g2/issues/653) is available.
+A failed package is excluded from the candidate and the overall pull exits with
+an error. Inspect the diagnostics and rerun before publishing the staged update.
 
 For GitHub Actions, use `mode: pull`, `target: ebuild` and
 `publish-mode: stage` in the staging job. Save both the candidate artifact
