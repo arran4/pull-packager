@@ -439,6 +439,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return e
 		}
 		cfg.Type = kind
+		if len(cfg.PlatformAssets) != 0 && (target == "flatpak" || target == "ebuild" || kind != "binary" || cfg.Asset != "" || len(cfg.Assets) != 0 || len(cfg.FlatpakAssets) != 0) {
+			return fmt.Errorf("platform-assets requires a non-Flatpak, non-Gentoo binary target and is mutually exclusive with other selectors")
+		}
 		targetRel := rel
 		if kind == "binary" {
 			selectedHints, selectedAssets, e := selectGoReleaserArchive(hints, c.Name, cfg, rel.Assets)
@@ -505,9 +508,6 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		var explicitFlatpakPlatforms map[string]string
 		var explicitPlatforms map[string]Asset
 		if len(cfg.PlatformAssets) != 0 {
-			if target == "flatpak" || cfg.Type != "binary" || len(names) != 0 || cfg.Asset != "" || len(cfg.FlatpakAssets) != 0 {
-				return fmt.Errorf("platform-assets requires a non-Flatpak binary target and is mutually exclusive with other selectors")
-			}
 			names, explicitPlatforms, err = selectPlatformAssets(targetRel.Assets, cfg.PlatformAssets, target)
 			if err != nil {
 				return err
