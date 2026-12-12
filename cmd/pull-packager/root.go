@@ -171,6 +171,12 @@ func NewRootWithOptions(name, version, commit, date string, opts RootOptions) (*
 	}
 
 	{
+		subCmd := NewLazyCommand(func() Cmd { return c.NewSkill() })
+		c.Commands["skill"] = subCmd
+
+	}
+
+	{
 		subCmd := NewLazyCommand(func() Cmd { return c.NewSummarize() })
 		c.Commands["summarize"] = subCmd
 

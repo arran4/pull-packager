@@ -155,6 +155,12 @@ func (c *RootCmd) NewHydrate() *Hydrate {
 
 	}
 
+	{
+		subCmd := NewLazyCommand(func() Cmd { return v.NewHydrateSkill() })
+		v.SubCommands["skill"] = subCmd
+
+	}
+
 	v.SubCommands["help"] = func() Cmd {
 		return &InternalCommand{
 			Exec: func(args []string) error {

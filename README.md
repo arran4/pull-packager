@@ -170,6 +170,8 @@ Run `go generate ./...` when changing command definitions. CI checks that regene
 
 Use `pull-packager hydrate config --kind producer` or `--kind receiver` to print example TXTAR configurations. Templates are also [available directly](https://github.com/arran4/pull-packager/tree/main/defaults).
 
+Use `pull-packager hydrate skill` to print the bundled agent skill, or `pull-packager skill install` to install it for the current project. See the [agent skill guide](https://arran4.github.io/pull-packager/docs/agent-skill/) for export directories, user scope, and agent selection.
+
 ## License
 
 AGPL-3.0-only. Early 0.x releases may change interfaces; consult the documentation; pin a release if you need to reproduce an earlier run or work around an incompatibility.
