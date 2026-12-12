@@ -69,6 +69,7 @@ type Target struct {
 	IUSE                string            `json:"iuse,omitempty"`
 	BuildDependencies   string            `json:"build-dependencies,omitempty"`
 	CompileDependencies string            `json:"compile-dependencies,omitempty"`
+	Bindir              string            `json:"bindir,omitempty"`
 	Dobin               []string          `json:"dobin,omitempty"`
 	Dosbin              []string          `json:"dosbin,omitempty"`
 	Dodoc               []string          `json:"dodoc,omitempty"`
