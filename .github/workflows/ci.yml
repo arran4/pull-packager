@@ -81,13 +81,29 @@ jobs:
             publish=true
           fi
           if [[ "$publish" == true && "$tag" == *-test* ]]; then publish=false; prepare=false; fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
-          echo "prepare=$prepare" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == pull_request || ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == release-test ) ]]; then snapshot=true; fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "smoke=$smoke" >> "$GITHUB_OUTPUT"
-          echo "snapshot=$snapshot" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || ( "$GITHUB_EVENT_NAME" == workflow_dispatch && ( "$MODE" == build || "$MODE" == release-test ) ) ]]; then snapshot=true; fi
+          {
+            echo "ref=$ref"
+            echo "publish=$publish"
+            echo "prepare=$prepare"
+            echo "tag=$tag"
+            echo "smoke=$smoke"
+            echo "snapshot=$snapshot"
+          } >> "$GITHUB_OUTPUT"
+  workflow-validation:
+    needs: route
+    if: needs.route.outputs.smoke == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.route.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Validate workflow syntax and contexts
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@latest
   verify:
     needs: route
     if: needs.route.outputs.smoke == ''
@@ -186,7 +202,7 @@ jobs:
 
   gentoo-portage:
     needs: route
-    if: ${{ needs.route.outputs.smoke == 'gentoo' || needs.route.outputs.publish == 'true' || needs.route.outputs.snapshot == 'true' }}
+    if: ${{ needs.route.outputs.smoke == 'gentoo' || needs.route.outputs.publish == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release-test') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -262,9 +278,15 @@ jobs:
         env:
           TAG: ${{ steps.select.outputs.tag }}
         run: bash tests/release-candidate.sh "$RUNNER_TEMP/release-candidate" "$TAG"
+  release-validation:
+    needs: [route, verify, workflow-validation, gentoo-portage]
+    if: ${{ !failure() && !cancelled() && needs.route.outputs.publish == 'true' && needs.verify.result == 'success' && needs.workflow-validation.result == 'success' && needs.gentoo-portage.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'All required pre-tag checks passed.'
   publisher:
-    needs: [route, verify, gentoo-portage]
-    if: ${{ needs.route.outputs.publish == 'true' }}
+    needs: [route, release-validation]
+    if: ${{ needs.route.outputs.publish == 'true' && needs.release-validation.result == 'success' }}
     runs-on: ubuntu-latest
     concurrency:
       group: publish-release
@@ -298,7 +320,7 @@ jobs:
             [[ "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]]
             target=$(git rev-parse "refs/tags/$TAG^{commit}")
             git merge-base --is-ancestor "$target" "$GITHUB_SHA"
-            git merge-base --is-ancestor "$(git rev-parse refs/tags/latest^{commit})" "$target"
+            git merge-base --is-ancestor "$(git rev-parse "refs/tags/latest^{commit}")" "$target"
           fi
           if [[ "$PREPARE" != true ]]; then
             echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -431,7 +453,7 @@ jobs:
         with:
           path: docs/public
   docs-deploy:
-    needs: [docs-build, verify]
+    needs: [docs-build, verify, workflow-validation]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
