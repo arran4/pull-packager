@@ -1,4 +1,4 @@
-{{if .Target.Bundle}}{ stdenv, fetchurl, autoPatchelfHook, makeWrapper{{if .Target.Bundle.GTK}}, wrapGAppsHook3{{end}}{{range .Target.Dependencies}}, {{.}}{{end}} }:
+{{if .Target.Bundle}}{ stdenv, fetchurl, autoPatchelfHook, makeWrapper, unzip{{if .Target.Bundle.GTK}}, wrapGAppsHook3{{end}}{{range .Target.Dependencies}}, {{.}}{{end}} }:
 let
   assets = {
 {{range .Assets}}    {{if eq .Arch "intel"}}x86_64-linux{{else}}aarch64-linux{{end}} = { url = {{json .URL}}; sha256 = {{json .SHA256}}; };
@@ -9,7 +9,7 @@ in stdenv.mkDerivation {
   src = fetchurl assets.${stdenv.hostPlatform.system};
   sourceRoot = ".";
   dontBuild = true;
-  nativeBuildInputs = [ autoPatchelfHook makeWrapper{{if .Target.Bundle.GTK}} wrapGAppsHook3{{end}} ];
+  nativeBuildInputs = [ autoPatchelfHook makeWrapper unzip{{if .Target.Bundle.GTK}} wrapGAppsHook3{{end}} ];
   buildInputs = [ stdenv.cc.cc.lib {{range .Target.Dependencies}}{{.}} {{end}}];
   installPhase = ''
     runHook preInstall
