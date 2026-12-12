@@ -25,20 +25,47 @@ import (
 	"golang.org/x/crypto/ripemd160"
 )
 
-// G2 v0.0.110 reconciles DIST records. The overlay's Manifest policy
-// determines which local records must accompany them.
-func applyGentooManifestPolicy(snapshot *os.Root, pkg string, distManifest *g2.Manifest, thin bool, hashes []string) (bool, error) {
-	manifest := &g2.Manifest{}
-	localRecords := map[string]map[string]*g2.ManifestEntry{}
-	for _, entry := range distManifest.Entries {
+// G2 v0.0.110 looks up records by name alone. Give its DIST reconciliation
+// only DIST records so an AUX, MISC or EBUILD with the same name cannot shadow one.
+func stageGentooDistManifest(snapshot *os.Root, pkg string, hashes []string) ([]byte, *g2.Manifest, error) {
+	name := path.Join(pkg, "Manifest")
+	original, err := snapshot.ReadFile(name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, err
+	}
+	previous, err := g2.ParseManifestContent(string(original))
+	if err != nil {
+		return nil, nil, err
+	}
+	dist, local := &g2.Manifest{}, &g2.Manifest{}
+	for _, entry := range previous.Entries {
 		if entry.Type == "DIST" {
-			manifest.Entries = append(manifest.Entries, entry)
+			dist.Entries = append(dist.Entries, entry)
 		} else {
-			if localRecords[entry.Type] == nil {
-				localRecords[entry.Type] = map[string]*g2.ManifestEntry{}
-			}
-			localRecords[entry.Type][entry.Filename] = entry
+			local.Entries = append(local.Entries, entry)
 		}
+	}
+	if len(local.Entries) != 0 {
+		if issues := g2.ValidateManifest(local, hashes); len(issues) != 0 {
+			return nil, nil, fmt.Errorf("invalid local Manifest record: %s", issues[0].Message)
+		}
+		if err := snapshot.WriteFile(name, []byte(dist.String()), 0644); err != nil {
+			return nil, nil, err
+		}
+	}
+	return original, previous, nil
+}
+
+func applyGentooManifestPolicy(snapshot *os.Root, pkg string, manifest, previous *g2.Manifest, original []byte, thin bool, hashes []string) (bool, error) {
+	localRecords := map[string]map[string]*g2.ManifestEntry{}
+	for _, entry := range previous.Entries {
+		if entry.Type == "DIST" {
+			continue
+		}
+		if localRecords[entry.Type] == nil {
+			localRecords[entry.Type] = map[string]*g2.ManifestEntry{}
+		}
+		localRecords[entry.Type][entry.Filename] = entry
 	}
 	if !thin {
 		if err := fs.WalkDir(snapshot.FS(), pkg, func(name string, entry fs.DirEntry, err error) error {
@@ -98,23 +125,15 @@ func applyGentooManifestPolicy(snapshot *os.Root, pkg string, distManifest *g2.M
 			return false, err
 		}
 	}
-	name := path.Join(pkg, "Manifest")
-	old, err := snapshot.ReadFile(name)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return false, err
-	}
 	// Compare records so an unchanged existing Manifest retains its formatting.
-	previous, err := g2.ParseManifestContent(string(old))
-	if err != nil {
-		return false, err
-	}
 	previous.Sort()
 	manifest.Sort()
 	next := []byte(manifest.String())
-	if bytes.Equal([]byte(previous.String()), next) {
-		return false, nil
+	changed := !bytes.Equal([]byte(previous.String()), next)
+	if !changed {
+		next = original
 	}
-	return true, snapshot.WriteFile(name, next, 0644)
+	return changed, snapshot.WriteFile(path.Join(pkg, "Manifest"), next, 0644)
 }
 
 func hashGentooLocalFile(reader io.Reader, kind, filename string, algorithms []string) (*g2.ManifestEntry, error) {

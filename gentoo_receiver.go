@@ -176,6 +176,10 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 			return fmt.Errorf("required Manifest hash %s is missing from manifest-hashes", hash)
 		}
 	}
+	original, previous, err := stageGentooDistManifest(snapshot, pkg, hashes)
+	if err != nil {
+		return err
+	}
 	result, err := g2.InstallEbuild(g2.InstallEbuildOptions{
 		RepoDir: scratch, Category: category, PackageName: name, CandidateFilename: path.Base(candidate.file.Path),
 		CandidateContent: content, CacheMode: g2.InstallCacheNone, Hashes: hashes,
@@ -184,11 +188,11 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err != nil {
 		return err
 	}
-	localChanged, err := applyGentooManifestPolicy(snapshot, pkg, result.ManifestResult.Manifest, layout.ThinManifests(), hashes)
+	manifestChanged, err := applyGentooManifestPolicy(snapshot, pkg, result.ManifestResult.Manifest, previous, original, layout.ThinManifests(), hashes)
 	if err != nil {
 		return err
 	}
-	if len(result.ApplyReport.Completed) == 0 && !localChanged {
+	if !manifestChanged && !slices.ContainsFunc(result.ApplyReport.Completed, func(m g2.MutationRecord) bool { return m.Kind != "manifest" }) {
 		return nil
 	}
 	if err := output.MkdirAll(category, 0755); err != nil {

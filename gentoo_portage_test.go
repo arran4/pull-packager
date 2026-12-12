@@ -5,13 +5,13 @@ import (
 	"context"
 	"io/fs"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
+	"testing"
 
 	"github.com/arran4/g2"
-	"os"
-	"path/filepath"
-	"testing"
 )
 
 // TestGentooPortagePilot prepares real published binary recipes and a
@@ -103,6 +103,13 @@ func TestGentooPortagePilot(t *testing.T) {
 	const source = "EAPI=8\nDESCRIPTION='Source fixture'\nHOMEPAGE='https://example.invalid'\nSRC_URI=\"{{.Target.SourceURL}} -> ${P}.tar.gz\"\nLICENSE='MIT'\nSLOT=0\nKEYWORDS='~amd64'\nBDEPEND='dev-build/cmake'\nsrc_configure() {\n\tcmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr || die\n}\nsrc_compile() {\n\tcmake --build build || die\n}\nsrc_install() {\n\tDESTDIR=\"${D}\" cmake --install build || die\n}\n"
 	f, data, err = gentooRecipe(ctx, gentooTestSupplier{}, "owner/source", ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/pull-packager-source-smoke-1.0.0.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	auxDir := filepath.Join(dir, filepath.FromSlash(path.Dir(f.Path)), "files")
+	if err := os.MkdirAll(auxDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(auxDir, "pull-packager-source-smoke-1.0.0.tar.gz"), []byte("local file sharing the DIST basename\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	stage(f, data)

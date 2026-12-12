@@ -77,9 +77,10 @@ func TestGentooReceiverTXTAR(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			base := fstest.MapFS{
-				"metadata/layout.conf":        {Data: []byte("thin-manifests = " + map[bool]string{true: "true", false: "false"}[thin] + "\nmanifest-hashes = SHA512 BLAKE2B\n")},
-				source + "/metadata.xml":      {Mode: 0644, Data: fixture["metadata.xml"]},
-				source + "/files/local.patch": {Mode: 0644, Data: fixture["files/local.patch"]},
+				"metadata/layout.conf":            {Data: []byte("thin-manifests = " + map[bool]string{true: "true", false: "false"}[thin] + "\nmanifest-hashes = SHA512 BLAKE2B\n")},
+				source + "/metadata.xml":          {Mode: 0644, Data: fixture["metadata.xml"]},
+				source + "/files/local.patch":     {Mode: 0644, Data: fixture["files/local.patch"]},
+				source + "/files/tool-1.0.tar.gz": {Mode: 0644, Data: fixture["files/tool-1.0.tar.gz"]},
 			}
 			var changedDistfile bool
 			fetcher := receiverFetcher(func(url string, hashes []string) (*g2.Checksums, error) {
@@ -115,6 +116,7 @@ func TestGentooReceiverTXTAR(t *testing.T) {
 			if !strings.Contains(manifest, "DIST tool-1.0.tar.gz ") ||
 				strings.Contains(manifest, "EBUILD tool-1.0.ebuild ") == thin ||
 				strings.Contains(manifest, "AUX local.patch ") == thin ||
+				strings.Contains(manifest, "AUX tool-1.0.tar.gz ") == thin ||
 				strings.Contains(manifest, "MISC metadata.xml ") == thin {
 				t.Fatalf("unexpected Manifest:\n%s", manifest)
 			}

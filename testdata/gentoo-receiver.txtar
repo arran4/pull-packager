@@ -38,3 +38,5 @@ LICENSE="MIT"
 SLOT=0
 KEYWORDS="~amd64"
 SRC_URI="https://example.invalid/source-${PV}.tar.gz -> tool-${PV}.tar.gz"
+-- files/tool-1.0.tar.gz --
+local auxiliary file with the same basename as the renamed distfile
