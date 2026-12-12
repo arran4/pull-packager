@@ -1,0 +1,28 @@
+Two independent packages and a malformed candidate. The source archive's
+Manifest name comes from its rendered rename, rather than the URL basename.
+-- receiver.txtar --
+-- sources.txt --
+https://github.com/example/tool
+-- ebuild/source --
+EAPI=8
+DESCRIPTION="Example source package"
+HOMEPAGE="https://example.invalid/"
+LICENSE="MIT"
+SLOT=0
+KEYWORDS="~amd64"
+SRC_URI="https://example.invalid/source-${PV}.tar.gz -> tool-${PV}.tar.gz"
+-- ebuild/binary --
+EAPI=8
+DESCRIPTION="Example binary package"
+HOMEPAGE="https://example.invalid/"
+LICENSE="MIT"
+SLOT=0
+KEYWORDS="~amd64"
+SRC_URI="amd64? ( https://example.invalid/linux-${PV}.tar.gz -> tool-bin-${PV}.tar.gz )"
+-- metadata.xml --
+<pkgmetadata/>
+-- files/local.patch --
+preserve this file
+-- invalid --
+EAPI=8
+src_install() {

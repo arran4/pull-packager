@@ -34,3 +34,26 @@ Use the Flatpak receiver template with `pull-packager hydrate package --target f
 Stage and review package PRs before native AetherPak publication. Enable Pages using GitHub Actions and configure both signing secrets as described in the [signed Flatpak guide](https://github.com/arran4/flatpak-repo/blob/main/docs/getting-started.md). Retrieval follows the latest stable Pull Packager release by default; explicit hydration versions are supported. GHCR holds images; Pages holds the signed catalogue metadata.
 
 Flatpak supports review PRs and, for an independently verified staged candidate, `mode: publish` with `publish-mode: commit`, explicit `verification-result: success` and the matching `verified-base` commit SHA. Direct pull-and-commit, tag and release publication are not supported. AetherPak remains responsible for native verification, signing and publication. See [consumer inputs](../reference/#consumer-action-pull-and-publish) and [producer configuration](../producer/#flatpak-existing-bundles-and-archive-based-manifests).
+
+## Stage a Gentoo overlay update
+
+From a disposable checkout of the overlay, list the trusted producer URLs in
+`sources.txt` inside `.pull-packaging.txtar`, then run
+`pull-packager pull --target ebuild --output candidate`. Set the Manifest policy
+in the overlay's `metadata/layout.conf`. A receiver uses thin Manifests when
+`thin-manifests = true` and thick Manifests otherwise. Both policies use
+`manifest-hashes`, defaulting to BLAKE2B and SHA512.
+
+The candidate contains the full directory of each changed package. Older ebuilds
+and local files are retained. An identical pull emits no package directory.
+Changed ebuilds at the same version get a revision, while a new version starts
+without a revision. Producers must use distinct package directories, including
+when one producer publishes both the binary and source variants. List only
+producers trusted to supply packages for the overlay.
+
+The receiver requires a statically resolvable HTTPS `SRC_URI` and verifies the
+actual distfile bytes. Use a new distfile name when its bytes change so retained
+ebuilds remain installable. Ebuilds whose origins depend on inherited eclasses
+or dynamic shell expressions require a separate update path. A failed package
+is excluded from the candidate and the overall pull exits with an error. Inspect
+the diagnostics and rerun before publishing the staged update.
