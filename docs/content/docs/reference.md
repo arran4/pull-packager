@@ -140,3 +140,19 @@ pull-packager hydrate package --target ebuild-binary
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
 
 The built-in Chocolatey nuspec starter uses `{{ nuspec . }}` to render a typed XML document. Custom templates can call the same function or retain their own XML structure using the existing `xml` escaping helper.
+
+### Gentoo binary installation directory
+
+Ordinary binary and source applications use `/usr/bin`. Do not set a different directory solely because the executable was downloaded rather than compiled. An exceptional binary package may set `"bindir": "/opt/bin"` to preserve an established installation path. The override only affects the selected ordinary executable(s), not `dosbin`, source builds or other ecosystems.
+
+For a more complex layout, start with the embedded template using `pull-packager hydrate package --target ebuild-binary`. Add the customized template to the producer TXTAR as `ebuild-binary/ebuild.tmpl`, retaining its metadata and source URI logic. For example, replace its install phase for an application that genuinely requires a dedicated directory:
+
+~~~bash
+src_install() {
+    exeinto /opt/example/bin
+    doexe example
+    dosym /opt/example/bin/example /usr/bin/example
+}
+~~~
+
+This is an application-specific example, not an inferred policy. Verify the actual archive layout, required files, service paths, ownership and executable invocation before publication. No automatic migration of existing installed packages is implied.

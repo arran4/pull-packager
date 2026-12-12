@@ -171,6 +171,12 @@ func gentooBinaryDefaults(cfg *Target, assets []Asset) error {
 	if cfg.EAPI != "8" {
 		return fmt.Errorf("default binary ebuild supports EAPI 8")
 	}
+	if cfg.Bindir == "" {
+		cfg.Bindir = "/usr/bin"
+	}
+	if cfg.Bindir != "/usr/bin" && cfg.Bindir != "/opt/bin" {
+		return fmt.Errorf("Gentoo bindir must be /usr/bin or /opt/bin; other layouts require a custom template")
+	}
 	if cfg.Slot == "" {
 		cfg.Slot = "0"
 	}

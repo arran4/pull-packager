@@ -1,0 +1,14 @@
+project_name: app
+builds:
+  - id: app
+    binary: app
+archives:
+  - files:
+      - README.md
+      - missing.1
+nfpms:
+  - contents:
+      - src: README.md
+        dst: /usr/share/doc/app/README.md
+      - src: missing.1
+        dst: /usr/share/man/man1/missing.1
