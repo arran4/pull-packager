@@ -2,6 +2,9 @@
 package pullpackager
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -178,5 +181,81 @@ func TestRepositoryNativeDependencies(t *testing.T) {
 				t.Errorf("%s retrieval missing %q", target, want)
 			}
 		}
+	}
+}
+
+func TestRepositoryCandidateChangeDetection(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not available")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	files, err := repositoryFiles(RepositoryTemplate{Target: "scoop", Repository: "owner/packages", Publication: "create-release", Schedule: "0 19 * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(files[".github/workflows/pull.yml"])
+	_, tail, ok := strings.Cut(workflow, "      - id: candidate\n        shell: bash\n        run: |\n")
+	if !ok {
+		t.Fatal("missing candidate step")
+	}
+	body, _, ok := strings.Cut(tail, "      - uses: actions/upload-artifact")
+	if !ok {
+		t.Fatal("missing artifact step")
+	}
+	var lines []string
+	for _, line := range strings.Split(strings.TrimSuffix(body, "\n"), "\n") {
+		lines = append(lines, strings.TrimPrefix(line, "          "))
+	}
+	script := strings.Join(lines, "\n")
+	for _, tc := range []struct {
+		name, current, candidate, want string
+	}{
+		{"empty", "", "", "false"},
+		{"identical", "same", "same", "false"},
+		{"changed", "before", "after", "true"},
+		{"new", "", "new", "true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			run := func(args ...string) {
+				t.Helper()
+				cmd := exec.Command("git", args...)
+				cmd.Dir = dir
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v: %s", args, err, out)
+				}
+			}
+			run("init", "-q")
+			write := func(name, value string) {
+				t.Helper()
+				path := filepath.Join(dir, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(value), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.current != "" {
+				write("bucket/example.json", tc.current)
+				run("add", "bucket/example.json")
+			}
+			if tc.candidate != "" {
+				write("candidate/bucket/example.json", tc.candidate)
+			}
+			output := filepath.Join(dir, "outputs")
+			cmd := exec.Command("bash", "-c", script)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GITHUB_OUTPUT="+output)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("candidate script: %v: %s", err, out)
+			}
+			got, err := os.ReadFile(output)
+			if err != nil || strings.TrimSpace(string(got)) != "present="+tc.want {
+				t.Fatalf("candidate output %q, %v; want %s", got, err, tc.want)
+			}
+		})
 	}
 }
