@@ -3,7 +3,13 @@ cask {{ json .Target.ID }} do
   name {{ json .Name }}
   desc {{ json .Description }}
   homepage {{ json .Homepage }}
-{{ range .Assets }}
+{{ if .Target.Bundle }}{{ if eq (len .Assets) 1 }}  depends_on arch: :{{ if eq .Asset.Arch "arm" }}arm64{{ else }}x86_64{{ end }}
+{{ end }}{{ range .Assets }}  on_{{ .Arch }} do
+    url {{ json .URL }}
+    sha256 {{ json .SHA256 }}
+  end
+{{ end }}  app {{ json .Target.Bundle.App }}
+{{ else }}{{ range .Assets }}
   on_{{ .OS }} do
     on_{{ .Arch }} do
       url {{ json .URL }}
@@ -13,5 +19,5 @@ cask {{ json .Target.ID }} do
 {{ end }}
 {{ if .Target.Dependencies }}  depends_on formula: {{ json .Target.Dependencies }}
 {{ end }}{{range .Target.BinaryNames}}  binary {{ json . }}
-{{end}}
+{{end}}{{ end }}
 end
