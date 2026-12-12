@@ -70,6 +70,14 @@ func DecodeFilename(groupedWordMap map[string][]*GroupedFilenamePartMeaning, fil
 					// Suffix tokens must be actual dot-delimited extensions, not
 					// prefixes of project names (txtar, md2png, shineyshot).
 					end := i + keyLen
+					// Platform aliases are whole tokens, not project-name prefixes.
+					// Compound targets (e.g. x86_64-pc-windows-msvc) still match.
+					if !meaning.SuffixOnly && !meaning.ProjectName && !meaning.Version && !meaning.Tag &&
+						(meaning.OS != "" || meaning.Keyword != "") &&
+						((i > 0 && !strings.ContainsRune("-_.", rune(filename[i-1]))) ||
+							(end < length && !strings.ContainsRune("-_.", rune(filename[end])))) {
+						continue
+					}
 					if meaning.SuffixOnly && (i == 0 || filename[i-1] != '.' || (end < length && filename[end] != '.')) {
 						continue
 					}
