@@ -156,3 +156,27 @@ func TestRepositoryDefaultVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestRepositoryNativeDependencies(t *testing.T) {
+	for target, checks := range map[string][]string{
+		"arch":       {"makepkg --syncdeps --noconfirm", "NOPASSWD: /usr/bin/pacman", "pacman -U"},
+		"chocolatey": {"https://community.chocolatey.org/api/v2/", "Get-FileHash", "choco install", "did not match"},
+	} {
+		files, err := repositoryFiles(RepositoryTemplate{Target: target, Repository: "owner/packages", Publication: "create-release", Schedule: "0 19 * * *"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		verify := string(files[".github/workflows/verify.yml"])
+		for _, want := range checks {
+			if !strings.Contains(verify, want) {
+				t.Errorf("%s verification missing %q", target, want)
+			}
+		}
+		pull := string(files[".github/workflows/pull.yml"])
+		for _, want := range []string{"pull_request:", "github.event_name == 'pull_request'", "github.ref == 'refs/heads/main'"} {
+			if !strings.Contains(pull, want) {
+				t.Errorf("%s retrieval missing %q", target, want)
+			}
+		}
+	}
+}

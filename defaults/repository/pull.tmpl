@@ -1,6 +1,12 @@
 name: Pull packages
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pull.yml', '.github/workflows/verify.yml', '.pull-packaging.txtar']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pull.yml', '.github/workflows/verify.yml', '.pull-packaging.txtar']
   schedule:
     - cron: [[%quote .Schedule%]]
 permissions:
@@ -10,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pull:
-    if: ${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch }}
+    if: ${{ !github.event.repository.private && (github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch) }}
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.candidate.outputs.present }}
@@ -42,7 +48,7 @@ jobs:
       candidate: true
 [[%if ne .Publication "stage"%]]  publish:
     needs: [pull, verify]
-    if: ${{ always() && needs.pull.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'failure' && '[[%.Publication%]]' == 'create-release')) && github.ref_name == github.event.repository.default_branch }}
+    if: ${{ always() && needs.pull.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'failure' && '[[%.Publication%]]' == 'create-release')) && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
