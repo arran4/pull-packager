@@ -1,4 +1,4 @@
-# Binary package; archive must contain the executable at its root.
+# Binary package; explicit bundles preserve the complete application directory.
 pkgname={{ shellQuote .Target.ID }}
 pkgver={{ shellQuote .Version }}
 pkgrel=1
@@ -23,5 +23,5 @@ package() {
   mkdir -p "$pkgdir/usr/share/applications"
   printf '%s\n' '[Desktop Entry]' 'Type=Application' {{shellQuote (printf "Name=%s" .Name)}} {{shellQuote (printf "Comment=%s" .Description)}} {{shellQuote (printf "Exec=%s" .Target.Binary)}} {{shellQuote (printf "Icon=%s" .Target.Bundle.DesktopID)}} 'Terminal=false' {{shellQuote (printf "Categories=%s" .Target.Bundle.Categories)}} > "$pkgdir/usr/share/applications/{{.Target.Bundle.DesktopID}}.desktop"
 {{else}}{{range .Target.BinaryNames}}  install -Dm755 "$srcdir/{{ . }}" "$pkgdir/usr/bin/{{ . }}"
-{{end}}
+{{end}}{{end}}
 }
