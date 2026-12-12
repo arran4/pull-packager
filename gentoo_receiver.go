@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package pullpackager
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/arran4/g2"
+)
+
+type gentooReceiverCandidate struct {
+	repo, tag string
+	assetErr  error
+	file      File
+}
+
+func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher) error {
+	root, err := openOutput(output)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	layout, err := receiverGentooLayout(base)
+	if err != nil {
+		return err
+	}
+	var failures []error
+	candidates := map[string][]gentooReceiverCandidate{}
+	var packages []string
+	for _, repo := range sources {
+		rel, idx, err := receiverIndex(ctx, supplier, repo)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", repo, err))
+			continue
+		}
+		for _, file := range idx.Files {
+			if file.Target != "ebuild" {
+				continue
+			}
+			if !permittedEbuild(file.Path) || g2.ParseEbuildVariables(path.Base(file.Path))["PV"] != strings.TrimPrefix(rel.Tag, "v") || !namePattern.MatchString(file.Asset) {
+				failures = append(failures, fmt.Errorf("%s: invalid ebuild candidate %q (%s)", repo, file.Path, rel.Tag))
+				continue
+			}
+			pkg := path.Dir(file.Path)
+			if len(candidates[pkg]) == 0 {
+				packages = append(packages, pkg)
+			}
+			_, assetErr := chooseAsset(rel.Assets, file.Asset)
+			candidates[pkg] = append(candidates[pkg], gentooReceiverCandidate{repo: repo, tag: rel.Tag, assetErr: assetErr, file: file})
+		}
+	}
+	slices.Sort(packages)
+	for _, pkg := range packages {
+		claims := candidates[pkg]
+		if len(claims) != 1 {
+			failures = append(failures, fmt.Errorf("%s: multiple Gentoo candidates claim the package directory", pkg))
+			continue
+		}
+		candidate := claims[0]
+		if candidate.assetErr != nil {
+			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, candidate.assetErr))
+			continue
+		}
+		if err := stageGentooPackage(ctx, supplier, base, root, pkg, candidate, layout, fetcher); err != nil {
+			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func receiverGentooLayout(base fs.FS) (*g2.LayoutConf, error) {
+	f, err := base.Open("metadata/layout.conf")
+	if err != nil {
+		return nil, fmt.Errorf("Gentoo receiver requires metadata/layout.conf: %w", err)
+	}
+	defer f.Close()
+	layout, err := g2.ParseLayoutConfFromReader(f)
+	if err != nil {
+		return nil, err
+	}
+	if value := layout.GetValue("thin-manifests"); value != "" && value != "true" && value != "false" {
+		return nil, fmt.Errorf("invalid thin-manifests value %q", value)
+	}
+	return layout, nil
+}
+
+func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, output *os.Root, pkg string, candidate gentooReceiverCandidate, layout *g2.LayoutConf, fetcher g2.ManifestFetcher) error {
+	buf := &boundedArchiveBuffer{max: 1024 * 1024}
+	if err := supplier.Download(ctx, candidate.repo, candidate.tag, candidate.file.Asset, buf); err != nil {
+		return err
+	}
+	content := buf.buffer.Bytes()
+	if digest(content) != candidate.file.SHA256 {
+		return fmt.Errorf("checksum mismatch: %s", candidate.file.Asset)
+	}
+
+	scratch, err := os.MkdirTemp(output.Name(), ".gentoo-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(scratch)
+	// Use the same package snapshot for G2 preflight and its filesystem apply.
+	snapshot, err := os.OpenRoot(scratch)
+	if err != nil {
+		return err
+	}
+	defer snapshot.Close()
+	if err := copyGentooPackage(base, snapshot, pkg); err != nil {
+		return err
+	}
+	category, name, _ := strings.Cut(pkg, "/")
+	hashes := layout.GetValuesAsSlice("manifest-hashes")
+	if len(hashes) == 0 {
+		hashes = []string{g2.HashBlake2b, g2.HashSha512}
+	}
+	for _, hash := range layout.GetValuesAsSlice("manifest-required-hashes") {
+		if !slices.Contains(hashes, hash) {
+			return fmt.Errorf("required Manifest hash %s is missing from manifest-hashes", hash)
+		}
+	}
+	result, err := g2.InstallEbuild(g2.InstallEbuildOptions{
+		RepoDir: scratch, Category: category, PackageName: name, CandidateFilename: path.Base(candidate.file.Path),
+		CandidateContent: content, CacheMode: g2.InstallCacheNone, Hashes: hashes,
+		VerifyContent: g2.VerifyContentNew, ManifestFetcher: fetcher, LintFunc: lintGentooCandidate,
+	})
+	if err != nil {
+		return err
+	}
+	localChanged, err := applyGentooManifestPolicy(snapshot, pkg, result.ManifestResult.Manifest, layout.ThinManifests(), hashes)
+	if err != nil {
+		return err
+	}
+	if len(result.ApplyReport.Completed) == 0 && !localChanged {
+		return nil
+	}
+	if err := output.MkdirAll(category, 0755); err != nil {
+		return err
+	}
+	staged := filepath.Join(filepath.Base(scratch), filepath.FromSlash(pkg))
+	return output.Rename(staged, pkg)
+}
+
+func lintGentooCandidate(_, _, _, _ string, ebuild *g2.Ebuild, _ *g2.Manifest, _ *g2.PkgMetadata) ([]g2.InstallLintFinding, error) {
+	if ebuild.Vars["LICENSE"] == "" || ebuild.Vars["EAPI"] == "" {
+		return nil, fmt.Errorf("ebuild requires LICENSE and EAPI")
+	}
+	if !ebuild.IsSrcUriAuthoritative() || len(ebuild.SrcUri) == 0 {
+		return nil, fmt.Errorf("ebuild requires a statically authoritative SRC_URI")
+	}
+	for _, uri := range ebuild.SrcUri {
+		if !safeSourceURL(uri.URL) || !namePattern.MatchString(uri.Filename) {
+			return nil, fmt.Errorf("invalid Gentoo source URL or distfile name")
+		}
+	}
+	return nil, nil
+}
+
+func copyGentooPackage(base fs.FS, snapshot *os.Root, pkg string) error {
+	for _, dir := range []string{path.Dir(pkg), pkg} {
+		info, err := fs.Lstat(base, dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a regular directory", dir)
+		}
+	}
+	return fs.WalkDir(base, pkg, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return snapshot.MkdirAll(name, 0755)
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("unsupported file type: %s", name)
+		}
+		data, err := fs.ReadFile(base, name)
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		return snapshot.WriteFile(name, data, info.Mode().Perm())
+	})
+}

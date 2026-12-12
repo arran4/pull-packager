@@ -20,6 +20,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/arran4/g2"
 	"golang.org/x/tools/txtar"
 )
 
@@ -776,6 +777,9 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 	if err != nil {
 		return err
 	}
+	if target == "ebuild" {
+		return pullGentoo(ctx, supplier, fsys, sources, output, g2.DefaultManifestFetcher{})
+	}
 	root, err := openOutput(output)
 	if err != nil {
 		return err
@@ -785,29 +789,9 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 	flatpakOwners := map[string]string{}
 	flatpakManifests := map[string]string{}
 	for _, repo := range sources {
-		rel, err := supplier.Release(ctx, repo, "")
+		rel, idx, err := receiverIndex(ctx, supplier, repo)
 		if err != nil {
 			return err
-		}
-		if rel.Draft || rel.Prerelease {
-			continue
-		}
-		if _, err = chooseAsset(rel.Assets, indexName); err != nil {
-			continue
-		}
-		var buf bytes.Buffer
-		if err = supplier.Download(ctx, repo, rel.Tag, indexName, &buf); err != nil {
-			return err
-		}
-		if buf.Len() > 1024*1024 {
-			return fmt.Errorf("package index exceeds 1 MiB")
-		}
-		var idx Index
-		if err = json.Unmarshal(buf.Bytes(), &idx); err != nil {
-			return err
-		}
-		if idx.Version != 1 || !strings.EqualFold(idx.Repository, repo) || idx.Tag != rel.Tag {
-			return fmt.Errorf("index identity mismatch")
 		}
 		for _, f := range idx.Files {
 			if f.Target != target && !(target == "homebrew" && f.Target == "cask") {
@@ -880,6 +864,29 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 		}
 	}
 	return reconcileFlatpak(fsys, root, flatpakOwners)
+}
+
+// receiverIndex loads the index of a stable release that advertises one.
+func receiverIndex(ctx context.Context, supplier Supplier, repo string) (ReleaseInfo, Index, error) {
+	rel, err := supplier.Release(ctx, repo, "")
+	var idx Index
+	if err != nil || rel.Draft || rel.Prerelease {
+		return rel, idx, err
+	}
+	if _, err := chooseAsset(rel.Assets, indexName); err != nil {
+		return rel, idx, nil
+	}
+	buf := &boundedArchiveBuffer{max: 1024 * 1024}
+	if err := supplier.Download(ctx, repo, rel.Tag, indexName, buf); err != nil {
+		return rel, idx, err
+	}
+	if err := json.Unmarshal(buf.buffer.Bytes(), &idx); err != nil {
+		return rel, idx, err
+	}
+	if idx.Version != 1 || !strings.EqualFold(idx.Repository, repo) || idx.Tag != rel.Tag {
+		return rel, idx, fmt.Errorf("index identity mismatch")
+	}
+	return rel, idx, nil
 }
 
 // targetVariant separates the distribution target from the package's build kind.

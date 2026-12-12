@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package pullpackager
+
+import (
+	"bytes"
+	"crypto/md5"
+	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/sha3"
+	"crypto/sha512"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/arran4/g2"
+	"golang.org/x/crypto/blake2b"
+	"golang.org/x/crypto/blake2s"
+	"golang.org/x/crypto/ripemd160"
+)
+
+// G2 v0.0.110 reconciles DIST records. The overlay's Manifest policy
+// determines which local records must accompany them.
+func applyGentooManifestPolicy(snapshot *os.Root, pkg string, distManifest *g2.Manifest, thin bool, hashes []string) (bool, error) {
+	manifest := &g2.Manifest{}
+	for _, entry := range distManifest.Entries {
+		if entry.Type == "DIST" {
+			manifest.Entries = append(manifest.Entries, entry)
+		}
+	}
+	if !thin {
+		if err := fs.WalkDir(snapshot.FS(), pkg, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || name == pkg {
+				return err
+			}
+			relative := strings.TrimPrefix(name, pkg+"/")
+			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "CVS" {
+				if entry.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if entry.IsDir() {
+				if relative == "files" || strings.HasPrefix(relative, "files/") {
+					return nil
+				}
+				return fs.SkipDir
+			}
+			kind := "MISC"
+			switch {
+			case strings.HasPrefix(relative, "files/"):
+				kind = "AUX"
+				relative = strings.TrimPrefix(relative, "files/")
+			case relative == "Manifest":
+				return nil
+			case strings.HasSuffix(relative, ".ebuild"):
+				kind = "EBUILD"
+			}
+			if strings.ContainsAny(relative, " \t\r\n\\") {
+				return fmt.Errorf("invalid Manifest filename %q", relative)
+			}
+			f, err := snapshot.Open(name)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			record, err := hashGentooLocalFile(f, kind, relative, hashes)
+			if err != nil {
+				return err
+			}
+			manifest.Entries = append(manifest.Entries, record)
+			return nil
+		}); err != nil {
+			return false, err
+		}
+	}
+	name := path.Join(pkg, "Manifest")
+	old, err := snapshot.ReadFile(name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	// Compare records so an unchanged existing Manifest retains its formatting.
+	previous, err := g2.ParseManifestContent(string(old))
+	if err != nil {
+		return false, err
+	}
+	previous.Sort()
+	manifest.Sort()
+	next := []byte(manifest.String())
+	if bytes.Equal([]byte(previous.String()), next) {
+		return false, nil
+	}
+	return true, snapshot.WriteFile(name, next, 0644)
+}
+
+func hashGentooLocalFile(reader io.Reader, kind, filename string, algorithms []string) (*g2.ManifestEntry, error) {
+	names := slices.Clone(algorithms)
+	slices.Sort(names)
+	names = slices.Compact(names)
+	hashers := make([]hash.Hash, 0, len(names))
+	writers := make([]io.Writer, 0, len(names))
+	for _, name := range names {
+		var h hash.Hash
+		switch name {
+		case g2.HashBlake2b:
+			h, _ = blake2b.New512(nil)
+		case g2.HashBlake2s:
+			h, _ = blake2s.New256(nil)
+		case g2.HashMd5:
+			h = md5.New()
+		case g2.HashRmd160:
+			h = ripemd160.New() //nolint:staticcheck
+		case g2.HashSha1:
+			h = sha1.New()
+		case g2.HashSha256:
+			h = sha256.New()
+		case g2.HashSha3_256:
+			h = sha3.New256()
+		case g2.HashSha3_512:
+			h = sha3.New512()
+		case g2.HashSha512:
+			h = sha512.New()
+		default:
+			return nil, fmt.Errorf("unsupported Manifest hash %q", name)
+		}
+		hashers = append(hashers, h)
+		writers = append(writers, h)
+	}
+	size, err := io.Copy(io.MultiWriter(writers...), reader)
+	if err != nil {
+		return nil, err
+	}
+	entry := g2.NewManifestEntry(kind, filename, size)
+	for i, h := range hashers {
+		entry.AddHash(names[i], hex.EncodeToString(h.Sum(nil)))
+	}
+	return entry, nil
+}
