@@ -233,3 +233,12 @@ Profiles define reusable target defaults without enabling targets. Each target o
 ```
 
 Alternatively define the same profile in a TXTAR member named `profiles/windows.json` (the member contains only the profile object). A target fragment such as `scoop-config.json` can also specify `{"extends":"windows"}`. The fragment may select a different profile; explicit target fields override the selected profile, and explicit fragment fields override target fields. Arrays and maps replace whole fields, including empty and null. Profiles cannot extend other profiles or set the target type. Duplicate names across inline and TXTAR definitions, unknown profiles and unknown profile fields are errors. Legacy target groups remain supported separately.
+
+### Desktop application bundles
+
+Set `bundle` explicitly on a binary target when the archive is a complete desktop application rather than a standalone executable.
+
+- Cask: `"bundle":{"app":"Example.app"}` selects a macOS application from a DMG, instead of installing a CLI symlink. Declare the actual supported architecture in platform-assets.
+- Arch and Nix: `"bundle":{"desktop-id":"org.example.App","icon":"assets/icon.png","categories":"Utility;"}` preserves the full archive directory containing the named binary, generates a desktop launcher and installs a PNG icon. The icon path is relative to the executable's directory. The archive must be ZIP or tar.gz. Declare native dependencies for the ecosystem. Nix uses autoPatchelf for store paths and supports `"gtk":true` for GTK application wrapping.
+
+These are generic bundle recipes, not proof of binary ABI compatibility. Verify the archive layout and native installation separately before publication. Existing non-bundle recipes are unchanged.

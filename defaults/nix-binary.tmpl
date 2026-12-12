@@ -1,4 +1,37 @@
-{ stdenvNoCC, fetchurl{{if .Target.Dependencies}}, lib, makeWrapper{{range .Target.Dependencies}}, {{.}}{{end}}{{end}} }:
+{{if .Target.Bundle}}{ stdenv, fetchurl, autoPatchelfHook, makeWrapper, unzip{{if .Target.Bundle.GTK}}, wrapGAppsHook3{{end}}{{range .Target.Dependencies}}, {{.}}{{end}} }:
+let
+  assets = {
+{{range .Assets}}    {{if eq .Arch "intel"}}x86_64-linux{{else}}aarch64-linux{{end}} = { url = {{json .URL}}; sha256 = {{json .SHA256}}; };
+{{end}}  };
+in stdenv.mkDerivation {
+  pname = {{json .Target.ID}};
+  version = {{json .Version}};
+  src = fetchurl assets.${stdenv.hostPlatform.system};
+  sourceRoot = ".";
+  dontBuild = true;
+  nativeBuildInputs = [ autoPatchelfHook makeWrapper unzip{{if .Target.Bundle.GTK}} wrapGAppsHook3{{end}} ];
+  buildInputs = [ stdenv.cc.cc.lib {{range .Target.Dependencies}}{{.}} {{end}}];
+  installPhase = ''
+    runHook preInstall
+    exe=$(find . -type f -name {{shellQuote .Target.Binary}} -print)
+    test -f "$exe"
+    root=$(dirname "$exe")
+    mkdir -p "$out/lib/$pname" "$out/bin"
+    cp -a "$root/." "$out/lib/$pname/"
+    chmod 755 "$out/lib/$pname/{{.Target.Binary}}"
+    makeWrapper "$out/lib/$pname/{{.Target.Binary}}" "$out/bin/{{.Target.Binary}}"
+    install -Dm644 "$root"/{{shellQuote .Target.Bundle.Icon}} "$out/share/pixmaps/{{.Target.Bundle.DesktopID}}.png"
+    mkdir -p "$out/share/applications"
+    printf '%s\n' '[Desktop Entry]' 'Type=Application' {{shellQuote (printf "Name=%s" .Name)}} {{shellQuote (printf "Comment=%s" .Description)}} {{shellQuote (printf "Exec=%s" .Target.Binary)}} {{shellQuote (printf "Icon=%s" .Target.Bundle.DesktopID)}} 'Terminal=false' {{shellQuote (printf "Categories=%s" .Target.Bundle.Categories)}} > "$out/share/applications/{{.Target.Bundle.DesktopID}}.desktop"
+    runHook postInstall
+  '';
+  preFixup = ''
+    if test -d "$out/lib/$pname/lib"; then
+      addAutoPatchelfSearchPath "$out/lib/$pname/lib"
+    fi
+  '';
+}
+{{else}}{ stdenvNoCC, fetchurl{{if .Target.Dependencies}}, lib, makeWrapper{{range .Target.Dependencies}}, {{.}}{{end}}{{end}} }:
 let
   assets = {
 {{range .Assets}}    {{if eq .Arch "intel"}}x86_64-linux{{else}}aarch64-linux{{end}} = { url = {{json .URL}}; sha256 = {{json .SHA256}}; };
@@ -18,3 +51,4 @@ in stdenvNoCC.mkDerivation {
 {{end}}
 {{end}}  '';
 }
+{{end}}
