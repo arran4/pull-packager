@@ -1,6 +1,6 @@
 # Pull Packager
 
-[Documentation](https://arran4.github.io/pull-packager/) · [Releases](https://github.com/arran4/pull-packager/releases) · [Package reference](https://pkg.go.dev/github.com/arran4/pull-packager)
+[Documentation](https://arran4.github.io/pull-packager/) · [Releases](https://github.com/arran4/pull-packager/releases) · [Agent skill](skills/pull-packager/SKILL.md) · [Package reference](https://pkg.go.dev/github.com/arran4/pull-packager)
 
 **Release once. Distribute through multiple package managers.**
 

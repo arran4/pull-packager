@@ -28,14 +28,18 @@ type goReleaserBuild struct {
 }
 
 type goReleaserArchive struct {
-	IDs    []string `yaml:"ids"`
-	Builds []string `yaml:"builds"`
+	ID           string      `yaml:"id"`
+	NameTemplate string      `yaml:"name_template"`
+	IDs          []string    `yaml:"ids"`
+	Builds       []string    `yaml:"builds"`
+	Files        []yaml.Node `yaml:"files"`
 }
 
 type goReleaserHints struct {
 	Project  string              `yaml:"project_name"`
 	Builds   []goReleaserBuild   `yaml:"builds"`
 	Archives []goReleaserArchive `yaml:"archives"`
+	NFPMS    []goReleaserNFPM    `yaml:"nfpms"`
 }
 
 // Read a release-tagged configuration rather than mutable default-branch data.
