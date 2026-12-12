@@ -78,6 +78,7 @@ type Target struct {
 	SourceURL           string            `json:"source-url"`
 	RuntimeDependencies string            `json:"runtime-dependencies"`
 	ArchiveWrapper      string            `json:"archive-wrapper,omitempty"`
+	ARMVariant          string            `json:"arm-variant,omitempty"`
 	Name                string            `json:"name"`
 	Description         string            `json:"description"`
 	Homepage            string            `json:"homepage"`

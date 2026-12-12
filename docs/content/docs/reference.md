@@ -174,6 +174,10 @@ Keep common application metadata in `config.json`. A TXTAR entry such as `arch-c
 
 Omitted fields inherit; explicit values replace the whole field (including lists or maps); null resets the value so normal defaults apply, while an empty list remains explicit where the target supports it. Target aliases refer to one canonical variant. If the common targets map is omitted or empty, ordinary compatible targets are still discovered automatically in addition to the explicit fragments. A nonempty common map limits selection to its entries plus explicit fragments. CLI target selection takes precedence. List add/remove operators are not yet supported.
 
+### Gentoo ARM variant preference
+
+For Gentoo binary targets only, automatic asset selection chooses the lowest numbered GOARM variant among otherwise equivalent ARM32 archive names (v5, v6, v7). Set `"arm-variant": "armv7"` on an ebuild binary target to choose a different available variant matching your overlay policy. This option cannot be combined with explicit asset selection. Distinct archive families remain ambiguous and require explicit assets. ARM64 is independent. The archive verifier checks ELF architecture, not the exact instruction-set baseline. Other ecosystems have their own architecture and ABI policies.
+
 ### Shared target groups
 
 Use `target-groups` in `config.json` to share defaults across explicitly selected targets without template variables or OS inference. For example:

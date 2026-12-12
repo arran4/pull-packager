@@ -22,7 +22,7 @@ Grant the publishing job `contents: write`; pass the actual release tag for bran
 
 Start with a read-only pull from an existing public release, using GitHub Actions on Linux or macOS. No Go compiler or personal access token is needed on a supported GitHub-hosted runner: the Action downloads a released executable and checks its SHA-256 checksum. This is a receiver-only trial, so you do not need to configure or publish an application first.
 
-Create .pull-packaging.txtar in a disposable receiver repository:
+Use your existing package repository (for example, a Homebrew tap), or create one. Optionally [hydrate a starter repository](../repository/) with the CLI instead of creating its files manually. To try the Homebrew example without modifying tracked package files, add the following trusted source to `.pull-packaging.txtar` (keep any other existing configuration):
 
 ~~~text
 Trusted upstream package producers.
@@ -53,6 +53,8 @@ jobs:
 For a reproducible trial, change the Action reference to `arran4/pull-packager@v0.1.3` and add `version: v0.1.3` under its `with:` inputs. This pins both the Action and downloaded executable to a release with verified assets. See the [Action reference](../reference/#action) for prerequisites, permissions and all inputs.
 
 The public release contains the cask and index. The expected candidate is candidate/Casks/pull-packager.rb. The Action does not change your Git repository in this mode. Inspect the file before installing or committing it. Native installation tests are distinct from syntax validation.
+
+To automate reviewed updates, use `publish-mode: create-pr` from the default branch, grant `contents: write` and `pull-requests: write`, and allow Actions PR creation in the repository settings. For a full example, see the [README consumer setup](https://github.com/arran4/pull-packager#consumer-maintain-a-package-repository). A searchable package catalogue is optional; see [site generation](../repository/#static-package-catalogues).
 
 When you are ready to adopt it, [configure a producer](../producer/) to generate definitions for your own application, or [hydrate a new receiver repository](../repository/) to get starter retrieval and verification workflows. For compatible binary archives the producer integration is a small configuration plus an Action step; nonstandard archives and native publishing infrastructure can need extra configuration.
 

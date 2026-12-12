@@ -3,6 +3,8 @@ title: Receive package files
 weight: 30
 ---
 
+Use an existing package repository, such as a tap or bucket, or [generate a new one](../repository/) with the optional CLI. For an existing repository, add only the source list and workflow; keep its existing package layout and policies. The [getting-started guide](../getting-started/) includes a read-only trial and the [how-tos](../how-tos/) show staged verification.
+
 List trusted fully qualified HTTPS repository URLs in sources.txt, or GitHub owner/repository names in github-sources.txt, one per line in .pull-packaging.txtar. Both members are optional and combined; duplicate identities warn and are retrieved once. Legacy shorthand in sources.txt is accepted with a warning. Currently only the GitHub adapter is available; other hosts return an explicit error. Blank lines and comments are ignored. Set the ecosystem with the target input.
 
 See [consumer Action inputs](../reference/#consumer-action-pull-and-publish) for the full input and permissions reference.
@@ -24,3 +26,11 @@ The Action and executable follow the latest stable release by default. Pin both 
 Homebrew and Scoop consume text files from Git; WinGet sources and Flatpak remotes require separate infrastructure. Only public sources are accessible with the default repository token.
 
 Review PRs reuse `pull-packager/<target>` by default. Set `pr-branch` to select a different branch, including an Actions expression. Existing review PRs are updated rather than creating one per version. Release titles are the calendar tag. If verification fails, a separate job may invoke mode: publish, publish-mode: create-pr and verification-result: failure with the original candidate artifact. Never publish failed candidates directly.
+
+## Flatpak with AetherPak
+
+Use the Flatpak receiver template with `pull-packager hydrate package --target flatpak-receiver` or [hydrate a full repository](../repository/#signed-flatpak-catalogue). Keep `aetherpak.yaml` in JSON syntax (valid YAML) so Pull Packager can preserve unowned applications and branding without a YAML dependency. `flatpak/apps/<id>.json` records trusted producer ownership; `manifests/<id>.json` holds a rendered manifest. Never commit bundles. Existing manually configured application IDs are not adopted automatically. Existing legacy bundle indices must be replaced with a new producer release before use.
+
+Stage and review package PRs before native AetherPak publication. Enable Pages using GitHub Actions and configure both signing secrets as described in the [signed Flatpak guide](https://github.com/arran4/flatpak-repo/blob/main/docs/getting-started.md). Retrieval follows the latest stable Pull Packager release by default; explicit hydration versions are supported. GHCR holds images; Pages holds the signed catalogue metadata.
+
+Flatpak supports review PRs and, for an independently verified staged candidate, `mode: publish` with `publish-mode: commit`, explicit `verification-result: success` and the matching `verified-base` commit SHA. Direct pull-and-commit, tag and release publication are not supported. AetherPak remains responsible for native verification, signing and publication. See [consumer inputs](../reference/#consumer-action-pull-and-publish) and [producer configuration](../producer/#flatpak-existing-bundles-and-archive-based-manifests).
