@@ -11,6 +11,17 @@ license=({{ shellQuote .License }})
 {{if eq .Arch "intel"}}sha256sums_x86_64{{else}}sha256sums_aarch64{{end}}=({{shellQuote .SHA256}})
 {{end}}
 package() {
-{{range .Target.BinaryNames}}  install -Dm755 "$srcdir/{{ . }}" "$pkgdir/usr/bin/{{ . }}"
+{{if .Target.Bundle}}  local exe root
+  exe=$(find "$srcdir" -type f -name {{shellQuote .Target.Binary}} -print)
+  test -f "$exe"
+  root=$(dirname "$exe")
+  install -d "$pkgdir/usr/lib/$pkgname" "$pkgdir/usr/bin"
+  cp -a "$root/." "$pkgdir/usr/lib/$pkgname/"
+  chmod 755 "$pkgdir/usr/lib/$pkgname/{{.Target.Binary}}"
+  ln -s "../lib/$pkgname/{{.Target.Binary}}" "$pkgdir/usr/bin/{{.Target.Binary}}"
+  install -Dm644 "$root"/{{shellQuote .Target.Bundle.Icon}} "$pkgdir/usr/share/pixmaps/{{.Target.Bundle.DesktopID}}.png"
+  mkdir -p "$pkgdir/usr/share/applications"
+  printf '%s\n' '[Desktop Entry]' 'Type=Application' {{shellQuote (printf "Name=%s" .Name)}} {{shellQuote (printf "Comment=%s" .Description)}} {{shellQuote (printf "Exec=%s" .Target.Binary)}} {{shellQuote (printf "Icon=%s" .Target.Bundle.DesktopID)}} 'Terminal=false' {{shellQuote (printf "Categories=%s" .Target.Bundle.Categories)}} > "$pkgdir/usr/share/applications/{{.Target.Bundle.DesktopID}}.desktop"
+{{else}}{{range .Target.BinaryNames}}  install -Dm755 "$srcdir/{{ . }}" "$pkgdir/usr/bin/{{ . }}"
 {{end}}
 }
