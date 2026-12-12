@@ -133,6 +133,10 @@ func TestGentooLicenseMapping(t *testing.T) {
 		spdx, override, want string
 	}{
 		{"GPL-3.0-or-later", "", "GPL-3+"},
+		{"LGPL-2.0-only", "", "LGPL-2"},
+		{"LGPL-2.1-or-later", "", "LGPL-2.1+"},
+		{"LGPL-3.0-only", "", "LGPL-3"},
+		{"LGPL-3.0-or-later", "", "LGPL-3+"},
 		{"BSD-3-Clause", "", "BSD"},
 		{"MIT OR Apache-2.0", "|| ( MIT Apache-2.0 )", "|| ( MIT Apache-2.0 )"},
 		{"unknown", "", ""},
