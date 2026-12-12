@@ -13,7 +13,8 @@ func TestPlatformAssetSelectors(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		target, key, pattern string
-		assets               []Asset
+
+		assets []Asset
 	}{
 		{"scoop", "windows/x86_64", "*.zip", []Asset{{Name: "one-windows.zip"}, {Name: "two-windows.zip"}}},
 		{"scoop", "windows/x86_64", "*.zip", []Asset{{Name: "app-linux.zip"}}},
