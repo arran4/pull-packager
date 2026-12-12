@@ -15,6 +15,8 @@ The default configuration version is 1. The producer JSON overrides embedded def
 
 Target metadata fields name, description, homepage and license override the corresponding global values only when supplied. An omitted or empty field inherits the global value. The executable name remains independent (binary). Target keys: id, asset (one exact release asset name), assets (selected names), type, binary (executable name), filename, category. The application version comes from the release tag.
 
+For non-Flatpak binary targets, `platform-assets` can explicitly map `windows/x86_64`, `windows/aarch64`, `macos/x86_64`, `macos/aarch64`, `linux/x86_64` or `linux/aarch64` to a filename glob, subject to the target's supported operating systems. For example, `"platform-assets": {"windows/x86_64": "*-windows-setup.exe"}` selects a changing Windows installer filename. Each selector must match exactly one asset; conflicting detected OS/architecture, reused assets and unsupported architectures are rejected. It is mutually exclusive with `asset`, `assets` and `flatpak-assets`. The declaration supplies missing filename metadata, not proof of the executable's architecture or installation behavior. GUI or installer assets require an appropriate custom recipe and native verification; the CLI archive starters do not become GUI installers simply by selecting an asset.
+
 Target names can use an explicit build-kind suffix: cask-binary, scoop-binary, arch-binary, nix-binary, winget-binary or homebrew-binary. An unsuffixed key defaults to binary; type may also be specified explicitly. Do not configure two aliases for the same variant. Gentoo ebuild source and binary variants require explicit selection and a category. A source variant requires the application-specific TXTAR member ebuild-source/ebuild.tmpl; its source-url can override the supplier's tagged archive URL, or select an exact source release asset. Binary uses the -bin package name by default. The generated ebuild is staged only: Manifest reconciliation and revision handling are required before overlay publication. Flatpak bundle transport is explicit opt-in. Other source packaging is not supported yet. Package names follow each ecosystem's rules, not the variant key.
 
 Override a starter with the matching target-binary.tmpl member in TXTAR. Older target.tmpl overrides are accepted for binary targets. The specific template takes precedence. Virtual TXTAR paths such as cask-binary/NAME.rb.tmpl and winget-binary/installer.yaml.tmpl take precedence over legacy flat names. WinGet supports winget-binary/version.yaml.tmpl, winget-binary/installer.yaml.tmpl and winget-binary/locale.en-US.yaml.tmpl. See the [embedded templates](https://github.com/arran4/pull-packager/tree/main/defaults).
@@ -140,3 +142,34 @@ pull-packager hydrate package --target ebuild-binary
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
 
 The built-in Chocolatey nuspec starter uses `{{ nuspec . }}` to render a typed XML document. Custom templates can call the same function or retain their own XML structure using the existing `xml` escaping helper.
+
+### Gentoo binary installation directory
+
+Ordinary binary and source applications use `/usr/bin`. Do not set a different directory solely because the executable was downloaded rather than compiled. An exceptional binary package may set `"bindir": "/opt/bin"` to preserve an established installation path. The override only affects the selected ordinary executable(s), not `dosbin`, source builds or other ecosystems.
+
+For a more complex layout, start with the embedded template using `pull-packager hydrate package --target ebuild-binary`. Add the customized template to the producer TXTAR as `ebuild-binary/ebuild.tmpl`, retaining its metadata and source URI logic. For example, replace its install phase for an application that genuinely requires a dedicated directory:
+
+~~~bash
+src_install() {
+    exeinto /opt/example/bin
+    doexe example
+    dosym /opt/example/bin/example /usr/bin/example
+}
+~~~
+
+This is an application-specific example, not an inferred policy. Verify the actual archive layout, required files, service paths, ownership and executable invocation before publication. No automatic migration of existing installed packages is implied.
+
+### Target-specific configuration
+
+Keep common application metadata in `config.json`. A TXTAR entry such as `arch-config.json`, `ebuild-config.json` or `ebuild-source-config.json` opts in to that target and overlays its settings in the common targets map. For example:
+
+~~~text
+-- config.json --
+{"name":"example"}
+-- ebuild-config.json --
+{"category":"app-misc"}
+-- arch-config.json --
+{"dependencies":["git"]}
+~~~
+
+Omitted fields inherit; explicit values replace the whole field (including lists or maps); null resets the value so normal defaults apply, while an empty list remains explicit where the target supports it. Target aliases refer to one canonical variant. If the common targets map is omitted or empty, ordinary compatible targets are still discovered automatically in addition to the explicit fragments. A nonempty common map limits selection to its entries plus explicit fragments. CLI target selection takes precedence. List add/remove operators are not yet supported.

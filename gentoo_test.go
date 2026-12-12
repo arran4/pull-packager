@@ -133,6 +133,10 @@ func TestGentooLicenseMapping(t *testing.T) {
 		spdx, override, want string
 	}{
 		{"GPL-3.0-or-later", "", "GPL-3+"},
+		{"LGPL-2.0-only", "", "LGPL-2"},
+		{"LGPL-2.1-or-later", "", "LGPL-2.1+"},
+		{"LGPL-3.0-only", "", "LGPL-3"},
+		{"LGPL-3.0-or-later", "", "LGPL-3+"},
 		{"BSD-3-Clause", "", "BSD"},
 		{"MIT OR Apache-2.0", "|| ( MIT Apache-2.0 )", "|| ( MIT Apache-2.0 )"},
 		{"unknown", "", ""},
@@ -298,6 +302,16 @@ func TestSharedGentooArchiveSelection(t *testing.T) {
 	if !strings.Contains(string(got), `newbin "wrapped/app" "app"`) || strings.Contains(string(got), "unselected") {
 		t.Fatalf("wrong install selection:\n%s", got)
 	}
+	cfg.Bindir = "/opt/bin"
+	got, err = recipe(cfg, s.rel)
+	if err != nil || !strings.Contains(string(got), "/opt/bin") || !strings.Contains(string(got), "newexe ") || strings.Contains(string(got), "newbin ") {
+		t.Fatalf("wrong overlay install directory: %s (%v)", got, err)
+	}
+	cfg.Bindir = "/opt/../etc"
+	if _, err := recipe(cfg, s.rel); err == nil {
+		t.Fatal("accepted invalid bindir")
+	}
+	cfg.Bindir = ""
 	cfg.Binary = "missing"
 	if _, err := recipe(cfg, s.rel); err == nil {
 		t.Fatal("accepted a missing executable")

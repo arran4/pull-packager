@@ -59,6 +59,7 @@ type Config struct {
 	Homepage    string            `json:"homepage"`
 	License     string            `json:"license"`
 	Targets     map[string]Target `json:"targets"`
+	autoTargets bool
 }
 type Target struct {
 	Dependencies        []string          `json:"dependencies,omitempty"`
@@ -69,6 +70,7 @@ type Target struct {
 	IUSE                string            `json:"iuse,omitempty"`
 	BuildDependencies   string            `json:"build-dependencies,omitempty"`
 	CompileDependencies string            `json:"compile-dependencies,omitempty"`
+	Bindir              string            `json:"bindir,omitempty"`
 	Dobin               []string          `json:"dobin,omitempty"`
 	Dosbin              []string          `json:"dosbin,omitempty"`
 	Dodoc               []string          `json:"dodoc,omitempty"`
@@ -91,6 +93,7 @@ type Target struct {
 	Branch              string            `json:"branch"`
 	ArchiveID           string            `json:"archive-id,omitempty"`
 	FlatpakAssets       map[string]string `json:"flatpak-assets,omitempty"`
+	PlatformAssets      map[string]string `json:"platform-assets,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
@@ -400,7 +403,8 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	}
 	defer root.Close()
 	index := Index{Version: 1, Repository: repo, Tag: rel.Tag}
-	automatic := len(c.Targets) == 0 && strings.TrimSpace(targets) == ""
+	automatic := c.autoTargets && strings.TrimSpace(targets) == ""
+	autoAdded := map[string]bool{}
 	if c.Targets == nil {
 		c.Targets = map[string]Target{}
 	}
@@ -409,14 +413,26 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		for _, t := range strings.Split(targets, ",") {
 			t = strings.TrimSpace(t)
 			if t != "" {
-				selected[t] = c.Targets[t]
+				key, e := matchingTargetKey(c.Targets, t)
+				if e != nil {
+					return e
+				}
+				if key == "" {
+					key = t
+				}
+				selected[key] = c.Targets[key]
 			}
 		}
 		c.Targets = selected
 	} else if automatic {
 		for _, t := range []string{"cask", "scoop", "arch", "nix", "winget", "chocolatey"} {
-			if len(candidateAssets(rel.Assets, t, "binary")) > 0 {
+			key, e := matchingTargetKey(c.Targets, t)
+			if e != nil {
+				return e
+			}
+			if key == "" && len(candidateAssets(rel.Assets, t, "binary")) > 0 {
 				c.Targets[t] = Target{}
+				autoAdded[t] = true
 			}
 		}
 	}
@@ -431,12 +447,16 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	used := map[string]bool{}
 	hashes := map[string]string{}
 	for _, target := range keys {
+		implicit := autoAdded[target]
 		cfg := c.Targets[target]
 		target, kind, e := targetVariant(target, cfg.Type)
 		if e != nil {
 			return e
 		}
 		cfg.Type = kind
+		if len(cfg.PlatformAssets) != 0 && (target == "flatpak" || target == "ebuild" || kind != "binary" || cfg.Asset != "" || len(cfg.Assets) != 0 || len(cfg.FlatpakAssets) != 0) {
+			return fmt.Errorf("platform-assets requires a non-Flatpak, non-Gentoo binary target and is mutually exclusive with other selectors")
+		}
 		targetRel := rel
 		if kind == "binary" {
 			selectedHints, selectedAssets, e := selectGoReleaserArchive(hints, c.Name, cfg, rel.Assets)
@@ -446,6 +466,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			targetRel.Assets = selectedAssets
 			if e := resolveBinaries(selectedHints, c.Name, &cfg); e != nil {
 				return fmt.Errorf("%s: %w", target, e)
+			}
+			if target == "ebuild" && len(files["ebuild-binary/ebuild.tmpl"]) == 0 && len(files["ebuild-binary.tmpl"]) == 0 {
+				applyGoReleaserDocumentation(selectedHints, c.Name, &cfg)
 			}
 			if target == "flatpak" && len(cfg.BinaryNames()) != 1 {
 				return fmt.Errorf("flatpak requires an explicit command for multi-binary archives")
@@ -498,6 +521,13 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		names := cfg.Assets
 		var explicitFlatpakPlatforms map[string]string
+		var explicitPlatforms map[string]Asset
+		if len(cfg.PlatformAssets) != 0 {
+			names, explicitPlatforms, err = selectPlatformAssets(targetRel.Assets, cfg.PlatformAssets, target)
+			if err != nil {
+				return err
+			}
+		}
 		if len(cfg.FlatpakAssets) != 0 {
 			if target != "flatpak" || len(names) != 0 || cfg.Asset != "" {
 				return fmt.Errorf("flatpak-assets requires Flatpak and is mutually exclusive with asset/assets")
@@ -542,6 +572,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 				return e
 			}
 			a = platform(a)
+			if declared, ok := explicitPlatforms[a.Name]; ok {
+				a.OS, a.Arch = declared.OS, declared.Arch
+			}
 			if arch, ok := explicitFlatpakPlatforms[a.Name]; ok {
 				if a.OS != "" && a.OS != "linux" {
 					return fmt.Errorf("Flatpak asset %s is not Linux", a.Name)
@@ -577,7 +610,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			return fmt.Errorf("multiple assets require binary target")
 		}
 		if (target == "arch" || target == "winget" || target == "chocolatey") && metadata.License == "" {
-			if automatic {
+			if implicit {
 				fmt.Fprintf(os.Stderr, "Skipping %s: license not detected\n", target)
 				continue
 			}
@@ -883,6 +916,10 @@ func readConfig(files map[string][]byte) (Config, error) {
 	}
 	if c.Version != 1 {
 		return c, fmt.Errorf("unsupported configuration version %d", c.Version)
+	}
+	c.autoTargets = len(c.Targets) == 0
+	if err := applyTargetOverlays(&c, files); err != nil {
+		return c, err
 	}
 	seen := map[string]bool{}
 	for key, cfg := range c.Targets {

@@ -131,13 +131,20 @@ func sharedGentooBinary(ctx context.Context, supplier Supplier, repo, tag string
 	for _, flag := range strings.Fields(cfg.IUSE) {
 		metadata.UseFlags = append(metadata.UseFlags, config.UseFlag{Flag: flag})
 	}
+	dobin := items(cfg.Dobin)
+	var doexe []config.InstallItem
+	if cfg.Bindir != "/usr/bin" {
+		// dobin always installs into /usr/bin. Use the shared explicit
+		// executable installer for the overlay-specific destination.
+		doexe, dobin = dobin, nil
+	}
 	policy := config.Resolved{GentooOverlay: config.GentooOverlay{
 		Name: cfg.ID, Category: cfg.Category, License: d.License, Keywords: cfg.Keywords,
 		MetadataPolicy: metadata,
 		InstallPolicy: config.InstallPolicy{
 			Slot: cfg.Slot, Restrict: cfg.Restrict, BuildDependencies: cfg.BuildDependencies,
 			CompileDependencies: cfg.CompileDependencies, RuntimeDependencies: cfg.RuntimeDependencies,
-			Bindir: "/usr/bin", Dobin: items(cfg.Dobin), Dosbin: items(cfg.Dosbin),
+			Bindir: cfg.Bindir, Dobin: dobin, Doexe: doexe, Dosbin: items(cfg.Dosbin),
 			Dodoc: wrappedPaths(cfg.Dodoc), Doman: wrappedPaths(cfg.Doman),
 		},
 	}}

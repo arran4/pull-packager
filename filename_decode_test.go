@@ -122,3 +122,35 @@ func TestDecodeFilename(t *testing.T) {
 		})
 	}
 }
+
+func TestPlatformProjectPrefixes(t *testing.T) {
+	for _, name := range []string{
+		"txtar_0.0.9_linux_amd64.tar.gz",
+		"md2png_0.5.22_Linux_x86_64.tar.gz",
+		"shineyshot_1.0.9_Linux_x86_64.tar.gz",
+	} {
+		a := platform(Asset{Name: name})
+		if a.OS != "linux" || a.Arch != "intel" {
+			t.Errorf("%s: got %+v", name, a)
+		}
+	}
+	for _, name := range []string{
+		"txtar_0.0.9_linux_arm64.tar.gz",
+		"md2png_0.5.22_Linux_arm64.tar.gz",
+		"shineyshot_1.0.9_Linux_arm64.tar.gz",
+	} {
+		a := platform(Asset{Name: name})
+		if a.OS != "linux" || a.Arch != "arm" {
+			t.Errorf("%s: got %+v", name, a)
+		}
+	}
+	for _, name := range []string{
+		"md2png_0.5.22_Linux_armv6.tar.gz",
+		"shineyshot_1.0.9_Linux_armv7.tar.gz",
+		"md2png_0.5.22_Linux_i386.tar.gz",
+	} {
+		if a := platform(Asset{Name: name}); a.Arch != "" {
+			t.Errorf("%s: unsupported architecture misclassified: %+v", name, a)
+		}
+	}
+}
