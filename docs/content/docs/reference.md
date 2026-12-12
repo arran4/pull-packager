@@ -176,7 +176,7 @@ Omitted fields inherit; explicit values replace the whole field (including lists
 
 ### Gentoo ARM variant preference
 
-For Gentoo binary targets only, automatic asset selection chooses the lowest numbered GOARM variant among otherwise equivalent ARM32 archive names (v5, v6, v7). Set `"arm-variant": "armv7"` on an ebuild binary target to choose a different available variant matching your overlay policy. This option cannot be combined with explicit asset selection. Distinct archive families remain ambiguous and require explicit assets. ARM64 is independent. The archive verifier checks ELF architecture, not the exact instruction-set baseline. Other ecosystems have their own architecture and ABI policies.
+For Gentoo binary targets only, a single ARM32 archive is selected automatically. Multiple ARM32 archives are an error unless an explicit GOARM variant (`armv5`, `armv6`, or `armv7`) is selected. Set `"arm-variant": "armv7"` on an ebuild binary target to choose an available variant matching your overlay policy, or `"arm-variant": "ignore"` to deliberately omit ARM32 assets (ARM64 and other architectures remain eligible). This option cannot be combined with explicit asset selection. Distinct archive families remain ambiguous and require explicit assets. ARM64 is independent. The archive verifier checks ELF architecture, not the exact instruction-set baseline. Other ecosystems have their own architecture and ABI policies.
 
 ### Shared target groups
 

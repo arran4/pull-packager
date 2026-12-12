@@ -16,7 +16,7 @@ func TestSelectGentooARMVariant(t *testing.T) {
 		preference string
 		want       string
 	}{
-		{"", v6},
+		{"", ""},
 		{"armv7", v7},
 		{"armv6", v6},
 		{"armv5", ""},
@@ -29,6 +29,24 @@ func TestSelectGentooARMVariant(t *testing.T) {
 			}
 		} else if err != nil || len(got) != 2 || !slices.Contains(got, tc.want) || !slices.Contains(got, a64) {
 			t.Fatalf("%q: %v, %v", tc.preference, got, err)
+		}
+	}
+	got, err := selectGentooARMVariant(assets, names, "mostcomm", "v1.2.10", "ignore")
+	if err != nil || !slices.Equal(got, []string{a64}) {
+		t.Fatalf("ignore must preserve ARM64: %v, %v", got, err)
+	}
+	for _, tc := range []struct {
+		name       string
+		preference string
+		want       []string
+	}{
+		{v6, "", []string{v6}},
+		{v6, "ignore", nil},
+		{a64, "ignore", []string{a64}},
+	} {
+		got, err := selectGentooARMVariant([]Asset{{Name: tc.name}}, []string{tc.name}, "mostcomm", "v1.2.10", tc.preference)
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Fatalf("%s %q: %v, %v", tc.name, tc.preference, got, err)
 		}
 	}
 	other := "mostcomm-cgi_1.2.10_linux_armv7.tar.gz"

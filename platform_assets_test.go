@@ -32,3 +32,16 @@ func TestPlatformAssetSelectors(t *testing.T) {
 		t.Fatal("accepted one asset for two platforms")
 	}
 }
+
+func TestPlatformAssetProjectPrefix(t *testing.T) {
+	for _, name := range []string{
+		"send_to_linkwarden-1.0.12+335-windows.zip",
+		"send_to_linkwarden-1.0.12+335-windows-setup.exe",
+		"windowsill-armchair-1.0.0-windows.zip",
+	} {
+		names, selected, err := selectPlatformAssets([]Asset{{Name: name}}, map[string]string{"windows/x86_64": name}, "winget")
+		if err != nil || len(names) != 1 || selected[name].OS != "windows" || selected[name].Arch != "intel" {
+			t.Fatalf("%s: %v %v %v", name, names, selected, err)
+		}
+	}
+}

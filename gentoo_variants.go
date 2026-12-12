@@ -10,10 +10,10 @@ import (
 // variant; retain the filename token until selection is complete.
 func selectGentooARMVariant(assets []Asset, names []string, project, tag, preference string) ([]string, error) {
 	rank := map[string]int{"armv5": 5, "armv6": 6, "armv7": 7}
-	if preference != "" && rank[preference] == 0 {
+	if preference != "" && preference != "ignore" && rank[preference] == 0 {
 		return nil, fmt.Errorf("unsupported ARM variant %q", preference)
 	}
-	var selected, family, variant string
+	var selected, family string
 	var armNames []string
 	seen := map[string]bool{}
 	unknown := false
@@ -32,6 +32,9 @@ func selectGentooARMVariant(assets []Asset, names []string, project, tag, prefer
 			continue
 		}
 		armNames = append(armNames, name)
+		if preference == "ignore" {
+			continue
+		}
 		meanings := GenerateWordMeanings(project, []string{strings.TrimPrefix(tag, "v")}, []string{tag})
 		meanings["armv5"] = &FilenamePartMeaning{Keyword: "~arm"}
 		token := ""
@@ -57,16 +60,12 @@ func selectGentooARMVariant(assets []Asset, names []string, project, tag, prefer
 			return nil, fmt.Errorf("distinct ARM archive families; select assets explicitly")
 		}
 		family = stem
-		if preference != "" {
-			if token == preference {
-				if selected != "" {
-					return nil, fmt.Errorf("duplicate preferred ARM variant")
-				}
-				selected, variant = name, token
-			}
-		} else if selected == "" || rank[token] < rank[variant] {
-			selected, variant = name, token
+		if token == preference {
+			selected = name
 		}
+	}
+	if preference == "ignore" {
+		return result, nil
 	}
 	if len(armNames) == 0 {
 		if preference != "" {
@@ -76,6 +75,9 @@ func selectGentooARMVariant(assets []Asset, names []string, project, tag, prefer
 	}
 	if len(armNames) == 1 && preference == "" {
 		return append(result, armNames[0]), nil
+	}
+	if preference == "" {
+		return nil, fmt.Errorf("multiple ARM32 archives; set arm-variant to armv5, armv6, armv7 or ignore, or select assets explicitly: %s", strings.Join(armNames, ", "))
 	}
 	if selected == "" {
 		return nil, fmt.Errorf("requested or unambiguous ARM variant not found; select assets explicitly")
