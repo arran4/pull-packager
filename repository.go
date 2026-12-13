@@ -82,6 +82,17 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		"pull.tmpl":   ".github/workflows/pull.yml",
 		"verify.tmpl": ".github/workflows/verify.yml",
 	}
+	if data.Target == "arch" {
+		if !regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]*$").MatchString(data.Bucket) {
+			return nil, fmt.Errorf("invalid Arch repository name")
+		}
+		script, err := defaults.ReadFile("defaults/repository/arch-repository.sh")
+		if err != nil {
+			return nil, err
+		}
+		files["scripts/arch-repository.sh"] = script
+		names["arch-repository.tmpl"] = ".github/workflows/arch-repository.yml"
+	}
 	if data.Target == "flatpak" {
 		owner, name, _ := strings.Cut(data.Repository, "/")
 		data.CatalogueURL = "https://" + owner + ".github.io/" + name + "/"
