@@ -1,0 +1,22 @@
+name: Native Arch repository tests
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'defaults/repository/arch-repository.sh'
+      - 'defaults/repository/arch-repository.tmpl'
+      - 'defaults/repository/verify.tmpl'
+      - 'tests/arch-repository.sh'
+      - 'repository.go'
+      - '.github/workflows/arch-repository-tests.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build, sign and verify native repositories
+        run: bash tests/arch-repository.sh
