@@ -44,7 +44,20 @@ sudo pacman -S --needed base-devel git
 git clone https://github.com/[[%.Repository%]].git
 ~~~
 
-Browse [packages](packages/). In an available package directory, review PKGBUILD, then run `makepkg -si` as an unprivileged user. Update the checkout with `git pull --ff-only` and rebuild. Remove with `sudo pacman -R <package>`. This is a recipe collection, not a signed pacman repository. See [makepkg documentation](https://wiki.archlinux.org/title/Makepkg).
+Browse [packages](packages/). In an available package directory, review PKGBUILD, then run `makepkg -si` as an unprivileged user. Update the checkout with `git pull --ff-only` and rebuild. Remove with `sudo pacman -R <package>`. The Git checkout contains recipes, not published binaries. See [makepkg documentation](https://wiki.archlinux.org/title/Makepkg).
+
+### Optional native binary repository
+
+Run the **Stage Arch binary repository** workflow from the reviewed default branch. It builds and lints every x86_64 recipe, indexes native packages using repo-add, and verifies installation through a local pacman repository. Output is the `arch-repository-x86_64` Actions artifact, not a public package feed. GitHub Pages remains a recipe catalogue only.
+
+For signed staging, first configure an Actions environment named `arch-signing` with a default-branch-only deployment rule and appropriate approval rules. Store an exported dedicated OpenPGP signing key or signing subkey in the environment secret `ARCH_SIGNING_KEY`, and optionally `ARCH_SIGNING_PASSPHRASE`. Set environment variable `ARCH_SIGNING_FINGERPRINT` to pin the expected full primary fingerprint. Never use a personal primary secret key or repository-level secret shared with PR jobs.
+
+~~~sh
+gh secret set ARCH_SIGNING_KEY --env arch-signing -R [[%.Repository%]] < signing-subkey.asc
+gh workflow run arch-repository.yml -R [[%.Repository%]] --ref main -f signing=required
+~~~
+
+Use `signing=auto` for local staging with no key. A configured key must sign successfully; missing required credentials, mismatched fingerprints and invalid keys fail. No unsigned public repository is published. The verified artifact includes package and database signatures, the public key and its fingerprint when signing is enabled. Hosting, key distribution, rotation and public pacman configuration require a separate publication decision.
 [[%else if eq .Target "winget"%]]Install [WinGet](https://learn.microsoft.com/windows/package-manager/winget/) and Git, then clone:
 
 ~~~powershell
