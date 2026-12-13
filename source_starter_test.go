@@ -93,7 +93,7 @@ func TestSourceStarterOverridesAndErrors(t *testing.T) {
 	rel := ReleaseInfo{Tag: "v1.2.3"}
 	meta := Config{Name: "app", License: "MIT", Description: "Test"}
 	cfg := Target{Type: "source", SourceURL: "https://example.invalid/source.tar.gz", SourcePackage: "./custom"}
-	fsys := fstest.MapFS{"go.mod":          {Data: []byte("module example.invalid/app\ngo 1.25.3\n")}}
+	fsys := fstest.MapFS{"go.mod": {Data: []byte("module example.invalid/app\ngo 1.25.3\n")}}
 	overrides := map[string][]byte{"rpm-source/package.spec.tmpl": []byte("Name: {{.Name}}\n# package {{.Target.SourcePackage}}\n")}
 	_, data, err := sourceStarter(ctx, testSupplier{}, fsys, "owner/app", "rpm", rel, meta, cfg, overrides)
 	if err != nil || !strings.Contains(string(data), "# package ./custom") {
