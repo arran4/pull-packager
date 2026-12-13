@@ -277,6 +277,16 @@ func rubyClass(name string) string {
 	}
 	return result.String()
 }
+// nixQuote quotes a Nix string without permitting string interpolation.
+func nixQuote(value string) (string, error) {
+	for _, r := range value {
+		if r < 32 && r != '\n' && r != '\r' && r != '\t' {
+			return "", fmt.Errorf("Nix string contains unsupported control character U+%04X", r)
+		}
+	}
+	return "\"" + strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "${", "\\${", "\n", "\\n", "\r", "\\r", "\t", "\\t").Replace(value) + "\"", nil
+}
+
 func render(text string, d TemplateData) ([]byte, error) {
 	return renderWithFiles(text, d, nil)
 }
@@ -295,7 +305,7 @@ func renderWithFiles(text string, d TemplateData, files map[string][]byte) ([]by
 		}
 		raw, err := render(string(b), d)
 		return string(raw), err
-	}, "nuspec": nuspecXML, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
+	}, "nuspec": nuspecXML, "nixQuote": nixQuote, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
 	}, "xml": func(v string) (string, error) {
 		var b bytes.Buffer
