@@ -1,4 +1,4 @@
-{{if .Target.Bundle}}{ stdenv, fetchurl, autoPatchelfHook, makeWrapper, unzip{{if .Target.Bundle.GTK}}, wrapGAppsHook3{{end}}{{range .Target.Dependencies}}, {{.}}{{end}} }:
+{{if .Target.Bundle}}{ stdenv, fetchurl, lib, autoPatchelfHook, makeWrapper, unzip{{if .Target.Bundle.GTK}}, wrapGAppsHook3{{end}}{{range .Target.Dependencies}}, {{.}}{{end}} }:
 let
   assets = {
 {{range .Assets}}    {{if eq .Arch "intel"}}x86_64-linux{{else}}aarch64-linux{{end}} = { url = {{json .URL}}; sha256 = {{json .SHA256}}; };
@@ -6,7 +6,7 @@ let
 in stdenv.mkDerivation {
   pname = {{json .Target.ID}};
   version = {{json .Version}};
-  src = fetchurl assets.${stdenv.hostPlatform.system};
+  src = if builtins.hasAttr stdenv.hostPlatform.system assets then fetchurl assets.${stdenv.hostPlatform.system} else null;
   sourceRoot = ".";
   dontBuild = true;
   nativeBuildInputs = [ autoPatchelfHook makeWrapper unzip{{if .Target.Bundle.GTK}} wrapGAppsHook3{{end}} ];
@@ -25,13 +25,20 @@ in stdenv.mkDerivation {
     printf '%s\n' '[Desktop Entry]' 'Type=Application' {{shellQuote (printf "Name=%s" .Name)}} {{shellQuote (printf "Comment=%s" .Description)}} {{shellQuote (printf "Exec=%s" .Target.Binary)}} {{shellQuote (printf "Icon=%s" .Target.Bundle.DesktopID)}} 'Terminal=false' {{shellQuote (printf "Categories=%s" .Target.Bundle.Categories)}} > "$out/share/applications/{{.Target.Bundle.DesktopID}}.desktop"
     runHook postInstall
   '';
+  meta = {
+{{if .Description}}    description = {{nixQuote .Description}};
+{{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
+{{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
+{{end}}    platforms = builtins.attrNames assets;
+{{if eq (len .Target.BinaryNames) 1}}    mainProgram = {{nixQuote (index .Target.BinaryNames 0)}};
+{{end}}  };
   preFixup = ''
     if test -d "$out/lib/$pname/lib"; then
       addAutoPatchelfSearchPath "$out/lib/$pname/lib"
     fi
   '';
 }
-{{else}}{ stdenvNoCC, fetchurl{{if .Target.Dependencies}}, lib, makeWrapper{{range .Target.Dependencies}}, {{.}}{{end}}{{end}} }:
+{{else}}{ stdenvNoCC, fetchurl, lib{{if .Target.Dependencies}}, makeWrapper{{range .Target.Dependencies}}, {{.}}{{end}}{{end}} }:
 let
   assets = {
 {{range .Assets}}    {{if eq .Arch "intel"}}x86_64-linux{{else}}aarch64-linux{{end}} = { url = {{json .URL}}; sha256 = {{json .SHA256}}; };
@@ -39,7 +46,7 @@ let
 in stdenvNoCC.mkDerivation {
   pname = {{json .Target.ID}};
   version = {{json .Version}};
-  src = fetchurl assets.${stdenvNoCC.hostPlatform.system};
+  src = if builtins.hasAttr stdenvNoCC.hostPlatform.system assets then fetchurl assets.${stdenvNoCC.hostPlatform.system} else null;
   sourceRoot = ".";
   dontBuild = true;
 {{if .Target.Dependencies}}  nativeBuildInputs = [ makeWrapper ];
@@ -50,5 +57,12 @@ in stdenvNoCC.mkDerivation {
 {{if .Target.Dependencies}}{{range .Target.BinaryNames}}    wrapProgram "$out/bin/{{.}}" --prefix PATH : "${lib.makeBinPath [ {{range $.Target.Dependencies}}{{.}} {{end}}]}"
 {{end}}
 {{end}}  '';
+  meta = {
+{{if .Description}}    description = {{nixQuote .Description}};
+{{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
+{{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
+{{end}}    platforms = builtins.attrNames assets;
+{{if eq (len .Target.BinaryNames) 1}}    mainProgram = {{nixQuote (index .Target.BinaryNames 0)}};
+{{end}}  };
 }
 {{end}}
