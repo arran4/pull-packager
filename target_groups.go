@@ -38,7 +38,7 @@ func applyTargetGroups(c *Config, common map[string]json.RawMessage, groups []ta
 			if err != nil {
 				return err
 			}
-			if _, ok := recipes[target]; !ok && target != "ebuild" && target != "flatpak" {
+			if _, ok := recipes[target]; !ok && target != "ebuild" && target != "flatpak" && !(isSourceStarter(target) && kind == "source") {
 				return fmt.Errorf("target-groups[%d]: unknown target %q", i, target)
 			}
 			canonical := target + "-" + kind
