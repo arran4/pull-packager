@@ -11,7 +11,8 @@ stdenvNoCC.mkDerivation {
     install -m755 {{ .Name }} "$out/bin/{{ .Name }}"
   '';
   meta = {
-{{if .Description}}    description = {{nixQuote .Description}};
+{{with nixBroken .Target .Assets "stdenvNoCC.hostPlatform.system"}}    broken = {{.}};
+{{end}}{{if .Description}}    description = {{nixQuote .Description}};
 {{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
 {{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
 {{end}}    platforms = [ {{if eq .Asset.Arch "intel"}}"x86_64-linux"{{else if eq .Asset.Arch "arm"}}"aarch64-linux"{{end}} ];
