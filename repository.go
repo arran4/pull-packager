@@ -24,6 +24,7 @@ type RepositoryTemplate struct {
 }
 
 var repositoryTemplates = map[string]RepositoryTemplate{
+	"ebuild":     {Title: "Gentoo overlay", Layout: ".", Runner: "ubuntu-latest"},
 	"homebrew":   {Title: "Homebrew tap", Layout: "Casks", Runner: "macos-latest", CatalogueAction: "arran4/homebrew-site-action@latest"},
 	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest", CatalogueAction: "arran4/scoop-site-action@latest"},
 	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest", CatalogueAction: "arran4/arch-site-action@latest"},
@@ -60,6 +61,9 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	default:
 		return nil, fmt.Errorf("invalid publication mode")
 	}
+	if data.Target == "ebuild" && data.Publication != "stage" && data.Publication != "create-pr" {
+		return nil, fmt.Errorf("Gentoo requires stage or create-pr publication")
+	}
 	if data.Target == "flatpak" && data.Publication != "stage" && data.Publication != "create-pr" {
 		return nil, fmt.Errorf("Flatpak requires stage or create-pr publication")
 	}
@@ -76,11 +80,104 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	if data.Target == "homebrew" {
 		files["Formula/.gitkeep"] = nil
 	}
+	if data.Target == "ebuild" {
+		if !regexp.MustCompile(`^[A-Za-z0-9_-]+// SPDX-License-Identifier: AGPL-3.0-only
+package pullpackager
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"text/template"
+)
+
+type RepositoryTemplate struct {
+	Target, Repository, Version, Publication, Schedule string
+	Title, Layout, Runner, Tap, Bucket, CatalogueURL   string
+	Sources                                            []string
+
+	CatalogueAction string
+}
+
+var repositoryTemplates = map[string]RepositoryTemplate{
+	"ebuild":     {Title: "Gentoo overlay", Layout: ".", Runner: "ubuntu-latest"},
+	"homebrew":   {Title: "Homebrew tap", Layout: "Casks", Runner: "macos-latest", CatalogueAction: "arran4/homebrew-site-action@latest"},
+	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest", CatalogueAction: "arran4/scoop-site-action@latest"},
+	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest", CatalogueAction: "arran4/arch-site-action@latest"},
+	"nix":        {Title: "Nix package expressions", Layout: "packages", Runner: "ubuntu-latest"},
+	"winget":     {Title: "WinGet package manifests", Layout: "manifests", Runner: "windows-latest", CatalogueAction: "arran4/fork-winget-search@latest"},
+	"flatpak":    {Title: "Signed Flatpak catalogue", Layout: "manifests", Runner: "ubuntu-latest"},
+	"chocolatey": {Title: "Chocolatey package recipes", Layout: "packages", Runner: "windows-latest", CatalogueAction: "arran4/chocolatey-site-action@latest"},
+}
+
+var actionVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$`)
+
+func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
+	profile, ok := repositoryTemplates[data.Target]
+	if !ok {
+		return nil, fmt.Errorf("unsupported repository target %q", data.Target)
+	}
+	if data.Version == "" {
+		data.Version = "latest"
+	}
+	if !repoPattern.MatchString(data.Repository) || (data.Version != "latest" && !actionVersionPattern.MatchString(data.Version)) {
+		return nil, fmt.Errorf("repository must be owner/name and version must be latest or a tagged Action version")
+	}
+	for i, source := range data.Sources {
+		if repoPattern.MatchString(source) {
+			source = "https://github.com/" + source
+		}
+		if _, err := sourceRepositories(map[string][]byte{"sources.txt": []byte(source)}, io.Discard); err != nil {
+			return nil, err
+		}
+		data.Sources[i] = source
+	}
+	switch data.Publication {
+	case "stage", "create-pr", "commit", "create-tag", "create-release":
+	default:
+		return nil, fmt.Errorf("invalid publication mode")
+	}
+	if data.Target == "ebuild" && data.Publication != "stage" && data.Publication != "create-pr" {
+		return nil, fmt.Errorf("Gentoo requires stage or create-pr publication")
+	}
+	if data.Target == "flatpak" && data.Publication != "stage" && data.Publication != "create-pr" {
+		return nil, fmt.Errorf("Flatpak requires stage or create-pr publication")
+	}
+	data.Title, data.Layout, data.Runner = profile.Title, profile.Layout, profile.Runner
+	data.Bucket = path.Base(data.Repository)
+	if data.Target == "homebrew" {
+		owner, name, _ := strings.Cut(data.Repository, "/")
+		if !strings.HasPrefix(name, "homebrew-") {
+			return nil, fmt.Errorf("Homebrew repository must be named homebrew-<tap>")
+		}
+		data.Tap = owner + "/" + strings.TrimPrefix(name, "homebrew-")
+	}
+	files := map[string][]byte{path.Join(data.Layout, ".gitkeep"): {}}
+	).MatchString(data.Bucket) {
+			return nil, fmt.Errorf("Gentoo overlay repository name must use letters, numbers, underscores or hyphens")
+		}
+		delete(files, ".gitkeep")
+		files["profiles/repo_name"] = []byte(data.Bucket + "\n")
+		files["metadata/layout.conf"] = []byte("masters = gentoo\nthin-manifests = true\nmanifest-hashes = BLAKE2B SHA512\nmanifest-required-hashes = BLAKE2B SHA512\n")
+	}
 	names := map[string]string{
 		"readme.tmpl": "README.md",
 		"config.tmpl": ".pull-packaging.txtar",
 		"pull.tmpl":   ".github/workflows/pull.yml",
 		"verify.tmpl": ".github/workflows/verify.yml",
+	}
+	if data.Target == "ebuild" {
+		names["gentoo-pull.tmpl"] = names["pull.tmpl"]
+		delete(names, "pull.tmpl")
+		names["gentoo-verify.tmpl"] = names["verify.tmpl"]
+		delete(names, "verify.tmpl")
 	}
 	if data.Target == "flatpak" {
 		owner, name, _ := strings.Cut(data.Repository, "/")
