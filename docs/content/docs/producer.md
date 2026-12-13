@@ -34,7 +34,52 @@ Use archive names with OS and architecture such as my-app_1.0.0_linux_amd64.tar.
 
 This example assumes a tag-triggered workflow: the application release tag defaults to `GITHUB_REF_NAME`. If your workflow creates a release from a branch, pass the actual release tag with `tag` (for example, the release step's output). Grant contents: write only to the publishing job. Publish the draft only after the package index exists. The index is uploaded last; receivers ignore releases without it. Do not overwrite previously published assets. The producer need not know the destination repositories.
 
-Omit targets to discover compatible binary targets automatically, or select them with the Action targets input. A binary recipe is distinct from a source recipe: use the target-binary.tmpl override for binaries. Generic source packaging is not yet available; Gentoo source ebuild generation is explicit and requires an application-specific template. See the [configuration reference](../reference/) and [producer Action inputs](../reference/#producer-action-release).
+Omit targets to discover compatible binary targets automatically, or select them with the Action targets input. A binary recipe is distinct from a source recipe: use the target-binary.tmpl override for binaries. Gentoo source ebuild generation is explicit and requires an application-specific template. Experimental Debian and RPM source starters are described below. See the [configuration reference](../reference/) and [producer Action inputs](../reference/#producer-action-release).
+
+## Experimental Debian and RPM source starters
+
+These opt-in targets generate reviewable definitions for a simple, single-executable Go module, not finished native source packages. Existing binary releases and automatic binary target discovery are unchanged. No additional tokens or hosted build service accounts are needed. Add these members to the producer's existing TXTAR:
+
+~~~text
+-- debian-source-config.json --
+{}
+-- rpm-source-config.json --
+{}
+~~~
+
+The generator uses the release tag, application metadata and the supplier's tagged source archive URL. It requires a Go module at that revision. The default Go package is `./cmd/NAME` when its main.go exists, otherwise the module root. Override `source-package`, `binary`, `source-url`, `build-dependencies` and `runtime-dependencies` in the target fragment as needed. The initial starter supports dotted numeric versions and lowercase package names only; it rejects binary asset selectors. Toolchain versions, dependencies, native flags, licensing and maintainer information must be reviewed. Builds use local Go and vendored modules with network fetching disabled; no dependencies are automatically vendored or translated to distro packages.
+
+~~~text
+-- debian-source-config.json --
+{"source-package":"./cmd/mvcommon","build-dependencies":"debhelper-compat (= 13), golang-any"}
+-- rpm-source-config.json --
+{"source-package":"./cmd/mvcommon","build-dependencies":"golang"}
+~~~
+
+Override individual files with ordinary Go templates at `debian-source/debian/control.tmpl`, `debian-source/debian/rules.tmpl`, `debian-source/debian/changelog.tmpl`, `debian-source/debian/copyright.tmpl`, `debian-source/debian/source/format.tmpl` or `rpm-source/package.spec.tmpl`. The last is rendered to NAME.spec. All outputs are inside separate experimental TXTAR assets. TXTAR does not preserve file permissions.
+
+### From a reviewed starter to a native source package
+
+Debian: obtain the source archive for the exact tag, verify its provenance and hash, name the original archive NAME_VERSION.orig.tar.gz and extract it to NAME-VERSION. Extract the Debian starter into that tree, make debian/rules executable, replace all REVIEW placeholders (including copyright and maintainer), set the intended suite and package revision, and confirm the Go toolchain and build dependencies exist in the target distribution.
+
+~~~sh
+chmod +x debian/rules
+dpkg-buildpackage -S -us -uc
+~~~
+
+This produces a source control file (.dsc), Debian packaging archive and source .changes metadata referencing the original tarball. Build in a clean target environment with sbuild and inspect with Lintian before considering publication. PPA uploads require a target Ubuntu series, an authorised signing identity and signed source changes; a local unsigned build is not an upload.
+
+RPM: place the exact source archive in SOURCES as NAME-VERSION.tar.gz and the reviewed spec in SPECS. Ensure the archive extracts into the directory expected by %autosetup, adjust the license path and distribution-specific build requirements, then run:
+
+~~~sh
+rpmbuild -bs SPECS/NAME.spec
+~~~
+
+Use the normal RPM topdir layout (for example, ~/rpmbuild), or explicitly set _topdir to your staging directory. Inspect the resulting .src.rpm with rpmlint and rebuild with mock for the intended distribution before considering publication. Review official Fedora Go macros and build flags for Fedora submissions. OBS accepts specs and Debian source definitions, while Copr accepts SRPMs or configured source methods; neither makes a package automatically acceptable to the official distro.
+
+The current producer generates **definitions only**; it does not run these commands, create native source packages, sign, upload to external services, create a receiver or fetch arbitrary source archives. Flutter source packaging needs a distinct SDK/engine, offline Pub dependency and native plugin strategy; CMake is future work. Keep existing binary packaging for these applications.
+
+Further reading: [Debian Go packaging](https://go-team.pages.debian.net/packaging.html), [Debian Policy](https://www.debian.org/doc/debian-policy/ch-source.html), [Launchpad PPA builds](https://ubuntu.com/docs/launchpad/user/how-to/packaging/build-deb-packages-in-launchpad/), [Fedora packaging guidelines](https://docs.fedoraproject.org/en-US/packaging-guidelines/), [OBS supported formats](https://openbuildservice.org/help/manuals/obs-user-guide/cha-obs-package-formats), [OBS source services](https://openbuildservice.org/help/manuals/obs-user-guide/cha-obs-source-services.html), [Copr documentation](https://docs.pagure.org/copr.copr/).
 
 ## How to declare native dependencies
 
