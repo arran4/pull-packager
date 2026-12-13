@@ -277,6 +277,7 @@ func rubyClass(name string) string {
 	}
 	return result.String()
 }
+
 // nixQuote quotes a Nix string without permitting string interpolation.
 func nixQuote(value string) (string, error) {
 	for _, r := range value {
