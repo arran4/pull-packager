@@ -12,7 +12,20 @@ on:
 permissions:
   contents: read
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    steps:
+      - id: revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=$(git ls-remote https://github.com/NixOS/nixpkgs.git refs/heads/nixos-unstable | cut -f1)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
   verify:
+    needs: resolve
     strategy:
       fail-fast: false
       matrix:
@@ -79,11 +92,13 @@ jobs:
           sort -u -o "$changed" "$changed"
           echo "NIX_TREE=$tree" >> "$GITHUB_ENV"
           echo "NIX_CHANGED=$changed" >> "$GITHUB_ENV"
-      - name: Resolve Nixpkgs unstable once
+      - name: Materialize the resolved Nixpkgs revision
         shell: bash
+        env:
+          NIXPKGS_REVISION: ${{ needs.resolve.outputs.revision }}
         run: |
           set -euo pipefail
-          nixpkgs=$(nix flake archive --json github:NixOS/nixpkgs/nixos-unstable | jq -er .path)
+          nixpkgs=$(nix flake archive --json "github:NixOS/nixpkgs/$NIXPKGS_REVISION" | jq -er .path)
           test -d "$nixpkgs"
           echo "NIXPKGS_PATH=$nixpkgs" >> "$GITHUB_ENV"
       - name: Evaluate complete repository with NUR restrictions
