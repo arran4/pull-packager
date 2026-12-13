@@ -82,6 +82,11 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		"pull.tmpl":   ".github/workflows/pull.yml",
 		"verify.tmpl": ".github/workflows/verify.yml",
 	}
+	if data.Target == "nix" {
+		names["nix-root.tmpl"] = "default.nix"
+		names["nix-verify.tmpl"] = names["verify.tmpl"]
+		delete(names, "verify.tmpl")
+	}
 	if data.Target == "flatpak" {
 		owner, name, _ := strings.Cut(data.Repository, "/")
 		data.CatalogueURL = "https://" + owner + ".github.io/" + name + "/"
