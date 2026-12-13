@@ -224,6 +224,13 @@ type gentooArchiveFixture struct {
 	archives map[string][]byte
 }
 
+func (s gentooArchiveFixture) ReadFile(_ context.Context, _, _, name string) ([]byte, error) {
+	if name == "LICENSE" {
+		return []byte("Fixture license text for packaging tests.\n"), nil
+	}
+	return nil, fs.ErrNotExist
+}
+
 func (s gentooArchiveFixture) Download(_ context.Context, _, _, name string, w io.Writer) error {
 	data, ok := s.archives[name]
 	if !ok {
