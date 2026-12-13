@@ -42,7 +42,7 @@ func TestArchLicenseSources(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := "-- config.json --\n{\"name\":\"app\",\"license\":\"MIT\",\"targets\":{\"arch\":{\"type\":\"binary\"" + tc.override + "}}}\n"
-			out := t.TempDir()
+			out := filepath.Join(t.TempDir(), "candidate")
 			err := release(ctx, s, fstest.MapFS{"config": {Data: []byte(config)}}, "owner/app", "config", rel.Tag, out, false, "")
 			if tc.count == 0 {
 				if err == nil {
