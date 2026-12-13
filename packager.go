@@ -77,6 +77,7 @@ type Target struct {
 	Dodoc               []string           `json:"dodoc,omitempty"`
 	Doman               []string           `json:"doman,omitempty"`
 	SourceURL           string             `json:"source-url"`
+	SourcePackage       string             `json:"source-package,omitempty"`
 	RuntimeDependencies string             `json:"runtime-dependencies"`
 	ArchiveWrapper      string             `json:"archive-wrapper,omitempty"`
 	ARMVariant          string             `json:"arm-variant,omitempty"`
@@ -470,6 +471,24 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		cfg.Type = kind
 		if len(cfg.PlatformAssets) != 0 && (target == "flatpak" || target == "ebuild" || kind != "binary" || cfg.Asset != "" || len(cfg.Assets) != 0 || len(cfg.FlatpakAssets) != 0) {
 			return fmt.Errorf("platform-assets requires a non-Flatpak, non-Gentoo binary target and is mutually exclusive with other selectors")
+		}
+		if isSourceStarter(target) {
+			f, data, err := sourceStarter(ctx, supplier, fsys, repo, target, rel, targetMetadata(c, cfg), cfg, files)
+			if err != nil {
+				return err
+			}
+			if used[f.Asset] {
+				return fmt.Errorf("duplicate output asset %s", f.Asset)
+			}
+			if _, err := chooseAsset(rel.Assets, f.Asset); err == nil {
+				return fmt.Errorf("release asset already exists: %s", f.Asset)
+			}
+			if err := writeOutput(root, f.Asset, data); err != nil {
+				return err
+			}
+			used[f.Asset] = true
+			index.Files = append(index.Files, f)
+			continue
 		}
 		targetRel := rel
 		if kind == "binary" {
