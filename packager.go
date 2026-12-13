@@ -84,6 +84,8 @@ type Target struct {
 	Description         string             `json:"description"`
 	Homepage            string             `json:"homepage"`
 	License             string             `json:"license"`
+	LicenseFiles        []string           `json:"license-files,omitempty"`
+	ArchLicenses        []Asset            `json:"-"`
 	Assets              []string           `json:"assets"`
 	Binary              string             `json:"binary"`
 	Binaries            []string           `json:"binaries,omitempty"`
@@ -707,6 +709,37 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			dest, err := destination(target, cfg.ID, d.Version, filename)
 			if err != nil {
 				return err
+			}
+			// Default Arch recipes carry the original tagged license text as indexed
+			// local sources. Full template overrides retain control of their sources.
+			if target == "arch" && cfg.Type == "binary" && selectedTemplate == "" && files[target+".tmpl"] == nil && files[part.Template] == nil {
+				licenses, err := archLicenseFiles(ctx, supplier, repo, rel.Tag, cfg.LicenseFiles)
+				if err != nil {
+					return fmt.Errorf("arch: %w", err)
+				}
+				for i, license := range licenses {
+					name := fmt.Sprintf("upstream-license-%d.txt", i+1)
+					asset := cfg.ID + "-arch-" + name
+					if used[asset] {
+						return fmt.Errorf("duplicate output asset %s", asset)
+					}
+					for _, existing := range rel.Assets {
+						if existing.Name == asset {
+							return fmt.Errorf("release asset already exists: %s", asset)
+						}
+					}
+					dest, err := destination(target, cfg.ID, d.Version, name)
+					if err != nil {
+						return err
+					}
+					if err := writeOutput(root, asset, license); err != nil {
+						return err
+					}
+					used[asset] = true
+					hash := digest(license)
+					index.Files = append(index.Files, File{target, asset, dest, hash})
+					d.Target.ArchLicenses = append(d.Target.ArchLicenses, Asset{Name: name, SHA256: hash})
+				}
 			}
 			var b []byte
 			if selectedTemplate != "" {
