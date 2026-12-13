@@ -17,13 +17,16 @@ BuildRequires:  {{if .Target.BuildDependencies}}{{.Target.BuildDependencies}}{{e
 
 %build
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
-go build -mod=vendor -trimpath -o {{.Target.Binary}} {{.Target.SourcePackage}}
+export GOCACHE="$PWD/.pull-packager-build/cache"
+mkdir -p .pull-packager-build
+go build -mod=vendor -trimpath -o .pull-packager-build/{{.Target.Binary}} {{.Target.SourcePackage}}
 
 %install
-install -D -m 0755 {{.Target.Binary}} %{buildroot}%{_bindir}/{{.Target.Binary}}
+install -D -m 0755 .pull-packager-build/{{.Target.Binary}} %{buildroot}%{_bindir}/{{.Target.Binary}}
 
 %check
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
+export GOCACHE="$PWD/.pull-packager-build/cache"
 go test -mod=vendor ./...
 
 %files
