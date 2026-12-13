@@ -1,0 +1,13 @@
+Source: {{.Name}}
+Section: utils
+Priority: optional
+Maintainer: REVIEW <maintainer@example.invalid>
+Build-Depends: {{if .Target.BuildDependencies}}{{.Target.BuildDependencies}}{{else}}debhelper-compat (= 13), golang-any{{end}}
+Rules-Requires-Root: no
+Homepage: {{.Homepage}}
+
+Package: {{.Name}}
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}{{if .Target.RuntimeDependencies}}, {{.Target.RuntimeDependencies}}{{end}}
+Description: {{.Description}}
+ Review the long description and distribution metadata before submission.
