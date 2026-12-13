@@ -1,0 +1,32 @@
+# Experimental Go starter; review before building or submitting.
+Name:           {{.Name}}
+Version:        {{.Version}}
+Release:        1%{?dist}
+Summary:        {{.Description}}
+License:        {{.License}}
+URL:            {{.Homepage}}
+Source0:        %{name}-%{version}.tar.gz
+BuildRequires:  {{if .Target.BuildDependencies}}{{.Target.BuildDependencies}}{{else}}golang{{end}}
+{{if .Target.RuntimeDependencies}}Requires:       {{.Target.RuntimeDependencies}}
+{{end}}
+%description
+{{.Description}}
+
+%prep
+%autosetup
+
+%build
+export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
+go build -mod=vendor -trimpath -o {{.Target.Binary}} {{.Target.SourcePackage}}
+
+%install
+install -D -m 0755 {{.Target.Binary}} %{buildroot}%{_bindir}/{{.Target.Binary}}
+
+%check
+export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
+go test -mod=vendor ./...
+
+%files
+# Review the actual license filename in the upstream source archive.
+%license LICENSE
+%{_bindir}/{{.Target.Binary}}
