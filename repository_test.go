@@ -176,6 +176,9 @@ func TestRepositoryNativeDependencies(t *testing.T) {
 			t.Fatal(err)
 		}
 		verify := string(files[".github/workflows/verify.yml"])
+		if target == "arch" {
+			verify += string(files["scripts/arch-repository.sh"])
+		}
 		for _, want := range checks {
 			if !strings.Contains(verify, want) {
 				t.Errorf("%s verification missing %q", target, want)
@@ -263,5 +266,43 @@ func TestRepositoryCandidateChangeDetection(t *testing.T) {
 				t.Fatalf("candidate output %q, %v; want %s", got, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestArchRepositoryHydration(t *testing.T) {
+	files, err := repositoryFiles(RepositoryTemplate{Target: "arch", Repository: "owner/arch-packages", Publication: "stage", Schedule: "0 19 * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify := string(files[".github/workflows/verify.yml"])
+	workflow := string(files[".github/workflows/arch-repository.yml"])
+	script := string(files["scripts/arch-repository.sh"])
+	for _, want := range []string{"pull_request:", "BASE_SHA:", "scripts/arch-repository.sh select", "scripts/arch-repository.sh build"} {
+		if !strings.Contains(verify, want) {
+			t.Errorf("missing verification setting %q", want)
+		}
+	}
+	if strings.Contains(verify, "\n  push:") || strings.Contains(verify, "secrets.") {
+		t.Fatal("verification must not run on main pushes or receive signing secrets")
+	}
+	for _, want := range []string{"workflow_dispatch:", "environment: arch-signing", "needs: build", "needs: index", "secrets.ARCH_SIGNING_KEY", "vars.ARCH_SIGNING_FINGERPRINT", "arch-repository-x86_64", "scripts/arch-repository.sh verify", "default_branch"} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("missing staging setting %q", want)
+		}
+	}
+	if strings.Contains(workflow, "pull_request:") || strings.Contains(workflow, "contents: write") || strings.Contains(workflow, "[[%") {
+		t.Fatal("unsafe or unrendered staging workflow")
+	}
+	for _, want := range []string{"namcap", "repo-add --include-sigs", "GNUPGHOME", "gpg --batch --verify", "pacman -S --noconfirm", "pacman -Syu --noconfirm"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("missing native operation %q", want)
+		}
+	}
+	if _, err := exec.LookPath("bash"); err == nil {
+		cmd := exec.Command("bash", "-n")
+		cmd.Stdin = strings.NewReader(script)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("invalid Arch script: %v: %s", err, output)
+		}
 	}
 }
