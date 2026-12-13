@@ -21,9 +21,9 @@ func TestSourceStarterRelease(t *testing.T) {
 	}
 	supplier := fixtureGentooSupplier(t, rel, "app", "")
 	fsys := fstest.MapFS{
-		"config.txtar": {Data: []byte("Starter opt-in alongside existing binaries.\n-- config.json --\n{\"name\":\"app\",\"description\":\"Example application\",\"license\":\"MIT\"}\n-- debian-source-config.json --\n{\"source-url\":\"https://example.invalid/source.tar.gz\"}\n-- rpm-source-config.json --\n{\"source-url\":\"https://example.invalid/source.tar.gz\"}\n-- debian-source/debian/source/format.tmpl --\n3.0 (quilt)\n")},
-		"go.mod":       {Data: []byte("module example.invalid/app\ngo 1.25.3\n")},
-		"cmd/app/main.go": {Data: []byte("package main\nfunc main() {}\n")},
+		"config.txtar":     {Data: []byte("Starter opt-in alongside existing binaries.\n-- config.json --\n{\"name\":\"app\",\"description\":\"Example application\",\"license\":\"MIT\"}\n-- debian-source-config.json --\n{\"source-url\":\"https://example.invalid/source.tar.gz\"}\n-- rpm-source-config.json --\n{\"source-url\":\"https://example.invalid/source.tar.gz\"}\n-- debian-source/debian/source/format.tmpl --\n3.0 (quilt)\n")},
+		"go.mod":           {Data: []byte("module example.invalid/app\ngo 1.25.3\n")},
+		"cmd/app/main.go":  {Data: []byte("package main\nfunc main() {}\n")},
 	}
 	out := filepath.Join(t.TempDir(), "candidate")
 	if err := release(ctx, supplier, fsys, "owner/app", "config.txtar", rel.Tag, out, false, ""); err != nil {
