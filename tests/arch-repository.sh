@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+unset ARCH_SIGNING_KEY ARCH_SIGNING_PASSPHRASE ARCH_SIGNING_FINGERPRINT ARCH_SIGNING_MODE
+root=$(mktemp -d)
+export GNUPGHOME="$root/test-gnupg"
+mkdir -m 700 "$GNUPGHOME"
+trap 'gpgconf --kill all || true; rm -rf -- "$root"' EXIT
+script=defaults/repository/arch-repository.sh
+for version in 1 2; do
+    dir="$root/recipes-$version/fixture"
+    mkdir -p "$dir"
+    cp LICENSE "$dir/LICENSE"
+    checksum=$(sha256sum "$dir/LICENSE" | cut -d' ' -f1)
+    cat > "$dir/PKGBUILD" <<EOF
+pkgname=pull-packager-arch-ci-fixture
+pkgver=$version
+pkgrel=1
+pkgdesc='Native repository verification fixture'
+arch=('any')
+url='https://github.com/arran4/pull-packager'
+license=('AGPL-3.0-only')
+depends=('bash')
+source=('LICENSE')
+sha256sums=('$checksum')
+package() {
+    install -Dm644 "\$srcdir/LICENSE" "\$pkgdir/usr/share/licenses/\$pkgname/LICENSE"
+    install -d "\$pkgdir/usr/bin"
+    printf '%s\n' '#!/bin/bash' 'echo $version' > "\$pkgdir/usr/bin/\$pkgname"
+    chmod 755 "\$pkgdir/usr/bin/\$pkgname"
+}
+EOF
+    bash "$script" build "$root/recipes-$version" "$root/built-$version"
+done
+bash "$script" index "$root/built-1" "$root/unsigned" fixture
+bash "$script" verify "$root/unsigned" fixture unsigned
+if ARCH_SIGNING_MODE=required bash "$script" index "$root/built-1" "$root/missing-key" fixture; then
+    echo "Required signing accepted absent key" >&2
+    exit 1
+fi
+if ARCH_SIGNING_PASSPHRASE=fixture bash "$script" index "$root/built-1" "$root/partial" fixture; then
+    echo "Partial signing configuration accepted" >&2
+    exit 1
+fi
+if ARCH_SIGNING_KEY=invalid bash "$script" index "$root/built-1" "$root/invalid" fixture; then
+    echo "Invalid signing key accepted" >&2
+    exit 1
+fi
+passphrase=ephemeral-ci-test
+gpg --batch --pinentry-mode loopback --passphrase "$passphrase" --quick-generate-key 'Arch CI <arch-ci@example.invalid>' rsa2048 sign 1d
+fingerprint=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10; exit}')
+key=$(gpg --batch --pinentry-mode loopback --passphrase "$passphrase" --armor --export-secret-keys "$fingerprint")
+if ARCH_SIGNING_KEY="$key" ARCH_SIGNING_PASSPHRASE="$passphrase" ARCH_SIGNING_FINGERPRINT=0000000000000000000000000000000000000000 bash "$script" index "$root/built-1" "$root/wrong-fingerprint" fixture; then
+    echo "Incorrect fingerprint accepted" >&2
+    exit 1
+fi
+for version in 1 2; do
+    ARCH_SIGNING_MODE=required ARCH_SIGNING_KEY="$key" ARCH_SIGNING_PASSPHRASE="$passphrase" ARCH_SIGNING_FINGERPRINT="$fingerprint" bash "$script" index "$root/built-$version" "$root/signed-$version" fixture
+done
+unset key passphrase
+bash "$script" verify "$root/signed-2" fixture "$fingerprint" "$root/signed-1"
+cp -a "$root/signed-2" "$root/tampered"
+printf 'invalid\n' > "$root/tampered/fixture.db.sig"
+if bash "$script" verify "$root/tampered" fixture "$fingerprint"; then
+    echo "Tampered database signature accepted" >&2
+    exit 1
+fi
