@@ -11,6 +11,9 @@ func TestNixRepositoryHydration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(files["LICENSE"]), "MIT License") {
+		t.Fatal("missing MIT licence for hydrated Nix repository")
+	}
 	root := string(files["default.nix"])
 	for _, want := range []string{"pkgs ? import <nixpkgs>", "builtins.readDir ./packages", "pkgs.callPackage"} {
 		if !strings.Contains(root, want) {
