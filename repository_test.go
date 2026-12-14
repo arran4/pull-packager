@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestHydrateRepository(t *testing.T) {
@@ -303,6 +305,70 @@ func TestArchRepositoryHydration(t *testing.T) {
 		cmd.Stdin = strings.NewReader(script)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("invalid Arch script: %v: %s", err, output)
+		}
+	}
+}
+
+func TestArchSigningOptIn(t *testing.T) {
+	for _, mode := range []string{"", "disabled", "required"} {
+		t.Run(mode, func(t *testing.T) {
+			files, err := repositoryFiles(RepositoryTemplate{Target: "arch", Repository: "owner/arch-packages", Publication: "stage", Schedule: "0 19 * * *", ArchSigning: mode, HydratorVersion: "v0.1.99"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := files[".github/workflows/arch-repository.yml"]
+			var workflow struct {
+				Jobs map[string]struct {
+					Environment string
+					Steps       []struct {
+						Env map[string]string
+					}
+				}
+			}
+			if err := yaml.Unmarshal(body, &workflow); err != nil {
+				t.Fatal(err)
+			}
+			index := workflow.Jobs["index"]
+			wantSigning := mode == "required"
+			if (index.Environment == "arch-signing") != wantSigning {
+				t.Fatalf("incorrect protected environment for %q", mode)
+			}
+			if !wantSigning && index.Environment != "" {
+				t.Fatal("unsigned workflow requires an environment")
+			}
+			keys := map[string]string{}
+			for _, step := range index.Steps {
+				for key, value := range step.Env {
+					keys[key] = value
+				}
+			}
+			for _, key := range []string{"ARCH_SIGNING_MODE", "ARCH_SIGNING_KEY", "ARCH_SIGNING_PASSPHRASE", "ARCH_SIGNING_FINGERPRINT"} {
+				if _, ok := keys[key]; ok != wantSigning {
+					t.Errorf("wrong activation for %s in %q", key, mode)
+				}
+				if !wantSigning && !strings.Contains(string(body), "# "+key+":") {
+					t.Errorf("missing editable signing comment for %s", key)
+				}
+			}
+			if wantSigning && keys["ARCH_SIGNING_MODE"] != "required" {
+				t.Fatal("enabled signing must fail closed")
+			}
+			for _, path := range []string{"README.md", ".pull-packaging.txtar", ".github/workflows/pull.yml", ".github/workflows/verify.yml", ".github/workflows/arch-repository.yml", "scripts/arch-repository.sh"} {
+				if !strings.Contains(string(files[path]), "Hydration schema: 1; Pull Packager: v0.1.99") {
+					t.Errorf("missing generator version in %s", path)
+				}
+			}
+			if !strings.HasPrefix(string(files["scripts/arch-repository.sh"]), "#!/usr/bin/env bash\n") {
+				t.Fatal("shell script lost its shebang")
+			}
+		})
+	}
+	for _, data := range []RepositoryTemplate{
+		{Target: "arch", Repository: "owner/arch-packages", Publication: "stage", ArchSigning: "typo"},
+		{Target: "nix", Repository: "owner/nix-packages", Publication: "stage", ArchSigning: "required"},
+	} {
+		if _, err := repositoryFiles(data); err == nil {
+			t.Fatal("invalid signing configuration accepted")
 		}
 	}
 }

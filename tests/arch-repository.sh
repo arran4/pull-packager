@@ -47,9 +47,14 @@ if ARCH_SIGNING_KEY=invalid bash "$script" index "$root/built-1" "$root/invalid"
     exit 1
 fi
 passphrase=ephemeral-ci-test
-gpg --batch --pinentry-mode loopback --passphrase "$passphrase" --quick-generate-key 'Arch CI <arch-ci@example.invalid>' rsa2048 sign 1d
+gpg --batch --pinentry-mode loopback --passphrase "$passphrase" --quick-generate-key 'Arch CI <arch-ci@example.invalid>' rsa2048 cert 1d
 fingerprint=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10; exit}')
-key=$(gpg --batch --pinentry-mode loopback --passphrase "$passphrase" --armor --export-secret-keys "$fingerprint")
+gpg --batch --pinentry-mode loopback --passphrase "$passphrase" --quick-add-key "$fingerprint" rsa2048 sign 1d
+key=$(gpg --batch --pinentry-mode loopback --passphrase "$passphrase" --armor --export-secret-subkeys "$fingerprint")
+if ARCH_SIGNING_MODE=required ARCH_SIGNING_KEY="$key" ARCH_SIGNING_PASSPHRASE="$passphrase" bash "$script" index "$root/built-1" "$root/missing-fingerprint" fixture; then
+    echo "Required signing accepted missing fingerprint" >&2
+    exit 1
+fi
 if ARCH_SIGNING_KEY="$key" ARCH_SIGNING_PASSPHRASE="$passphrase" ARCH_SIGNING_FINGERPRINT=0000000000000000000000000000000000000000 bash "$script" index "$root/built-1" "$root/wrong-fingerprint" fixture; then
     echo "Incorrect fingerprint accepted" >&2
     exit 1
