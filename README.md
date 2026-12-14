@@ -47,6 +47,7 @@ Checksums detect mismatched content; they do not replace trust in the producer, 
 | Chocolatey | Windows package recipes |
 | Gentoo | Explicit source and binary ebuild generation and staging |
 | Flatpak | Explicit bundle and manifest integration with AetherPak |
+| Debian / RPM source | Experimental opt-in Go packaging starters (TXTAR; not native source packages) |
 
 These are package definitions, not automatic submissions to official stores or a guarantee of a native feed. Gentoo and Flatpak require explicit configuration and separate native publication infrastructure. See the [target reference](https://arran4.github.io/pull-packager/docs/reference/).
 
@@ -109,6 +110,19 @@ permissions:
 ~~~
 
 A tag-triggered workflow uses the current tag automatically. For branch-triggered releases, pass the actual release tag with `tag` (for example, the build/release step's output). Publish the draft only after package generation and index upload succeed. Consumers then retrieve its package definitions.
+
+### Optional experimental Debian and RPM source starters
+
+Add these members to your existing producer TXTAR to generate reviewable Go source packaging definitions alongside the normal binary targets:
+
+~~~text
+-- debian-source-config.json --
+{}
+-- rpm-source-config.json --
+{}
+~~~
+
+These are deliberately not auto-selected. The release contains separate `NAME-debian-source-starter.txtar` and `NAME-rpm-source-starter.txtar` assets, with checksums in the existing index. They are **not** `.dsc` or `.src.rpm` files and have no receiver or external publication support. Review the [source packaging guide](https://arran4.github.io/pull-packager/docs/producer/#experimental-debian-and-rpm-source-starters) before use.
 
 ### Producer settings
 

@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+export GOTOOLCHAIN = local
+export GOPROXY = off
+export GOSUMDB = off
+export GOCACHE = $(CURDIR)/.pull-packager-build/cache
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	mkdir -p .pull-packager-build
+	go build -mod=vendor -trimpath -o .pull-packager-build/{{.Target.Binary}} {{.Target.SourcePackage}}
+
+override_dh_auto_test:
+	go test -mod=vendor ./...
+
+override_dh_auto_install:
+	install -D -m 0755 .pull-packager-build/{{.Target.Binary}} debian/{{.Name}}/usr/bin/{{.Target.Binary}}
+
+override_dh_auto_clean:
+	rm -rf .pull-packager-build
