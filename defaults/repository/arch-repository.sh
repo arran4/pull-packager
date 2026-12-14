@@ -112,6 +112,9 @@ index_packages() {
     if [[ -z "$key" ]]; then
         [[ "$mode" == auto && -z "$passphrase" && -z "$requested" ]] || fail "Signing key required or incomplete signing configuration"
     fi
+    if [[ "$mode" == required && -z "$requested" ]]; then
+        fail "Required signing needs the expected primary fingerprint"
+    fi
     new_dir "$output"
     output=$(realpath "$output")
     local packages=("$input"/*.pkg.tar.zst)

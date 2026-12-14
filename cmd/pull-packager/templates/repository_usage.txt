@@ -12,4 +12,5 @@ Flags:
     {{formatFlagRow 22 25 "--sources string" "" ""}}
     {{formatFlagRow 22 25 "--publication string" "(default: \"stage\")" ""}}
     {{formatFlagRow 22 25 "--schedule string" "(default: \"0 19 * * *\")" ""}}
+    {{formatFlagRow 22 25 "--arch-signing string" "(default: \"disabled\")" ""}}
     {{formatFlagRow 22 25 "-h, --help" "" "Print this help message"}}

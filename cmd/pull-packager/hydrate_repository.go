@@ -26,6 +26,7 @@ type HydrateRepository struct {
 	sources       string
 	publication   string
 	schedule      string
+	archSigning   string
 	SubCommands   map[string]func() Cmd
 	CommandAction func(c *HydrateRepository) error
 }
@@ -163,6 +164,16 @@ func (c *HydrateRepository) Execute(args []string) (err error) {
 					}
 				}
 				c.schedule = value
+			case "arch-signing":
+				if !hasValue {
+					if i+1 < len(args) {
+						value = args[i+1]
+						i++
+					} else {
+						return c.usageError(cmd.UsageMissingFlagValue, name, nil, "flag %s requires a value", name)
+					}
+				}
+				c.archSigning = value
 			default:
 				return c.usageError(cmd.UsageUnknownFlag, name, nil, "unknown flag: --%s", name)
 			}
@@ -255,11 +266,13 @@ func (c *Hydrate) NewHydrateRepository() *HydrateRepository {
 	set.StringVar(&v.publication, "publication", "stage", "TODO: Add usage text")
 
 	set.StringVar(&v.schedule, "schedule", "0 19 * * *", "TODO: Add usage text")
+
+	set.StringVar(&v.archSigning, "arch-signing", "disabled", "TODO: Add usage text")
 	set.Usage = v.Usage
 
 	v.CommandAction = func(c *HydrateRepository) error {
 
-		err := pullpackager.HydrateRepository(c.target, c.repository, c.output, c.version, c.sources, c.publication, c.schedule)
+		err := pullpackager.HydrateRepository(c.target, c.repository, c.output, c.version, c.sources, c.publication, c.schedule, c.archSigning)
 		if err != nil {
 			var exitCode *cmd.ErrExitCode
 			if errors.As(err, &exitCode) {

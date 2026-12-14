@@ -1,12 +1,6 @@
 name: Stage Arch binary repository
 on:
   workflow_dispatch:
-    inputs:
-      signing:
-        description: Require signing, or use a key when configured
-        type: choice
-        options: [auto, required]
-        default: auto
 permissions:
   contents: read
 concurrency:
@@ -31,7 +25,8 @@ jobs:
     needs: build
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
-    environment: arch-signing
+    # Enable signing by uncommenting this and the four ARCH_SIGNING_* lines below.
+    [[%if ne .ArchSigning "required"%]]# [[%end%]]environment: arch-signing
     outputs:
       fingerprint: ${{ steps.index.outputs.fingerprint }}
     steps:
@@ -45,10 +40,10 @@ jobs:
       - id: index
         name: Generate indexes and optionally sign
         env:
-          ARCH_SIGNING_MODE: ${{ inputs.signing }}
-          ARCH_SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
-          ARCH_SIGNING_PASSPHRASE: ${{ secrets.ARCH_SIGNING_PASSPHRASE }}
-          ARCH_SIGNING_FINGERPRINT: ${{ vars.ARCH_SIGNING_FINGERPRINT }}
+          [[%if ne .ArchSigning "required"%]]# [[%end%]]ARCH_SIGNING_MODE: required
+          [[%if ne .ArchSigning "required"%]]# [[%end%]]ARCH_SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
+          [[%if ne .ArchSigning "required"%]]# [[%end%]]ARCH_SIGNING_PASSPHRASE: ${{ secrets.ARCH_SIGNING_PASSPHRASE }}
+          [[%if ne .ArchSigning "required"%]]# [[%end%]]ARCH_SIGNING_FINGERPRINT: ${{ vars.ARCH_SIGNING_FINGERPRINT }}
           REPO_NAME: [[%quote .Bucket%]]
         run: |
           set -euo pipefail
