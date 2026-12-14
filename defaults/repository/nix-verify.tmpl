@@ -141,10 +141,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Nixpkgs may recompute meta.broken from its problem set. Verify that
+          # our inspection policy preserves a deliberately broken derivation.
+          nix-instantiate --eval --strict --json --option restrict-eval true \
+            -I "nixpkgs=$NIXPKGS_PATH" \
+            --expr 'let pkgs = import <nixpkgs> { config.allowBroken = false; };
+              p = pkgs.stdenvNoCC.mkDerivation {
+                pname = "broken-fixture"; version = "1"; dontUnpack = true;
+                meta.broken = true;
+              };
+            in p.meta.broken' | jq -e '. == true'
           nix-instantiate --eval --strict --json --option restrict-eval true \
             -I "nixpkgs=$NIXPKGS_PATH" -I "repo=$NIX_TREE" \
             --expr 'let
-              pkgs = import <nixpkgs> { config = { allowBroken = true; allowUnsupportedSystem = true; }; };
+              pkgs = import <nixpkgs> { config = { allowBroken = false; allowUnsupportedSystem = false; }; };
               packages = import <repo> { inherit pkgs; };
             in builtins.mapAttrs (_: p: {
               broken = p.meta.broken or false;
