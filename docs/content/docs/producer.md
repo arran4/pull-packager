@@ -57,6 +57,9 @@ Dependencies are additive, not a translation layer. Nix wraps the executable so 
 
 **Did you know?** A target-specific TXTAR configuration member can opt in to a target and override common settings without duplicating all metadata. See the [configuration reference](../reference/) for precedence and reset semantics.
 
+
+Use `arran4/pull-packager@latest` without an executable version input. Keep producer checks focused on application tests and successful package generation; recipe-specific regression assertions belong in Pull Packager, and native builds and linting belong in the receiver. Preserve release index and artifact-integrity gates before publishing.
+
 ## Template extension chains
 
 The output filename is the logical identity. Optional processing suffixes are interpreted from right to left: render the outermost `.tmpl` first, parse its intermediate representation, then serialize to the requested output format. The final destination does not gain the intermediate suffixes.
