@@ -30,7 +30,7 @@ in stdenv.mkDerivation {
 {{end}}{{if .Description}}    description = {{nixQuote .Description}};
 {{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
 {{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
-{{end}}    sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
+{{end}}    sourceProvenance = {{nixSourceProvenance .Target "binaryNativeCode"}};
     platforms = builtins.attrNames assets;
 {{if eq (len .Target.BinaryNames) 1}}    mainProgram = {{nixQuote (index .Target.BinaryNames 0)}};
 {{end}}  };
@@ -64,7 +64,7 @@ in stdenvNoCC.mkDerivation {
 {{end}}{{if .Description}}    description = {{nixQuote .Description}};
 {{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
 {{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
-{{end}}    sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
+{{end}}    sourceProvenance = {{nixSourceProvenance .Target "binaryNativeCode"}};
     platforms = builtins.attrNames assets;
 {{if eq (len .Target.BinaryNames) 1}}    mainProgram = {{nixQuote (index .Target.BinaryNames 0)}};
 {{end}}  };
