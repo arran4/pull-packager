@@ -69,7 +69,7 @@ Use the composite Action on Linux or macOS with an AMD64 or ARM64 runner when do
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| version | `latest` | Executable release tag, independent of the Action ref |
+| version | Empty | Optional executable override; otherwise numbered Action ref or latest stable release |
 | build-from-source | `false` | Compile the checked-out Action revision instead of downloading an executable |
 | cache | `true` | Cache Go modules and build outputs in source-build mode |
 | output | `candidate` | New staging directory, or existing candidate for publish |
@@ -128,7 +128,7 @@ The Action uses the calling job's GitHub token. Branch protection, rulesets and 
 
 ### Version selection
 
-The standard Action reference is `arran4/pull-packager@latest`, a moving tag updated after stable publication. The executable independently defaults to the latest stable GitHub Release. A numbered Action reference alone does not pin the executable. To reproduce a known release, use both the numbered Action tag (or its immutable commit SHA) and the corresponding executable version:
+The standard Action reference is `arran4/pull-packager@latest`, a moving tag updated after verified stable publication. Omit the executable version input for normal use. The ref-aware installer follows a numbered Action release automatically; branches and other refs default to the latest stable executable unless explicitly overridden. Older Action releases (through v0.1.13) require both refs for exact reproduction. For example:
 
 ~~~yaml
 - uses: arran4/pull-packager@v0.1.3
