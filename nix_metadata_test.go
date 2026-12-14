@@ -25,6 +25,7 @@ func TestNixGeneratedMetadata(t *testing.T) {
 		`homepage = "https://example.org";`,
 		`license = lib.getLicenseFromSpdxIdOr "MIT"`,
 		"platforms = builtins.attrNames assets;",
+		"sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];",
 		`mainProgram = "demo";`,
 		"else null;",
 	} {
