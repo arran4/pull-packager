@@ -42,3 +42,30 @@ func nixBroken(t Target, assets []Asset, platform string) (string, error) {
 	}
 	return "builtins.elem " + platform + " [ " + strings.Join(names, " ") + " ]", nil
 }
+
+// nixSourceProvenance renders the explicit provenance override, or the
+// provenance known from the selected built-in recipe. It never accepts raw Nix.
+func nixSourceProvenance(t Target, fallback string) (string, error) {
+	types := t.NixSourceProvenance
+	if types == nil {
+		types = []string{fallback}
+	}
+	if len(types) == 0 {
+		return "", fmt.Errorf("nix-source-provenance cannot be empty")
+	}
+	var values []string
+	seen := map[string]bool{}
+	for _, kind := range types {
+		switch kind {
+		case "fromSource", "binaryNativeCode", "binaryBytecode", "binaryFirmware", "obfuscatedCode":
+		default:
+			return "", fmt.Errorf("unknown Nix source provenance %q", kind)
+		}
+		if seen[kind] {
+			return "", fmt.Errorf("duplicate Nix source provenance %q", kind)
+		}
+		seen[kind] = true
+		values = append(values, "lib.sourceTypes."+kind)
+	}
+	return "[ " + strings.Join(values, " ") + " ]", nil
+}

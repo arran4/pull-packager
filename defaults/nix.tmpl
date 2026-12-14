@@ -18,7 +18,7 @@ stdenvNoCC.mkDerivation {
 {{end}}{{if .Description}}    description = {{nixQuote .Description}};
 {{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
 {{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
-{{end}}    sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
+{{end}}    sourceProvenance = {{nixSourceProvenance .Target "binaryNativeCode"}};
     platforms = [ {{if eq .Asset.Arch "intel"}}"x86_64-linux"{{else if eq .Asset.Arch "arm"}}"aarch64-linux"{{end}} ];
     mainProgram = {{nixQuote .Name}};
   };

@@ -100,6 +100,7 @@ type Target struct {
 	PlatformAssets      map[string]string  `json:"platform-assets,omitempty"`
 	NixBroken           bool               `json:"nix-broken,omitempty"`
 	NixBrokenPlatforms  []string           `json:"nix-broken-platforms,omitempty"`
+	NixSourceProvenance []string           `json:"nix-source-provenance,omitempty"`
 	Bundle              *ApplicationBundle `json:"bundle,omitempty"`
 }
 type TemplateData struct {
@@ -310,7 +311,7 @@ func renderWithFiles(text string, d TemplateData, files map[string][]byte) ([]by
 		}
 		raw, err := render(string(b), d)
 		return string(raw), err
-	}, "nuspec": nuspecXML, "nixQuote": nixQuote, "nixBroken": nixBroken, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
+	}, "nuspec": nuspecXML, "nixQuote": nixQuote, "nixBroken": nixBroken, "nixSourceProvenance": nixSourceProvenance, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
 	}, "xml": func(v string) (string, error) {
 		var b bytes.Buffer
