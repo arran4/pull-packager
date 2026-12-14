@@ -31,7 +31,9 @@ sudo emerge --sync [[%.Bucket%]]
 ~~~
 
 Review available ebuilds and follow normal Portage package keyword and license policy. The receiver uses G2 lint on changed packages; native Portage build/install validation is a separate step for maintainers. The overlay is not a binary package host. Publication is staged or uses review PRs only.
-[[%else if eq .Target "nix"%]]Install [Nix](https://nixos.org/download/) and Git.
+[[%else if eq .Target "nix"%]]The built-in recipes and scaffolding use the MIT licence (see LICENSE). Licence metadata in individual recipes describes the packaged applications, not this repository. Maintainers must ensure additional content is appropriately licensed. Review automated recipe updates before approving external registration.
+
+Install [Nix](https://nixos.org/download/) and Git.
 
 ~~~sh
 git clone https://github.com/[[%.Repository%]].git
