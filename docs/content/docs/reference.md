@@ -21,6 +21,28 @@ Target names can use an explicit build-kind suffix: cask-binary, scoop-binary, a
 
 Override a starter with the matching target-binary.tmpl member in TXTAR. Older target.tmpl overrides are accepted for binary targets. The specific template takes precedence. Virtual TXTAR paths such as cask-binary/NAME.rb.tmpl and winget-binary/installer.yaml.tmpl take precedence over legacy flat names. WinGet supports winget-binary/version.yaml.tmpl, winget-binary/installer.yaml.tmpl and winget-binary/locale.en-US.yaml.tmpl. See the [embedded templates](https://github.com/arran4/pull-packager/tree/main/defaults).
 
+## Nix package metadata and overrides
+
+The built-in Nix recipes declare application metadata from the release configuration. The application licence is inferred from the tagged repository when omitted; a target-specific `license` overrides the global value. It is interpreted as an SPDX identifier and resolved using Nixpkgs' licence library. It is not the licence of the packaging template. For compound SPDX expressions or other licence representations that cannot be mapped unambiguously, use a custom Nix TXTAR template to express the correct Nix licence metadata; never substitute a convenient unrelated licence.
+
+Source provenance describes how installed contents were produced. Built-in binary recipes default to `lib.sourceTypes.binaryNativeCode`, regardless of the source language. Optional `nix-source-provenance` replaces that default with a nonempty list of Nixpkgs source-type names: `fromSource`, `binaryNativeCode`, `binaryBytecode`, `binaryFirmware`, and `obfuscatedCode`. Unknown or repeated names are rejected. Use an override only when the actual contents justify it. For mixed packages include all applicable types. Future native source builders must choose their own appropriate default. A custom Nix template may use the same helper or supply its own metadata.
+
+By default, supported platforms come from selected release assets. Optional `nix-broken` (boolean) marks a known failure everywhere; alternatively, `nix-broken-platforms` lists specific supported Nix systems such as `aarch64-linux`. The two settings are mutually exclusive. Unsupported or duplicate systems are rejected. Broken is not equivalent to unsupported. Never set broken automatically merely because a candidate failed.
+
+~~~json
+{
+  "targets": {
+    "nix": {
+      "license": "GPL-3.0-only",
+      "nix-source-provenance": ["binaryNativeCode"],
+      "nix-broken-platforms": ["aarch64-linux"]
+    }
+  }
+}
+~~~
+
+Omit all these fields when normal inference is correct. Target profiles and the existing TXTAR template override mechanisms remain available. A marked broken candidate cannot be automatically accepted by native receiver verification.
+
 ## Native runtime dependencies
 
 Each binary target can declare additive native runtime dependencies in `config.json`, for example `"arch": {"dependencies": ["github-cli"]}` and `"scoop": {"dependencies": ["gh"]}`. Names are ecosystem-specific; no automatic translation is performed. Built-in Cask, Homebrew formula, Arch, Nix, Scoop, WinGet and Chocolatey binary templates emit native dependency declarations. The Nix starter wraps the installed executable with a PATH containing the named packages. Nix names must be simple package attributes. Gentoo appends unversioned category/package atoms to the existing `runtime-dependencies` expression. Use the latter for versioned or conditional Gentoo expressions. Custom templates own their dependency handling and can use `.Target.Dependencies` (Gentoo also exposes the effective `.Target.RuntimeDependencies`). Flatpak runtime dependencies are not supported by this field. Omission leaves the existing starter unchanged; dependency replacement/removal is deferred.
