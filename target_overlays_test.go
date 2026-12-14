@@ -75,7 +75,7 @@ func TestTargetOverlayReleaseDefaults(t *testing.T) {
 				name := "app_1.2.3_" + platform
 				rel.Assets = append(rel.Assets, Asset{Name: name, URL: "https://example.invalid/" + name})
 			}
-			supplier := fixtureGentooSupplier(t, rel, "app", "")
+			supplier := archLicenseSupplier{fixtureGentooSupplier(t, rel, "app", "")}
 			fsys := fstest.MapFS{"config.txtar": {Data: cliTargetConfig}}
 			out := filepath.Join(t.TempDir(), "candidate")
 			if err := release(context.Background(), supplier, fsys, "owner/app", "config.txtar", rel.Tag, out, false, tc.selection); err != nil {
