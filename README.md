@@ -240,7 +240,7 @@ The default binary installer supports AMD64 and ARM64 Linux/macOS runners; Windo
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| `version` | `latest` | Executable release, independently of the Action ref. |
+| `version` | Empty | Optional executable override; otherwise numbered Action ref or latest stable release. |
 | `build-from-source` | `false` | Compile the Action revision instead. |
 | `cache` | `true` | Cache Go modules/builds in source mode. |
 | `output` | `candidate` | Staging directory. |
@@ -254,7 +254,7 @@ The default binary installer supports AMD64 and ARM64 Linux/macOS runners; Windo
 
 No additional secrets are required for ordinary public-repository usage. Branch protection and repository policies still apply. The Action writes files or performs the requested publication; it declares no named Action outputs.
 
-Use `@latest` for ordinary integrations. To reproduce an exact release, pin both the Action and executable, for example:
+Use `@latest` for ordinary integrations without a version input. A numbered Action release with the ref-aware installer pins its executable automatically. Older Action releases (through v0.1.13) require an explicit executable version for exact reproduction, for example:
 
 ~~~yaml
 - uses: arran4/pull-packager@v0.1.3
