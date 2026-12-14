@@ -133,3 +133,7 @@ modules:
 ~~~
 
 The final manifest is self-contained; the receiver need not fetch additional repository files. Native build and installation tests are still required.
+
+## Arch binary licence files
+
+Default Arch binary recipes fetch the original licence text at the release tag, index its bytes with SHA-256 and install it in `/usr/share/licenses/$pkgname/`. Standard root filenames such as `LICENSE` and `COPYING` are detected automatically. Set `license-files` in the Arch target configuration to an explicit list of root filenames if multiple files or unusual names are needed. Missing or invalid files stop generation; a full custom recipe may manage its own sources instead. The binary template disables makepkg strip/debug processing to preserve the upstream binary and any supplied debug information. Source recipes have a different build policy.
