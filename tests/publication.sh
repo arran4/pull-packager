@@ -128,3 +128,27 @@ for outcome in rollback unknown unrelated; do
     esac
   )
 done
+
+# Verified Arch licence resources are published with their owning PKGBUILD.
+git clone -q --bare "$tmp/seed" "$tmp/arch-license.git"
+git clone -q "$tmp/arch-license.git" "$tmp/arch-license"
+(
+  cd "$tmp/arch-license"
+  export GH_TEST_LOG="$tmp/arch-license.log" GH_TEST_NOTES="$tmp/arch-license.notes"
+  export GITHUB_REF=refs/heads/main TARGET=arch OUTPUT=candidate PUBLICATION_MODE=commit
+  export PULL_PACKAGER_MODE=publish VERIFICATION_RESULT=success
+  mkdir -p candidate/packages/example
+  printf 'pkgname=example\npkgver=1.0.0\npkgrel=1\n' > candidate/packages/example/PKGBUILD
+  printf 'Example verified license text\n' > candidate/packages/example/upstream-license-1.txt
+  bash "$script"
+  git --git-dir="$tmp/arch-license.git" show main:packages/example/upstream-license-1.txt | grep -Fx 'Example verified license text'
+  git --git-dir="$tmp/arch-license.git" show main:packages/example/PKGBUILD | grep -Fx 'pkgver=1.0.0'
+  head=$(git rev-parse HEAD)
+  for path in packages/example/upstream-license-zero.txt packages/example/upstream-license-0.txt packages/example/nested/upstream-license-1.txt packages/example/other.txt; do
+    mkdir -p "candidate/$(dirname "$path")"
+    printf 'not allowed\n' > "candidate/$path"
+    if bash "$script"; then exit 1; fi
+    [[ "$(git --git-dir="$tmp/arch-license.git" rev-parse main)" == "$head" ]]
+    rm "candidate/$path"
+  done
+)
