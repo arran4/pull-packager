@@ -164,7 +164,8 @@ func (c *HydrateRepository) Execute(args []string) (err error) {
 					}
 				}
 				c.schedule = value
-			case "arch-signing":
+
+			case "archSigning", "arch-signing":
 				if !hasValue {
 					if i+1 < len(args) {
 						value = args[i+1]
