@@ -9,11 +9,19 @@ Use an existing package repository if you already have one: add a trusted produc
 pull-packager hydrate repository --target homebrew --repository owner/homebrew-tap --sources owner/application --output new-tap
 ~~~
 
-Choose one of homebrew, scoop, arch, nix, winget, flatpak or chocolatey. Use a new output directory; the command will not overwrite an existing checkout. The output contains a README, TXTAR source list, package directories and retrieval and native verification workflows. Edit the generated files before committing. The embedded templates are also downloadable from defaults/repository in the source repository.
+Choose one of homebrew, scoop, arch, nix, winget, flatpak, chocolatey or ebuild. Use a new output directory; the command will not overwrite an existing checkout. The output contains a README, TXTAR source list, package directories and retrieval and native verification workflows. Edit the generated files before committing. The embedded templates are also downloadable from defaults/repository in the source repository.
 
 The schedule defaults to 19:00 UTC. Retrieval is scheduled automatically; suspend it by editing or disabling the workflow. Manual dispatch can test first. Publication defaults to stage; select create-pr, commit, create-tag or create-release explicitly. The Flatpak starter supports stage (metadata validation only) or create-pr (AetherPak validates, signs and publishes reviewed changes); the Action also supports separately verified staged commits under the [consumer restrictions](../receiver/#flatpak-with-aetherpak). Other targets may require separate native publication infrastructure. A starter manifest/recipe collection is not necessarily a signed native feed.
 
 By default, the generated workflow follows the latest stable release. Pass `--version vX.Y.Z` only when an exact release is needed; this pins both the Action and executable. Only list trusted upstream projects. Verification runs with read-only permissions; publication is a separate job.
+
+Generated editable files include a hydration schema and the version of the CLI that produced them. Native formats that cannot carry comments are left unchanged. The generation version is independent of the Action pin; rehydrate into a separate directory and review differences when upgrading.
+
+## Optional Arch native repository
+
+Hydrate an Arch receiver normally to stage unsigned native packages without credentials. Signing references and the environment are commented out in .github/workflows/arch-repository.yml. Enable all five lines after configuring your signing identity, or pass `--arch-signing required` to generate them enabled. This makes signing mandatory; disabled signing remains suitable only for local staging.
+
+The [complete Arch signing setup](../arch-signing/) covers generating the key, passphrase, and fingerprint, selecting a Bitwarden vault item, installing environment secrets with gh, and verifying the repository. No binary hosting is enabled by hydration.
 
 ## Static package catalogues
 

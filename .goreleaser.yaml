@@ -5,6 +5,8 @@ builds:
     binary: pull-packager
     env:
       - CGO_ENABLED=0
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .Commit }} -X main.date={{ .Date }} -X github.com/arran4/pull-packager.hydratorBuildVersion={{ .Version }}
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
 archives:
