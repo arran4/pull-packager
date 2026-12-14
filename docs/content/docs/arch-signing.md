@@ -36,6 +36,8 @@ Generated editable files carry a hydration schema and the version of the Pull Pa
 
 ## 2. Create a dedicated signing identity
 
+Already have a suitable dedicated signing identity in Bitwarden? Skip key generation and use the existing-item path in step 4; set `repo=owner/arch-packages` in Bash before step 3. Only reuse a signing identity where its trust scope is appropriate.
+
 These commands assume Bash, GnuPG, OpenSSL, jq, authenticated GitHub CLI, and (for the vault option) authenticated Bitwarden CLI. Run them on your trusted local machine, not in a repository, CI, or shared terminal. Do not enable shell tracing. Use a separate distribution identity, not your personal GPG key.
 
 ~~~bash
@@ -73,7 +75,22 @@ test -s "$work/offline-primary.asc"
 printf 'Primary fingerprint: %s\n' "$fingerprint"
 ~~~
 
-Keep the full primary export, revocation certificate (under GNUPGHOME/openpgp-revocs.d), and its passphrase in an offline encrypted backup before cleaning up. Do not upload the full primary export or revocation certificate to Actions. CI gets only the dedicated secret signing subkey. Plan subkey rotation before its one-year expiry and distribute the public key and independently verified primary fingerprint before public deployment.
+Keep the full primary export, revocation certificate, and its passphrase in an offline encrypted backup before cleaning up. For example, with an encrypted removable backup mounted:
+
+~~~bash
+read -r -p 'Mounted encrypted backup directory: ' backup_dir
+test -d "$backup_dir"
+backup="$backup_dir/$fingerprint"
+mkdir -m 700 "$backup"
+install -m 600 "$work/offline-primary.asc" "$work/passphrase" \
+  "$GNUPGHOME/openpgp-revocs.d/$fingerprint.rev" "$backup/"
+install -m 600 "$work/signing-key.asc" "$work/fingerprint" "$backup/"
+test -s "$backup/offline-primary.asc"
+test -s "$backup/passphrase"
+test -s "$backup/$fingerprint.rev"
+~~~
+
+Verify the backup and keep it offline. Do not upload the full primary export or revocation certificate to Actions. CI gets only the dedicated secret signing subkey. Plan subkey rotation before its one-year expiry and distribute the public key and independently verified primary fingerprint before public deployment.
 
 ## 3. Create a protected GitHub environment
 
@@ -119,6 +136,10 @@ printf 'Bitwarden item ID: %s\n' "$item_id"
 Later, or when configuring another authorized receiver, list the named items and choose the correct one by ID. Verify the chosen fingerprint against your trusted public key rather than relying on the item name alone.
 
 ~~~bash
+if [[ -z "${BW_SESSION:-}" ]]; then
+  export BW_SESSION="$(bw unlock --raw)"
+fi
+bw sync
 bw list items --search 'Arch signing:' | jq -r '.[] | [.name,.id] | @tsv'
 read -r -p 'Signing item ID: ' item_id
 fingerprint=$(bw get item "$item_id" |
@@ -154,7 +175,7 @@ gh secret list --env arch-signing -R "$repo"
 gh variable list --env arch-signing -R "$repo"
 ~~~
 
-Keep the public key and fingerprint for clients. Once you have verified the offline backup and any vault entry, clean up the temporary directory:
+Keep the public key and fingerprint for clients. If you generated a new key in step 2, once you have verified the offline backup and any vault entry, clean up the temporary directory:
 
 ~~~bash
 gpgconf --kill all
