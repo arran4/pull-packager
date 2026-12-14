@@ -41,7 +41,7 @@ func TestNixProvenanceTemplateOverride(t *testing.T) {
 		Name: "demo", Version: "1.0", License: "MIT",
 		Target: Target{ID: "demo", Binary: "demo", NixSourceProvenance: []string{"binaryBytecode"}},
 		Assets: []Asset{{OS: "linux", Arch: "intel"}},
-		Asset: Asset{OS: "linux", Arch: "intel"},
+		Asset:  Asset{OS: "linux", Arch: "intel"},
 	}
 	for _, name := range []string{"defaults/nix.tmpl", "defaults/nix-binary.tmpl"} {
 		body, err := defaults.ReadFile(name)
