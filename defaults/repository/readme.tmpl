@@ -44,7 +44,7 @@ nix build --impure --expr 'let pkgs = import (builtins.getFlake "github:NixOS/ni
 nix profile install --impure --expr 'let pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/nixos-unstable") {}; in pkgs.callPackage ./packages/PACKAGE/default.nix {}'
 ~~~
 
-These examples need nix-command and flakes enabled. Pin nixpkgs for reproducibility. Update recipes with `git pull --ff-only`; rebuild or remove the old profile entry with `nix profile remove <entry>` and reinstall. Use your normal declarative configuration if applicable. This is a recipe collection, not a binary cache or Nix channel. See [Nix documentation](https://nix.dev/).
+These examples need nix-command and flakes enabled. Pin nixpkgs for reproducibility. Update recipes with `git pull --ff-only`; rebuild or remove the old profile entry with `nix profile remove <entry>` and reinstall. Use your normal declarative configuration if applicable. This is a recipe collection, not a binary cache or Nix channel. The root `default.nix` exports every package with the supplied `pkgs` argument and is compatible with the NUR repository structure. The verification workflow evaluates the complete set with NUR restrictions and builds changed packages on supported Linux systems. Syntax, evaluation and builds are blocking; nixfmt, statix and deadnix findings are initially advisory so existing generated formatting does not prevent rollout. See [Nix documentation](https://nix.dev/) and [NUR documentation](https://nur.nix-community.org/documentation/).
 [[%else if eq .Target "arch"%]]On Arch Linux:
 
 ~~~sh

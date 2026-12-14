@@ -4,10 +4,10 @@ on:
   pull_request:
     branches: [main]
     paths: ['.github/workflows/pull.yml', '.github/workflows/verify.yml', '.pull-packaging.txtar']
-  push:
+[[%if ne .Target "nix"%]]  push:
     branches: [main]
     paths: ['.github/workflows/pull.yml', '.github/workflows/verify.yml', '.pull-packaging.txtar']
-  schedule:
+[[%end%]]  schedule:
     - cron: [[%quote .Schedule%]]
 permissions:
   contents: read
