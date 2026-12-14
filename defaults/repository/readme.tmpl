@@ -31,7 +31,9 @@ sudo emerge --sync [[%.Bucket%]]
 ~~~
 
 Review available ebuilds and follow normal Portage package keyword and license policy. The receiver uses G2 lint on changed packages; native Portage build/install validation is a separate step for maintainers. The overlay is not a binary package host. Publication is staged or uses review PRs only.
-[[%else if eq .Target "nix"%]]Install [Nix](https://nixos.org/download/) and Git.
+[[%else if eq .Target "nix"%]]The built-in recipes and scaffolding use the MIT licence (see LICENSE). Licence metadata in individual recipes describes the packaged applications, not this repository. Maintainers must ensure additional content is appropriately licensed. Review automated recipe updates before approving external registration.
+
+Install [Nix](https://nixos.org/download/) and Git.
 
 ~~~sh
 git clone https://github.com/[[%.Repository%]].git
@@ -44,7 +46,7 @@ nix build --impure --expr 'let pkgs = import (builtins.getFlake "github:NixOS/ni
 nix profile install --impure --expr 'let pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/nixos-unstable") {}; in pkgs.callPackage ./packages/PACKAGE/default.nix {}'
 ~~~
 
-These examples need nix-command and flakes enabled. Pin nixpkgs for reproducibility. Update recipes with `git pull --ff-only`; rebuild or remove the old profile entry with `nix profile remove <entry>` and reinstall. Use your normal declarative configuration if applicable. This is a recipe collection, not a binary cache or Nix channel. See [Nix documentation](https://nix.dev/).
+These examples need nix-command and flakes enabled. Pin nixpkgs for reproducibility. Update recipes with `git pull --ff-only`; rebuild or remove the old profile entry with `nix profile remove <entry>` and reinstall. Use your normal declarative configuration if applicable. This is a recipe collection, not a binary cache or Nix channel. The root `default.nix` exports every package with the supplied `pkgs` argument and is compatible with the NUR repository structure. The verification workflow evaluates the complete set with NUR restrictions and builds changed packages on supported Linux systems. Syntax, evaluation and builds are blocking; nixfmt, statix and deadnix findings are initially advisory so existing generated formatting does not prevent rollout. See [Nix documentation](https://nix.dev/) and [NUR documentation](https://nur.nix-community.org/documentation/).
 [[%else if eq .Target "arch"%]]On Arch Linux:
 
 ~~~sh

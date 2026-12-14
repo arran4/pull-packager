@@ -133,3 +133,10 @@ modules:
 ~~~
 
 The final manifest is self-contained; the receiver need not fetch additional repository files. Native build and installation tests are still required.
+
+## Template and generated-output licensing
+
+The original built-in packaging templates and repository scaffolds under `defaults/`, including their copyrightable portions in previously and newly generated output, are available under the [MIT licence](https://github.com/arran4/pull-packager/blob/main/defaults/LICENSE). Pull Packager's Go implementation remains AGPL-3.0-only. This permission does not relicense third-party material, user-supplied templates, or packaged applications; preserve applicable notices and the actual application's licence metadata.
+## Arch binary licence files
+
+Default Arch binary recipes fetch the original licence text at the release tag, index its bytes with SHA-256 and install it in `/usr/share/licenses/$pkgname/`. Standard root filenames such as `LICENSE` and `COPYING` are detected automatically. Set `license-files` in the Arch target configuration to an explicit list of root filenames if multiple files or unusual names are needed. Missing or invalid files stop generation; a full custom recipe may manage its own sources instead. The binary template disables makepkg strip/debug processing to preserve the upstream binary and any supplied debug information. Source recipes have a different build policy.

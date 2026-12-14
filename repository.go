@@ -94,6 +94,16 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		"pull.tmpl":   ".github/workflows/pull.yml",
 		"verify.tmpl": ".github/workflows/verify.yml",
 	}
+	if data.Target == "nix" {
+		license, err := defaults.ReadFile("defaults/LICENSE")
+		if err != nil {
+			return nil, err
+		}
+		files["LICENSE"] = license
+		names["nix-root.tmpl"] = "default.nix"
+		names["nix-verify.tmpl"] = names["verify.tmpl"]
+		delete(names, "verify.tmpl")
+	}
 	if data.Target == "ebuild" {
 		names["gentoo-pull.tmpl"] = names["pull.tmpl"]
 		delete(names, "pull.tmpl")

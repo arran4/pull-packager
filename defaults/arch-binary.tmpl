@@ -6,11 +6,17 @@ pkgdesc={{ shellQuote .Description }}
 arch=({{range .Assets}}{{if eq .Arch "intel"}}'x86_64'{{else}}'aarch64'{{end}} {{end}})
 url={{ shellQuote .Homepage }}
 license=({{ shellQuote .License }})
+# Preserve upstream binary contents, including any supplied debug symbols.
+options=('!strip' '!debug')
 {{if .Target.Dependencies}}depends=({{range .Target.Dependencies}}{{shellQuote .}} {{end}})
 {{end}}{{range .Assets}}{{if eq .Arch "intel"}}source_x86_64{{else}}source_aarch64{{end}}=({{shellQuote .URL}})
 {{if eq .Arch "intel"}}sha256sums_x86_64{{else}}sha256sums_aarch64{{end}}=({{shellQuote .SHA256}})
+{{end}}{{if .Target.ArchLicenses}}source=({{range .Target.ArchLicenses}}{{shellQuote .Name}} {{end}})
+sha256sums=({{range .Target.ArchLicenses}}{{shellQuote .SHA256}} {{end}})
 {{end}}
 package() {
+{{range .Target.ArchLicenses}}  install -Dm644 "$srcdir"/{{shellQuote .Name}} "$pkgdir/usr/share/licenses/$pkgname/"{{shellQuote .Name}}
+{{end}}
 {{if .Target.Bundle}}  local exe root
   exe=$(find "$srcdir" -type f -name {{shellQuote .Target.Binary}} -print)
   test -f "$exe"

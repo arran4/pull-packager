@@ -49,15 +49,7 @@ jobs:
           else
             echo "PACKAGE_ROOT=." >> "$GITHUB_ENV"
           fi
-[[%end%]][[%if eq .Target "nix"%]]      - uses: cachix/install-nix-action@v32.1.0
-      - run: |
-          set -euo pipefail
-          for recipe in "$PACKAGE_ROOT"/packages/*/default.nix; do
-            [[ -f "$recipe" ]] || continue
-            export RECIPE="$PWD/$recipe"
-            nix build --impure --no-link --expr 'let pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/nixos-unstable") {}; in pkgs.callPackage (builtins.toPath (builtins.getEnv "RECIPE")) {}'
-          done
-[[%else if eq .Target "arch"%]]      - name: Native Arch recipe and package verification
+[[%end%]][[%if eq .Target "arch"%]]      - name: Native Arch recipe and package verification
         run: bash scripts/arch-repository.sh build "$PACKAGE_ROOT" "$RUNNER_TEMP/arch-built"
 [[%else if eq .Target "homebrew"%]]      - uses: Homebrew/actions/setup-homebrew@main
       - env:

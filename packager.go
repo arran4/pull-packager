@@ -84,6 +84,8 @@ type Target struct {
 	Description         string             `json:"description"`
 	Homepage            string             `json:"homepage"`
 	License             string             `json:"license"`
+	LicenseFiles        []string           `json:"license-files,omitempty"`
+	ArchLicenses        []Asset            `json:"-"`
 	Assets              []string           `json:"assets"`
 	Binary              string             `json:"binary"`
 	Binaries            []string           `json:"binaries,omitempty"`
@@ -96,6 +98,9 @@ type Target struct {
 	ArchiveID           string             `json:"archive-id,omitempty"`
 	FlatpakAssets       map[string]string  `json:"flatpak-assets,omitempty"`
 	PlatformAssets      map[string]string  `json:"platform-assets,omitempty"`
+	NixBroken           bool               `json:"nix-broken,omitempty"`
+	NixBrokenPlatforms  []string           `json:"nix-broken-platforms,omitempty"`
+	NixSourceProvenance []string           `json:"nix-source-provenance,omitempty"`
 	Bundle              *ApplicationBundle `json:"bundle,omitempty"`
 }
 type TemplateData struct {
@@ -306,7 +311,7 @@ func renderWithFiles(text string, d TemplateData, files map[string][]byte) ([]by
 		}
 		raw, err := render(string(b), d)
 		return string(raw), err
-	}, "nuspec": nuspecXML, "nixQuote": nixQuote, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
+	}, "nuspec": nuspecXML, "nixQuote": nixQuote, "nixBroken": nixBroken, "nixSourceProvenance": nixSourceProvenance, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
 	}, "xml": func(v string) (string, error) {
 		var b bytes.Buffer
@@ -601,6 +606,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 				}
 				a.OS, a.Arch = "linux", arch
 			}
+			if target == "nix" && cfg.Type == "binary" && a.Arch != "intel" && a.Arch != "arm" {
+				return fmt.Errorf("unsupported Nix architecture %q", a.Arch)
+			}
 			if cfg.Type == "binary" && target != "flatpak" {
 				valid := (target == "cask" || target == "homebrew") && (a.OS == "macos" || a.OS == "linux") || (target == "scoop" || target == "winget" || target == "chocolatey") && a.OS == "windows" || (target == "arch" || target == "nix") && a.OS == "linux"
 				key := a.OS + "/" + a.Arch
@@ -707,6 +715,37 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			dest, err := destination(target, cfg.ID, d.Version, filename)
 			if err != nil {
 				return err
+			}
+			// Default Arch recipes carry the original tagged license text as indexed
+			// local sources. Full template overrides retain control of their sources.
+			if target == "arch" && cfg.Type == "binary" && selectedTemplate == "" && files[target+".tmpl"] == nil && files[part.Template] == nil {
+				licenses, err := archLicenseFiles(ctx, supplier, repo, rel.Tag, cfg.LicenseFiles)
+				if err != nil {
+					return fmt.Errorf("arch: %w", err)
+				}
+				for i, license := range licenses {
+					name := fmt.Sprintf("upstream-license-%d.txt", i+1)
+					asset := cfg.ID + "-arch-" + name
+					if used[asset] {
+						return fmt.Errorf("duplicate output asset %s", asset)
+					}
+					for _, existing := range rel.Assets {
+						if existing.Name == asset {
+							return fmt.Errorf("release asset already exists: %s", asset)
+						}
+					}
+					dest, err := destination(target, cfg.ID, d.Version, name)
+					if err != nil {
+						return err
+					}
+					if err := writeOutput(root, asset, license); err != nil {
+						return err
+					}
+					used[asset] = true
+					hash := digest(license)
+					index.Files = append(index.Files, File{target, asset, dest, hash})
+					d.Target.ArchLicenses = append(d.Target.ArchLicenses, Asset{Name: name, SHA256: hash})
+				}
 			}
 			var b []byte
 			if selectedTemplate != "" {

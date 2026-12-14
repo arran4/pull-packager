@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Arran Ubels (original packaging template material)
+# Licence notice: https://github.com/arran4/pull-packager/blob/main/defaults/LICENSE
 {{if .Target.Bundle}}{ stdenv, fetchurl, lib, autoPatchelfHook, makeWrapper, unzip{{if .Target.Bundle.GTK}}, wrapGAppsHook3{{end}}{{range .Target.Dependencies}}, {{.}}{{end}} }:
 let
   assets = {
@@ -26,10 +29,12 @@ in stdenv.mkDerivation {
     runHook postInstall
   '';
   meta = {
-{{if .Description}}    description = {{nixQuote .Description}};
+{{with nixBroken .Target .Assets "stdenv.hostPlatform.system"}}    broken = {{.}};
+{{end}}{{if .Description}}    description = {{nixQuote .Description}};
 {{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
 {{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
-{{end}}    platforms = builtins.attrNames assets;
+{{end}}    sourceProvenance = {{nixSourceProvenance .Target "binaryNativeCode"}};
+    platforms = builtins.attrNames assets;
 {{if eq (len .Target.BinaryNames) 1}}    mainProgram = {{nixQuote (index .Target.BinaryNames 0)}};
 {{end}}  };
   preFixup = ''
@@ -58,10 +63,12 @@ in stdenvNoCC.mkDerivation {
 {{end}}
 {{end}}  '';
   meta = {
-{{if .Description}}    description = {{nixQuote .Description}};
+{{with nixBroken .Target .Assets "stdenvNoCC.hostPlatform.system"}}    broken = {{.}};
+{{end}}{{if .Description}}    description = {{nixQuote .Description}};
 {{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
 {{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
-{{end}}    platforms = builtins.attrNames assets;
+{{end}}    sourceProvenance = {{nixSourceProvenance .Target "binaryNativeCode"}};
+    platforms = builtins.attrNames assets;
 {{if eq (len .Target.BinaryNames) 1}}    mainProgram = {{nixQuote (index .Target.BinaryNames 0)}};
 {{end}}  };
 }
