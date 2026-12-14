@@ -133,3 +133,7 @@ modules:
 ~~~
 
 The final manifest is self-contained; the receiver need not fetch additional repository files. Native build and installation tests are still required.
+
+## Template and generated-output licensing
+
+The original built-in packaging templates and repository scaffolds under `defaults/`, including their copyrightable portions in previously and newly generated output, are available under the [MIT licence](https://github.com/arran4/pull-packager/blob/main/defaults/LICENSE). Pull Packager's Go implementation remains AGPL-3.0-only. This permission does not relicense third-party material, user-supplied templates, or packaged applications; preserve applicable notices and the actual application's licence metadata.
