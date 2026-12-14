@@ -303,3 +303,7 @@ Give users a searchable website with package/version pages and installation inst
 [Documentation](https://arran4.github.io/pull-packager/) · [Report issues or request features](https://github.com/arran4/pull-packager/issues) · [Source and templates](https://github.com/arran4/pull-packager/tree/main/defaults)
 
 AGPL-3.0-only. Early 0.x releases may change interfaces; pin matching Action and executable versions when exact reproducibility is required.
+
+### Nix broken-package overrides
+
+Nix recipes normally omit `meta.broken`. To explicitly mark a known broken package, set `"nix-broken": true` in its Nix target configuration in `.pull-packaging.txtar`. For a known failure on only one supported system, set `"nix-broken-platforms": ["aarch64-linux"]` instead. These options are mutually exclusive; unsupported or repeated systems are rejected. These settings do not repair a failed build and must not be used to automatically accept failed updates. Leave them unset for normal packages.

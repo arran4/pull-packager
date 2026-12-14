@@ -23,6 +23,14 @@ scoop bucket add [[%.Bucket%]] https://github.com/[[%.Repository%]]
 ~~~
 
 Browse [manifests](bucket/) and install with `scoop install [[%.Bucket%]]/<package>`. Run `scoop update` and `scoop update <package>` to update, `scoop uninstall <package>` to remove, and `scoop bucket rm [[%.Bucket%]]` to remove the bucket. See [Scoop documentation](https://github.com/ScoopInstaller/Scoop/wiki).
+[[%else if eq .Target "ebuild"%]]On Gentoo, install `app-eselect/eselect-repository` if needed and register the overlay:
+
+~~~sh
+sudo eselect repository add [[%.Bucket%]] git https://github.com/[[%.Repository%]].git
+sudo emerge --sync [[%.Bucket%]]
+~~~
+
+Review available ebuilds and follow normal Portage package keyword and license policy. The receiver uses G2 lint on changed packages; native Portage build/install validation is a separate step for maintainers. The overlay is not a binary package host. Publication is staged or uses review PRs only.
 [[%else if eq .Target "nix"%]]Install [Nix](https://nixos.org/download/) and Git.
 
 ~~~sh

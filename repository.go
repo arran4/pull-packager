@@ -24,6 +24,7 @@ type RepositoryTemplate struct {
 }
 
 var repositoryTemplates = map[string]RepositoryTemplate{
+	"ebuild":     {Title: "Gentoo overlay", Layout: ".", Runner: "ubuntu-latest"},
 	"homebrew":   {Title: "Homebrew tap", Layout: "Casks", Runner: "macos-latest", CatalogueAction: "arran4/homebrew-site-action@latest"},
 	"scoop":      {Title: "Scoop bucket", Layout: "bucket", Runner: "windows-latest", CatalogueAction: "arran4/scoop-site-action@latest"},
 	"arch":       {Title: "Arch package recipes", Layout: "packages", Runner: "ubuntu-latest", CatalogueAction: "arran4/arch-site-action@latest"},
@@ -60,6 +61,9 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	default:
 		return nil, fmt.Errorf("invalid publication mode")
 	}
+	if data.Target == "ebuild" && data.Publication != "stage" && data.Publication != "create-pr" {
+		return nil, fmt.Errorf("Gentoo requires stage or create-pr publication")
+	}
 	if data.Target == "flatpak" && data.Publication != "stage" && data.Publication != "create-pr" {
 		return nil, fmt.Errorf("Flatpak requires stage or create-pr publication")
 	}
@@ -76,6 +80,14 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	if data.Target == "homebrew" {
 		files["Formula/.gitkeep"] = nil
 	}
+	if data.Target == "ebuild" {
+		if !regexp.MustCompile("^[A-Za-z0-9_-]+$").MatchString(data.Bucket) {
+			return nil, fmt.Errorf("Gentoo overlay repository name must use letters, numbers, underscores or hyphens")
+		}
+		delete(files, ".gitkeep")
+		files["profiles/repo_name"] = []byte(data.Bucket + "\n")
+		files["metadata/layout.conf"] = []byte("masters = gentoo\nthin-manifests = true\nmanifest-hashes = BLAKE2B SHA512\nmanifest-required-hashes = BLAKE2B SHA512\n")
+	}
 	names := map[string]string{
 		"readme.tmpl": "README.md",
 		"config.tmpl": ".pull-packaging.txtar",
@@ -85,6 +97,12 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 	if data.Target == "nix" {
 		names["nix-root.tmpl"] = "default.nix"
 		names["nix-verify.tmpl"] = names["verify.tmpl"]
+		delete(names, "verify.tmpl")
+	}
+	if data.Target == "ebuild" {
+		names["gentoo-pull.tmpl"] = names["pull.tmpl"]
+		delete(names, "pull.tmpl")
+		names["gentoo-verify.tmpl"] = names["verify.tmpl"]
 		delete(names, "verify.tmpl")
 	}
 	if data.Target == "flatpak" {

@@ -1,0 +1,78 @@
+name: Pull Gentoo packages
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pull.yml', '.github/workflows/verify.yml', '.pull-packaging.txtar', 'metadata/**', 'profiles/**']
+  schedule:
+    - cron: [[%quote .Schedule%]]
+permissions:
+  contents: read
+concurrency:
+  group: pull-packager-gentoo-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+jobs:
+  pull:
+    if: ${{ !github.event.repository.private && (github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.inspect.outputs.base }}
+      changed: ${{ steps.inspect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: arran4/pull-packager@[[%.Version%]]
+        with:
+          mode: pull
+          target: ebuild
+[[%if ne .Version "latest"%]]          version: [[%.Version%]]
+[[%end%]]          publish-mode: stage
+      - id: inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          changed=false
+          if [[ -d candidate && -n "$(find candidate -type f -print -quit)" ]]; then
+            changed=true
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.inspect.outputs.changed == 'true'
+        with:
+          name: gentoo-candidate
+          path: candidate/
+          if-no-files-found: error
+  verify:
+    needs: pull
+    if: needs.pull.outputs.changed == 'true'
+    uses: ./.github/workflows/verify.yml
+    with:
+      candidate: true
+      base: ${{ needs.pull.outputs.base }}
+[[%if eq .Publication "create-pr"%]]  publish:
+    needs: [pull, verify]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.verify.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.pull.outputs.base }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - uses: arran4/pull-packager@[[%.Version%]]
+        with:
+          mode: publish
+          target: ebuild
+[[%if ne .Version "latest"%]]          version: [[%.Version%]]
+[[%end%]]          publish-mode: create-pr
+          output: ${{ runner.temp }}/gentoo-candidate
+          verified-base: ${{ needs.pull.outputs.base }}
+          verification-result: ${{ needs.verify.result }}
+[[%end%]]

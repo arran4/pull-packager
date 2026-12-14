@@ -1,0 +1,50 @@
+name: Verify Gentoo packages
+on:
+  workflow_call:
+    inputs:
+      candidate:
+        type: boolean
+        default: false
+      base:
+        type: string
+        default: ''
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['**/*.ebuild', '**/Manifest', '**/metadata.xml', 'metadata/**', 'profiles/**', 'eclass/**', 'licenses/**', '.github/workflows/verify.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.base || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.candidate
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - uses: arran4/g2-action@v1
+        with:
+          mode: install
+      - name: Lint candidate or pull request
+        shell: bash
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$CANDIDATE" == true ]]; then
+            cp -a "$RUNNER_TEMP/gentoo-candidate/." .
+            g2 lint changed --format github-actions --fail-severity error --base HEAD .
+          elif [[ -n "$PR_BASE" ]] && ! git diff --quiet "$PR_BASE" HEAD -- profiles metadata eclass licenses .github/workflows/verify.yml; then
+            g2 lint --format github-actions --fail-severity error .
+          elif [[ -n "$PR_BASE" ]]; then
+            g2 lint changed --format github-actions --fail-severity error --base "$PR_BASE" .
+          else
+            g2 lint --format github-actions --fail-severity error .
+          fi
