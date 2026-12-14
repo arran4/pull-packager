@@ -96,6 +96,8 @@ type Target struct {
 	ArchiveID           string             `json:"archive-id,omitempty"`
 	FlatpakAssets       map[string]string  `json:"flatpak-assets,omitempty"`
 	PlatformAssets      map[string]string  `json:"platform-assets,omitempty"`
+	NixBroken           bool               `json:"nix-broken,omitempty"`
+	NixBrokenPlatforms  []string           `json:"nix-broken-platforms,omitempty"`
 	Bundle              *ApplicationBundle `json:"bundle,omitempty"`
 }
 type TemplateData struct {
@@ -306,7 +308,7 @@ func renderWithFiles(text string, d TemplateData, files map[string][]byte) ([]by
 		}
 		raw, err := render(string(b), d)
 		return string(raw), err
-	}, "nuspec": nuspecXML, "nixQuote": nixQuote, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
+	}, "nuspec": nuspecXML, "nixQuote": nixQuote, "nixBroken": nixBroken, "rubyClass": rubyClass, "join": strings.Join, "shellQuote": func(v string) string {
 		return "\u0027" + strings.ReplaceAll(v, "\u0027", "\u0027\"\u0027\"\u0027") + "\u0027"
 	}, "xml": func(v string) (string, error) {
 		var b bytes.Buffer
@@ -600,6 +602,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 					}
 				}
 				a.OS, a.Arch = "linux", arch
+			}
+			if target == "nix" && cfg.Type == "binary" && a.Arch != "intel" && a.Arch != "arm" {
+				return fmt.Errorf("unsupported Nix architecture %q", a.Arch)
 			}
 			if cfg.Type == "binary" && target != "flatpak" {
 				valid := (target == "cask" || target == "homebrew") && (a.OS == "macos" || a.OS == "linux") || (target == "scoop" || target == "winget" || target == "chocolatey") && a.OS == "windows" || (target == "arch" || target == "nix") && a.OS == "linux"

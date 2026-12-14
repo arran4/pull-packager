@@ -26,7 +26,8 @@ in stdenv.mkDerivation {
     runHook postInstall
   '';
   meta = {
-{{if .Description}}    description = {{nixQuote .Description}};
+{{with nixBroken .Target .Assets "stdenv.hostPlatform.system"}}    broken = {{.}};
+{{end}}{{if .Description}}    description = {{nixQuote .Description}};
 {{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
 {{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
 {{end}}    platforms = builtins.attrNames assets;
@@ -58,7 +59,8 @@ in stdenvNoCC.mkDerivation {
 {{end}}
 {{end}}  '';
   meta = {
-{{if .Description}}    description = {{nixQuote .Description}};
+{{with nixBroken .Target .Assets "stdenvNoCC.hostPlatform.system"}}    broken = {{.}};
+{{end}}{{if .Description}}    description = {{nixQuote .Description}};
 {{end}}{{if .Homepage}}    homepage = {{nixQuote .Homepage}};
 {{end}}{{if .License}}    license = lib.getLicenseFromSpdxIdOr {{nixQuote .License}} (throw "Unknown SPDX license; provide an explicit Nix license override");
 {{end}}    platforms = builtins.attrNames assets;
