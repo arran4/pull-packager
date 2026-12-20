@@ -13,7 +13,8 @@ for version in 1 2; do
     cp LICENSE "$dir/LICENSE"
     checksum=$(sha256sum "$dir/LICENSE" | cut -d' ' -f1)
     cat > "$dir/PKGBUILD" <<EOF
-pkgname=pull-packager-arch-ci-fixture
+pkgbase=pull-packager-arch-ci-fixture
+pkgname=(pull-packager-arch-ci-fixture pull-packager-arch-ci-fixture-data)
 pkgver=$version
 pkgrel=1
 pkgdesc='Native repository verification fixture'
@@ -23,15 +24,28 @@ license=('AGPL-3.0-only')
 depends=('bash')
 source=('LICENSE')
 sha256sums=('$checksum')
-package() {
+package_pull-packager-arch-ci-fixture() {
+    depends=(bash "pull-packager-arch-ci-fixture-data=\$pkgver-\$pkgrel")
     install -Dm644 "\$srcdir/LICENSE" "\$pkgdir/usr/share/licenses/\$pkgname/LICENSE"
     install -d "\$pkgdir/usr/bin"
     printf '%s\n' '#!/bin/bash' 'echo $version' > "\$pkgdir/usr/bin/\$pkgname"
     chmod 755 "\$pkgdir/usr/bin/\$pkgname"
 }
+package_pull-packager-arch-ci-fixture-data() {
+    depends=()
+    install -Dm644 "\$srcdir/LICENSE" "\$pkgdir/usr/share/licenses/\$pkgname/LICENSE"
+    install -Dm644 "\$srcdir/LICENSE" "\$pkgdir/usr/share/\$pkgname/fixture.txt"
+}
 EOF
     bash "$script" build "$root/recipes-$version" "$root/built-$version"
 done
+cp -a "$root/recipes-1" "$root/stale-recipes"
+cp -- "$root/built-1/"*.pkg.tar.zst "$root/stale-recipes/fixture/"
+if bash "$script" build "$root/stale-recipes" "$root/stale-output" > "$root/stale.log" 2>&1; then
+    echo "Stale recipe archives were accepted" >&2
+    exit 1
+fi
+grep -F "Stale package archives in recipe directory" "$root/stale.log"
 bash "$script" index "$root/built-1" "$root/unsigned" fixture
 bash "$script" verify "$root/unsigned" fixture unsigned
 if ARCH_SIGNING_MODE=required bash "$script" index "$root/built-1" "$root/missing-key" fixture; then

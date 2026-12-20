@@ -16,88 +16,213 @@ check_name() {
 }
 
 select_recipes() {
-    local output=$1 candidate=$2 base=$3 file name dir all=false
+    local output=$1 candidate=$2 base=$3 file name dir rc
+    local count=0 deleted=0 full=false
     new_dir "$output"
-    if [[ "$candidate" == true ]]; then
-        for dir in candidate/packages/*/; do
-            [[ -f "$dir/PKGBUILD" ]] || continue
-            name=$(basename "$dir")
-            if ! diff -qr "$dir" "packages/$name" >/dev/null 2>&1; then
+    case "$candidate" in
+        true)
+            [[ -d candidate/packages ]] || fail "Candidate artifact has no packages directory"
+            # Candidates are sparse overlays, not full snapshots; absence is not a deletion.
+            for dir in candidate/packages/*; do
+                [[ -d "$dir" && ! -L "$dir" && -f "$dir/PKGBUILD" && ! -L "$dir/PKGBUILD" ]] ||
+                    fail "Candidate does not contain a regular recipe: $dir"
+                name=${dir##*/}
+                if [[ -d "packages/$name" ]]; then
+                    rc=0
+                    diff -qr --no-dereference -- "$dir" "packages/$name" >/dev/null || rc=$?
+                    [[ "$rc" != 0 ]] || continue
+                    [[ "$rc" == 1 ]] || fail "Cannot compare candidate recipe: $name"
+                fi
                 cp -a -- "$dir" "$output/$name"
-            fi
-        done
-    elif [[ -n "$base" ]]; then
-        git cat-file -e "$base^{commit}"
-        local changes
-        changes=$(mktemp)
-        git diff --name-only -z "$base" HEAD > "$changes"
-        while IFS= read -r -d '' file; do
-            case "$file" in
-                packages/*/*)
+                printf 'Selected recipe: %s\n' "$name"
+                count=$((count + 1))
+            done
+            (( count )) || fail "Candidate was marked changed but selected no recipes"
+            ;;
+        false)
+            if [[ -n "$base" ]]; then
+                git cat-file -e "$base^{commit}" || fail "Cannot resolve PR base: $base"
+                local changes
+                local -A seen=()
+                changes=$(mktemp)
+                git diff --name-only --no-renames -z "$base" HEAD -- packages/ > "$changes" ||
+                    { rm -- "$changes"; fail "Cannot enumerate recipe changes"; }
+                while IFS= read -r -d '' file; do
                     name=${file#packages/}
+                    [[ "$name" == */* ]] || continue
                     name=${name%%/*}
-                    if [[ -f "packages/$name/PKGBUILD" && ! -d "$output/$name" ]]; then
-                        cp -a -- "packages/$name" "$output/$name"
+                    [[ ! -v 'seen[$name]' ]] || continue
+                    seen[$name]=1
+                    dir="packages/$name"
+                    if [[ -f "$dir/PKGBUILD" && ! -L "$dir" && ! -L "$dir/PKGBUILD" ]]; then
+                        cp -a -- "$dir" "$output/$name"
+                        printf 'Selected recipe: %s\n' "$name"
+                        count=$((count + 1))
+                    elif [[ ! -e "$dir/PKGBUILD" && ! -L "$dir/PKGBUILD" ]] &&
+                         git cat-file -e "$base:$dir/PKGBUILD" 2>/dev/null; then
+                        printf 'Deleted recipe (no artifact to build): %s\n' "$name"
+                        deleted=$((deleted + 1))
+                    else
+                        rm -- "$changes"
+                        fail "Changed package directory has no regular recipe: $name"
                     fi
-                    ;;
-                *) all=true ;;
-            esac
-        done < "$changes"
-        rm -- "$changes"
-        if [[ "$all" == true ]]; then cp -a -- packages/. "$output/"; fi
+                done < "$changes"
+                rm -- "$changes"
+                rc=0
+                git diff --quiet "$base" HEAD -- scripts/arch-repository.sh .github/workflows/verify.yml \
+                    .github/workflows/arch-repository.yml || rc=$?
+                case "$rc" in
+                    0) ;;
+                    1) full=true; printf 'Shared Arch verifier changed; checking every current recipe.\n' ;;
+                    *) fail "Cannot detect shared Arch verifier changes" ;;
+                esac
+            else
+                full=true
+            fi
+            if [[ "$full" == true ]]; then
+                [[ -d packages ]] || fail "No packages directory for full verification"
+                for dir in packages/*/PKGBUILD; do
+                    [[ -f "$dir" && ! -L "$dir" && ! -L "${dir%/*}" ]] ||
+                        fail "Not a regular recipe: $dir"
+                    dir=${dir%/*}
+                    name=${dir##*/}
+                    [[ ! -e "$output/$name" ]] || continue
+                    cp -a -- "$dir" "$output/$name"
+                    printf 'Selected recipe (full verification): %s\n' "$name"
+                    count=$((count + 1))
+                done
+                (( count )) || fail "Full verification selected no recipes"
+            fi
+            ;;
+        *) fail "Invalid candidate flag: $candidate" ;;
+    esac
+    if (( count == 0 )); then
+        printf 'No Arch recipes to build (%s deletion(s)); unchanged packages were not rebuilt.\n' "$deleted"
     else
-        cp -a -- packages/. "$output/"
+        printf 'Arch recipe selection: %s build(s), %s deletion(s).\n' "$count" "$deleted"
     fi
 }
 
 build_packages() {
-    local recipes output
-    recipes=$(realpath "$1")
+    local recipes output dir name scratch package filename
+    local -a packages
+    recipes=$(realpath -e "$1")
+    [[ -d "$recipes" ]] || fail "Missing Arch recipe directory: $1"
     new_dir "$2"
     output=$(realpath "$2")
-    # The only writable host mount is the package output. No secrets or
-    # checkout credentials are passed to package build/install code.
-    docker run --rm -v "$recipes:/recipes:ro" -v "$output:/out" "$image" bash -euo pipefail -c '
-        shopt -s nullglob
-        recipes=(/recipes/*/PKGBUILD)
-        (( ${#recipes[@]} )) || exit 0
-        pacman -Syu --noconfirm --needed sudo namcap
-        useradd -m builder
-        install -d -m 0750 /etc/sudoers.d
-        echo "builder ALL=(root) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/90-package-builder
-        chmod 0440 /etc/sudoers.d/90-package-builder
-        visudo -cf /etc/sudoers.d/90-package-builder
-        lint() {
-            local log
-            log=$(mktemp)
-            namcap "$@" 2>&1 | tee "$log"
-            if grep -Eq "(^|[[:space:]])E:" "$log"; then
-                echo "namcap reported packaging errors" >&2
-                exit 1
-            fi
-            rm -- "$log"
-        }
-        for recipe in "${recipes[@]}"; do
+    local -a selected=("$recipes"/*/PKGBUILD)
+    if (( ${#selected[@]} == 0 )); then
+        printf 'No selected Arch recipes; skipping build and runtime install.\n'
+        return
+    fi
+    scratch=$(mktemp -d)
+    # shellcheck disable=SC2064
+    trap "rm -rf -- $(printf '%q' "$scratch")" EXIT
+    for dir in "${selected[@]}"; do
+        [[ -f "$dir" && ! -L "$dir" && ! -L "${dir%/*}" ]] ||
+            fail "Not a regular recipe: $dir"
+        dir=${dir%/*}
+        name=${dir##*/}
+        mkdir -- "$scratch/$name"
+        printf 'Building Arch recipe: %s\n' "$name"
+        # Each build has a fresh toolchain and package DB. Only this recipe and
+        # its initially empty output directory are mounted; no credentials.
+        docker run --rm -v "$dir:/recipe:ro" -v "$scratch/$name:/out" "$image" bash -euo pipefail -c '
+            shopt -s nullglob
+            export LC_ALL=C
+            pacman -Syu --noconfirm --needed sudo namcap
+            useradd -m builder
+            install -d -m 0750 /etc/sudoers.d
+            echo "builder ALL=(root) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/90-package-builder
+            chmod 0440 /etc/sudoers.d/90-package-builder
+            visudo -cf /etc/sudoers.d/90-package-builder
+            lint() {
+                local log
+                log=$(mktemp)
+                namcap "$@" 2>&1 | tee "$log"
+                if grep -Eq "(^|[[:space:]])E:" "$log"; then
+                    echo "namcap reported packaging errors" >&2
+                    exit 1
+                fi
+                rm -- "$log"
+            }
             work=$(mktemp -d)
-            cp -a "$(dirname "$recipe")/." "$work/"
+            cp -a /recipe/. "$work/"
+            install -d -o builder -g builder /tmp/built
             chown -R builder:builder "$work"
             cd "$work"
             lint PKGBUILD
             runuser -u builder -- makepkg --printsrcinfo > /tmp/arch-srcinfo
             if [[ -f .SRCINFO ]]; then diff -u .SRCINFO /tmp/arch-srcinfo; fi
-            runuser -u builder -- makepkg --syncdeps --noconfirm
-            packages=(*.pkg.tar.zst)
-            (( ${#packages[@]} )) || exit 1
-            lint "${packages[@]}"
-            pacman -U --noconfirm --needed "${packages[@]}"
-            for package in "${packages[@]}"; do
-                [[ -f "$package" && ! -L "$package" && ! -e "/out/$package" ]] || exit 1
-                install -m 0644 -- "$package" "/out/$package"
+            if grep -Eq "^[[:space:]]*[[:alnum:]_]+sums(_[[:alnum:]_]+)? = SKIP$" /tmp/arch-srcinfo; then
+                echo "Source checksum SKIP declared; makepkg will still check configured signatures." >&2
+            fi
+            stale=(*.pkg.tar.zst)
+            (( ${#stale[@]} == 0 )) || { echo "Stale package archives in recipe directory: ${stale[*]}" >&2; exit 1; }
+            # Force rebuilding even if the recipe directory contains old archives.
+            export PKGDEST=/tmp/built
+            runuser -u builder -- makepkg --syncdeps --noconfirm --force
+            # Ask after the build: VCS pkgver() may have updated PKGBUILD.
+            runuser -u builder -- makepkg --packagelist > /tmp/arch-packagelist
+            declare -A expected=()
+            expected_count=0
+            while IFS= read -r file; do
+                [[ "$file" == /tmp/built/*.pkg.tar.zst && -f "$file" && ! -L "$file" && ! -v "expected[$file]" ]] ||
+                    { echo "Missing, unexpected or duplicate makepkg archive: $file" >&2; exit 1; }
+                expected[$file]=1
+                expected_count=$((expected_count + 1))
+            done < /tmp/arch-packagelist
+            got=(/tmp/built/*)
+            (( expected_count > 0 && expected_count == ${#got[@]} )) ||
+                { echo "Produced archives do not match makepkg --packagelist" >&2; exit 1; }
+            for file in "${got[@]}"; do
+                [[ -v "expected[$file]" ]] || { echo "Unexpected build output: $file" >&2; exit 1; }
             done
-            cd /
-            rm -rf -- "$work"
+            lint "${got[@]}"
+            install -m 0644 -- "${got[@]}" /out/
+        ' || fail "Arch build or archive verification failed: $name"
+
+        printf 'Installing Arch recipe in fresh runtime: %s\n' "$name"
+        docker run --rm -v "$scratch/$name:/input:ro" archlinux:base bash -euo pipefail -c '
+            shopt -s nullglob
+            export LC_ALL=C
+            packages=(/input/*.pkg.tar.zst)
+            (( ${#packages[@]} )) || { echo "No package archives" >&2; exit 1; }
+            declare -A versions=()
+            for file in "${packages[@]}"; do
+                [[ -f "$file" && ! -L "$file" ]] ||
+                    { echo "Not a regular package archive: $file" >&2; exit 1; }
+                info=$(bsdtar -xOf "$file" .PKGINFO)
+                pkg=$(sed -n "s/^pkgname = //p" <<< "$info")
+                version=$(sed -n "s/^pkgver = //p" <<< "$info")
+                arch=$(sed -n "s/^arch = //p" <<< "$info")
+                # makepkg omits the epoch from filenames but pacman retains it.
+                [[ "$pkg" =~ ^[a-zA-Z0-9][a-zA-Z0-9@._+-]*$ &&
+                   "$version" =~ ^([0-9]+:)?[^[:space:]:-]+-[0-9]+([.][0-9]+)?$ &&
+                   ( "$arch" == any || "$arch" == "$(uname -m)" ) &&
+                   "${file##*/}" == "$pkg-${version#*:}-$arch.pkg.tar.zst" &&
+                   ! -v "versions[$pkg]" ]] ||
+                    { echo "Invalid or duplicate package metadata: $file" >&2; exit 1; }
+                versions[$pkg]=$version
+            done
+            pacman -Syu --noconfirm
+            # One operation for all outputs so split siblings can satisfy each
+            # other. Do not use --needed: it could skip the actual candidate.
+            pacman -U --noconfirm "${packages[@]}"
+            for pkg in "${!versions[@]}"; do
+                [[ "$(pacman -Q "$pkg")" == "$pkg ${versions[$pkg]}" ]] ||
+                    { echo "Installed package identity/version mismatch: $pkg" >&2; exit 1; }
+                pacman -Qk "$pkg"
+            done
+        ' || fail "Arch runtime installation or file verification failed: $name"
+
+        packages=("$scratch/$name"/*.pkg.tar.zst)
+        for package in "${packages[@]}"; do
+            filename=${package##*/}
+            [[ ! -e "$output/$filename" ]] || fail "Duplicate native package output from $name: $filename"
+            install -m 0644 -- "$package" "$output/$filename"
         done
-    '
+    done
 }
 
 index_packages() {

@@ -9,7 +9,7 @@ on:
 [[%if ne .Target "arch"%]]  push:
     paths: ['[[%.Layout%]]/**', 'Formula/**', '.github/workflows/verify.yml']
 [[%end%]]  pull_request:
-    paths: ['[[%.Layout%]]/**', 'Formula/**', '.github/workflows/verify.yml'[[%if eq .Target "arch"%]], 'scripts/arch-repository.sh'[[%end%]]]
+    paths: ['[[%.Layout%]]/**', 'Formula/**', '.github/workflows/verify.yml'[[%if eq .Target "arch"%]], 'scripts/arch-repository.sh', '.github/workflows/arch-repository.yml'[[%end%]]]
 permissions:
   contents: read
 jobs:
@@ -35,8 +35,13 @@ jobs:
         env:
           CANDIDATE: ${{ inputs.candidate }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          if [[ "$CANDIDATE" != true && "$EVENT_NAME" == pull_request && -z "$BASE_SHA" ]]; then
+            echo "Missing pull request base SHA" >&2
+            exit 1
+          fi
           bash scripts/arch-repository.sh select "$RUNNER_TEMP/arch-recipes" "$CANDIDATE" "$BASE_SHA"
           echo "PACKAGE_ROOT=$RUNNER_TEMP/arch-recipes" >> "$GITHUB_ENV"
 [[%else%]]      - name: Select package tree

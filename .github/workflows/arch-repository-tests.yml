@@ -7,6 +7,7 @@ on:
       - 'defaults/repository/arch-repository.tmpl'
       - 'defaults/repository/verify.tmpl'
       - 'tests/arch-repository.sh'
+      - 'tests/arch-selection.sh'
       - 'repository.go'
       - '.github/workflows/arch-repository-tests.yml'
 permissions:
@@ -18,5 +19,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify Arch recipe selection
+        run: bash tests/arch-selection.sh
       - name: Build, sign and verify native repositories
         run: bash tests/arch-repository.sh
