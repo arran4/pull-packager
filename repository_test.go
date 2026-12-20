@@ -280,7 +280,7 @@ func TestArchRepositoryHydration(t *testing.T) {
 	verify := string(files[".github/workflows/verify.yml"])
 	workflow := string(files[".github/workflows/arch-repository.yml"])
 	script := string(files["scripts/arch-repository.sh"])
-	for _, want := range []string{"pull_request:", "BASE_SHA:", "scripts/arch-repository.sh select", "scripts/arch-repository.sh build"} {
+	for _, want := range []string{"pull_request:", "BASE_SHA:", "CANDIDATE=${CANDIDATE:-false}", "scripts/arch-repository.sh select", "scripts/arch-repository.sh build"} {
 		if !strings.Contains(verify, want) {
 			t.Errorf("missing verification setting %q", want)
 		}

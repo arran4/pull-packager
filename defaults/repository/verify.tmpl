@@ -38,6 +38,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          # Direct PR and manual events do not have workflow_call inputs.
+          CANDIDATE=${CANDIDATE:-false}
           if [[ "$CANDIDATE" != true && "$EVENT_NAME" == pull_request && -z "$BASE_SHA" ]]; then
             echo "Missing pull request base SHA" >&2
             exit 1
