@@ -164,11 +164,32 @@ build_packages() {
             runuser -u builder -- makepkg --syncdeps --noconfirm --force
             # Ask after the build: VCS pkgver() may have updated PKGBUILD.
             runuser -u builder -- makepkg --packagelist > /tmp/arch-packagelist
-            declare -A expected=()
+            runuser -u builder -- makepkg --printsrcinfo > /tmp/arch-built-srcinfo
+            pkgbase=$(sed -n "s/^pkgbase = //p" /tmp/arch-built-srcinfo)
+            pkgver=$(sed -n "s/^[[:space:]]*pkgver = //p" /tmp/arch-built-srcinfo)
+            pkgrel=$(sed -n "s/^[[:space:]]*pkgrel = //p" /tmp/arch-built-srcinfo)
+            [[ -n "$pkgbase" && -n "$pkgver" && -n "$pkgrel" ]] ||
+                { echo "Missing package base or version in built source metadata" >&2; exit 1; }
+            debug_is_declared=false
+            while IFS= read -r pkg; do
+                if [[ "$pkg" == "$pkgbase-debug" ]]; then debug_is_declared=true; fi
+            done < <(sed -n "s/^pkgname = //p" /tmp/arch-built-srcinfo)
+            debug_prefix="/tmp/built/$pkgbase-debug-$pkgver-$pkgrel-"
+            declare -A expected=() seen_archive=()
             expected_count=0
             while IFS= read -r file; do
-                [[ "$file" == /tmp/built/*.pkg.tar.zst && -f "$file" && ! -L "$file" && ! -v "expected[$file]" ]] ||
-                    { echo "Missing, unexpected or duplicate makepkg archive: $file" >&2; exit 1; }
+                [[ "$file" == /tmp/built/*.pkg.tar.zst && ! -L "$file" && ! -v "seen_archive[$file]" ]] ||
+                    { echo "Unexpected, symlinked or duplicate makepkg archive: $file" >&2; exit 1; }
+                seen_archive[$file]=1
+                # makepkg predicts the generated debug package when debug and
+                # strip are on, but does not build it if there are no symbols.
+                if [[ ! -e "$file" && "$debug_is_declared" == false &&
+                      ( "$file" == "${debug_prefix}any.pkg.tar.zst" ||
+                        "$file" == "${debug_prefix}$(uname -m).pkg.tar.zst" ) ]]; then
+                    printf "No generated debug archive (no packaged symbols): %s\n" "$file"
+                    continue
+                fi
+                [[ -f "$file" ]] || { echo "Missing makepkg archive: $file" >&2; exit 1; }
                 expected[$file]=1
                 expected_count=$((expected_count + 1))
             done < /tmp/arch-packagelist

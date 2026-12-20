@@ -38,6 +38,11 @@ package_pull-packager-arch-ci-fixture-data() {
 }
 EOF
     bash "$script" build "$root/recipes-$version" "$root/built-$version"
+    # The architecture-independent split can predict a debug artifact in
+    # makepkg --packagelist, but neither package contains detached symbols.
+    test -f "$root/built-$version/pull-packager-arch-ci-fixture-$version-1-any.pkg.tar.zst"
+    test -f "$root/built-$version/pull-packager-arch-ci-fixture-data-$version-1-any.pkg.tar.zst"
+    test ! -e "$root/built-$version/pull-packager-arch-ci-fixture-debug-$version-1-any.pkg.tar.zst"
 done
 cp -a "$root/recipes-1" "$root/stale-recipes"
 cp -- "$root/built-1/"*.pkg.tar.zst "$root/stale-recipes/fixture/"
