@@ -93,7 +93,7 @@ func applyTargetOverlays(c *Config, files map[string][]byte) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		if _, ok := recipes[t]; !ok && t != "ebuild" && t != "flatpak" {
+		if _, ok := recipes[t]; !ok && t != "ebuild" && t != "flatpak" && !(isSourceStarter(t) && kind == "source") {
 			return fmt.Errorf("%s: unknown target %q", name, t)
 		}
 		canonical := t + "-" + kind
