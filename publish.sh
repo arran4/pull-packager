@@ -82,6 +82,10 @@ else
     [[ "$safe_path" =~ ^[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*$ && "$safe_path" != .* && "$safe_path" != */.* ]]
     case "$TARGET:$p" in
       homebrew:Formula/*.rb|homebrew:Casks/*.rb|scoop:bucket/*.json|arch:packages/*/PKGBUILD|arch:packages/*/.SRCINFO|nix:packages/*/default.nix|winget:manifests/*.yaml|chocolatey:packages/*.nuspec|chocolatey:packages/*/tools/*.ps1|flatpak:aetherpak.yaml|flatpak:flatpak/apps/*.json|flatpak:manifests/*.json) ;;
+      arch:packages/*/upstream-license-*.txt)
+        [[ "$p" =~ ^packages/[A-Za-z0-9][A-Za-z0-9_.+-]*/upstream-license-[1-9][0-9]*\.txt$ ]] ||
+          { echo "Disallowed Arch license path: $p" >&2; exit 1; }
+        ;;
       *) echo "Disallowed package path: $p" >&2; exit 1 ;;
     esac
     check="$p"

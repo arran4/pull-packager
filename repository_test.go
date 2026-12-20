@@ -17,6 +17,7 @@ func TestHydrateRepository(t *testing.T) {
 		"arch":       "arran4/arch-site-action@latest",
 		"chocolatey": "arran4/chocolatey-site-action@latest",
 		"homebrew":   "arran4/homebrew-site-action@latest",
+		"nix":        "arran4/nix-site-action@latest",
 		"scoop":      "arran4/scoop-site-action@latest",
 		"winget":     "arran4/fork-winget-search@latest",
 	}
