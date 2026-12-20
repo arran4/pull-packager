@@ -365,6 +365,15 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 	if err != nil {
 		return fail(err)
 	}
+	if owner, _, err := gentooRecipeProvenance(data); err != nil || owner != "" {
+		return fail(fmt.Errorf("template must not declare reserved Pull Packager ebuild provenance"))
+	}
+	provenance := gentooProvenanceLine(repo, path.Dir(dest))
+	if first, rest, ok := strings.Cut(string(data), "\n"); ok && strings.HasPrefix(first, "# SPDX-License-Identifier:") {
+		data = []byte(first + "\n" + provenance + rest)
+	} else {
+		data = append([]byte(provenance), data...)
+	}
 	// The released G2 parser verifies the actual rendered shell syntax and
 	// identity. Manifest reconciliation is a receiver responsibility.
 	ebuild, err := g2.ParseEbuild(fstest.MapFS{filename: {Data: data}}, filename, g2.ParseFull)
