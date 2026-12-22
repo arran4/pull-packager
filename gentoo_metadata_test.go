@@ -47,7 +47,7 @@ func TestGentooFirstRegistrationMetadataConfiguredMaintainer(t *testing.T) {
 	}
 	defer root.Close()
 	base := fstest.MapFS{}
-	if err := stageNewGentooMetadata(base, root, pkg, repo, policy); err != nil {
+	if _, err := stageGentooMetadata(base, root, pkg, repo, policy); err != nil {
 		t.Fatal(err)
 	}
 	data, err := root.ReadFile(pkg + "/metadata.xml")
@@ -69,7 +69,7 @@ func TestGentooFirstRegistrationMetadataConfiguredMaintainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer another.Close()
-	if err := stageNewGentooMetadata(existing, another, pkg, repo, policy); err != nil {
+	if _, err := stageGentooMetadata(existing, another, pkg, repo, policy); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := another.Stat(pkg + "/metadata.xml"); !os.IsNotExist(err) {
@@ -77,5 +77,54 @@ func TestGentooFirstRegistrationMetadataConfiguredMaintainer(t *testing.T) {
 	}
 	if _, err := fs.Stat(base, pkg); !os.IsNotExist(err) {
 		t.Fatal("base mutated")
+	}
+}
+
+func TestGentooMetadataExplicitOverride(t *testing.T) {
+	const pkg = "app-misc/tool"
+	const repo = "example/tool"
+	const before = "<pkgmetadata><!-- human-edited --></pkgmetadata>"
+	const after = `<pkgmetadata><upstream><remote-id type="github">example/tool</remote-id></upstream></pkgmetadata>`
+	const config = "metadata/pull-packager/" + pkg + "/"
+	for _, tc := range []struct {
+		name, old, expectedBefore, after string
+		changes                          bool
+		wantErr                          string
+	}{
+		{"preserve by default", before, "", "", false, ""},
+		{"authorize exact replacement", before, before, after, true, ""},
+		{"protect subsequent human edit", before + "\n", before, after, false, "no longer matches"},
+		{"idempotent replay", after, before, after, false, ""},
+		{"first registration custom XML", "", "", after, true, ""},
+		{"producer conflict", before, before, strings.ReplaceAll(after, repo, "other/tool"), false, "conflicts"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := fstest.MapFS{}
+			if tc.old != "" {
+				base[pkg+"/metadata.xml"] = &fstest.MapFile{Data: []byte(tc.old)}
+			}
+			if tc.expectedBefore != "" {
+				base[config+"before.xml"] = &fstest.MapFile{Data: []byte(tc.expectedBefore)}
+			}
+			if tc.after != "" {
+				base[config+"after.xml"] = &fstest.MapFile{Data: []byte(tc.after)}
+			}
+			root, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			changed, err := stageGentooMetadata(base, root, pkg, repo, gentooMetadataPolicy{})
+			if (tc.wantErr == "" && err != nil) || (tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr))) || changed != tc.changes {
+				t.Fatalf("changed = %v, err = %v; want %v and %q", changed, err, tc.changes, tc.wantErr)
+			}
+			if !tc.changes {
+				assertNoReceiverFiles(t, root.FS())
+				return
+			}
+			if got := mustReadReceiverFile(t, root.FS(), pkg+"/metadata.xml"); got != tc.after {
+				t.Fatalf("metadata = %q", got)
+			}
+		})
 	}
 }

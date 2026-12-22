@@ -61,15 +61,89 @@ func parseGentooMetadataPolicy(config map[string][]byte) (gentooMetadataPolicy, 
 	return policy, nil
 }
 
-// stageNewGentooMetadata only fills the first-registration gap. It never
-// rewrites existing metadata, or guesses maintainers/USE descriptions for an
-// existing directory. The producer is the already verified release identity.
-func stageNewGentooMetadata(base fs.FS, snapshot *os.Root, pkg, repo string, policy gentooMetadataPolicy) error {
-	if _, err := fs.Lstat(base, pkg); err == nil {
-		return nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
+// stageGentooMetadata generates defaults for a new package. An explicit,
+// receiver-owned before/after pair can replace existing bytes exactly once.
+func stageGentooMetadata(base fs.FS, snapshot *os.Root, pkg, repo string, policy gentooMetadataPolicy) (bool, error) {
+	old, err := fs.ReadFile(base, path.Join(pkg, "metadata.xml"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
 	}
+	existing := err == nil
+	prefix := path.Join("metadata/pull-packager", pkg)
+	overridePath := path.Join(prefix, "after.xml")
+	for dir := prefix; dir != "."; dir = path.Dir(dir) {
+		info, err := fs.Lstat(base, dir)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+		if err == nil && !info.IsDir() {
+			return false, fmt.Errorf("invalid Gentoo metadata configuration directory %s", dir)
+		}
+	}
+	info, err := fs.Lstat(base, overridePath)
+	if err == nil {
+		if !info.Mode().IsRegular() {
+			return false, fmt.Errorf("invalid Gentoo metadata override %s", overridePath)
+		}
+		data, err := fs.ReadFile(base, overridePath)
+		if err != nil {
+			return false, err
+		}
+		if existing && bytes.Equal(old, data) {
+			return false, nil
+		}
+		if _, err := fs.Stat(base, pkg); err == nil {
+			beforePath := path.Join(prefix, "before.xml")
+			info, err := fs.Lstat(base, beforePath)
+			if !existing || err != nil || !info.Mode().IsRegular() {
+				return false, fmt.Errorf("Gentoo metadata override for %s needs an existing file and regular before.xml", pkg)
+			}
+			before, err := fs.ReadFile(base, beforePath)
+			if err != nil {
+				return false, err
+			}
+			if !bytes.Equal(old, before) {
+				return false, fmt.Errorf("Gentoo metadata override for %s no longer matches before.xml", pkg)
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+		md, err := g2.ParseMetadataBytes(data)
+		if err != nil {
+			return false, fmt.Errorf("Gentoo metadata override for %s: %w", pkg, err)
+		}
+		parsed, ok := md.(*g2.PkgMetadata)
+		matched := false
+		if ok && parsed.Upstream != nil {
+			for _, remote := range parsed.Upstream.RemoteID {
+				if strings.EqualFold(remote.Type, "github") {
+					if !strings.EqualFold(strings.TrimSpace(remote.Text), repo) {
+						return false, fmt.Errorf("Gentoo metadata override for %s conflicts with producer %s", pkg, repo)
+					}
+					matched = true
+				}
+			}
+		}
+		if !matched {
+			return false, fmt.Errorf("Gentoo metadata override for %s must declare producer %s", pkg, repo)
+		}
+		if err := snapshot.MkdirAll(pkg, 0755); err != nil {
+			return false, err
+		}
+		return true, snapshot.WriteFile(path.Join(pkg, "metadata.xml"), data, 0644)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	if _, err := fs.Lstat(base, pkg); err == nil {
+		return false, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	return true, writeGeneratedGentooMetadata(snapshot, pkg, repo, policy)
+}
+
+func writeGeneratedGentooMetadata(snapshot *os.Root, pkg, repo string, policy gentooMetadataPolicy) error {
 	if !repoPattern.MatchString(repo) {
 		return fmt.Errorf("invalid metadata producer identity")
 	}

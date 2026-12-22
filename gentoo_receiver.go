@@ -179,7 +179,8 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err := copyGentooPackage(base, snapshot, pkg); err != nil {
 		return err
 	}
-	if err := stageNewGentooMetadata(base, snapshot, pkg, candidate.repo, metadataPolicy); err != nil {
+	metadataChanged, err := stageGentooMetadata(base, snapshot, pkg, candidate.repo, metadataPolicy)
+	if err != nil {
 		return err
 	}
 	category, name, _ := strings.Cut(pkg, "/")
@@ -208,7 +209,7 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err != nil {
 		return err
 	}
-	if !manifestChanged && !slices.ContainsFunc(result.ApplyReport.Completed, func(m g2.MutationRecord) bool { return m.Kind != "manifest" }) {
+	if !metadataChanged && !manifestChanged && !slices.ContainsFunc(result.ApplyReport.Completed, func(m g2.MutationRecord) bool { return m.Kind != "manifest" }) {
 		return nil
 	}
 	if err := output.MkdirAll(category, 0755); err != nil {

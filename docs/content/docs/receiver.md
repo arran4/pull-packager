@@ -105,13 +105,22 @@ To declare the overlay's actual maintainers, use a receiver-level TXTAR member:
 ```
 
 Replace the example with the actual maintainer's chosen contact information.
-The setting applies to **new package directories only**. Existing metadata
-is copied unchanged for validation; neither missing metadata in an existing
-package nor existing maintainer details are automatically repaired. Local USE
-flag descriptions and other package-specific details still require explicit
-metadata and normal lint verification; they are not guessed.
+The maintainer setting supplies defaults only. Existing package metadata is
+preserved unless the receiving overlay explicitly provides replacement files.
+For package `app-misc/tool`, commit these files in the overlay:
+
+- `metadata/pull-packager/app-misc/tool/after.xml`: the complete desired
+  metadata, including the verified producer's GitHub remote ID. Use this to
+  set package-specific maintainers, USE descriptions, and other metadata
+  instead of the generated defaults. Pull Packager does not guess them.
+- `metadata/pull-packager/app-misc/tool/before.xml`: an exact copy of the
+  current package metadata, required only to replace an existing file.
+  Publication independently compares both files against the verified base.
+  A later human edit blocks the replacement until expressly re-authorized.
+
+A correct replacement is not staged again. For an existing package with no
+metadata file, add the first file in a normal overlay PR.
 
 With thick Manifests, the receiver includes the new metadata file's hash.
 The independently verified candidate must include a Manifest and an ebuild
-alongside the new metadata. Publication refuses modifications to an existing
-package's metadata.
+alongside the metadata. Publication rejects unauthorized replacements.

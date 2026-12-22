@@ -62,10 +62,21 @@ if [[ "$TARGET" == ebuild ]]; then
     done
     if [[ -f "$p" ]] && cmp -s -- "$source" "$p"; then continue; fi
     if [[ "$filename" == metadata.xml ]]; then
-      # Only first registration can introduce metadata. Existing overlay
-      # metadata is human maintained; even a missing file is not ours to add.
-      [[ ! -e "${p%/*}" ]] ||
-        { echo "Disallowed Gentoo metadata change: $p" >&2; exit 1; }
+      # Existing metadata is human-owned unless the verified base explicitly
+      # authorizes this exact before/after pair for the package.
+      if [[ -e "${p%/*}" ]]; then
+        policy="metadata/pull-packager/${p%/*}"
+        for member in before after; do
+          entry="$policy/$member.xml"
+          mode="$(git ls-tree "$VERIFIED_BASE" -- "$entry")"
+          [[ "$mode" == 100644\ blob\ * || "$mode" == 100755\ blob\ * ]] ||
+            { echo "Disallowed Gentoo metadata change: $p" >&2; exit 1; }
+        done
+        [[ -f "$p" ]] &&
+          git show "$VERIFIED_BASE:$policy/before.xml" | cmp -s -- "$p" - &&
+          git show "$VERIFIED_BASE:$policy/after.xml" | cmp -s -- "$source" - ||
+          { echo "Disallowed Gentoo metadata change: $p" >&2; exit 1; }
+      fi
       [[ -f "$candidate/${p%/*}/Manifest" ]] ||
         { echo "Gentoo metadata requires a staged Manifest: $p" >&2; exit 1; }
       compgen -G "$candidate/${p%/*}/$package-*.ebuild" >/dev/null ||
