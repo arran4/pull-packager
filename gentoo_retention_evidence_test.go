@@ -14,9 +14,9 @@ func TestGentooRetirementEvidence(t *testing.T) {
 	incoming := []byte(gentooProvenanceLine(producer, pkg) + gentooRetentionPrefix + " v1 1 keep_latest\nEAPI=8\n")
 	cache := []byte("IUSE=\n")
 	for _, tc := range []struct {
-		name string
+		name   string
 		change func(fstest.MapFS, fstest.MapFS, *gentooRetirementEvidence)
-		fail bool
+		fail   bool
 	}{
 		{"valid exact evidence", nil, false},
 		{"no cache", func(base, _ fstest.MapFS, e *gentooRetirementEvidence) {
@@ -63,18 +63,18 @@ func TestGentooRetirementEvidence(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := fstest.MapFS{
-				pkg+"/"+oldName: {Data: old},
-				cachePath: {Data: cache},
+				pkg + "/" + oldName: {Data: old},
+				cachePath:           {Data: cache},
 			}
-			candidate := fstest.MapFS{pkg+"/"+incomingName: {Data: incoming}}
+			candidate := fstest.MapFS{pkg + "/" + incomingName: {Data: incoming}}
 			evidence := gentooRetirementEvidence{
-				Producer: producer,
-				Package: pkg,
-				Incoming: incomingName,
+				Producer:       producer,
+				Package:        pkg,
+				Incoming:       incomingName,
 				IncomingSHA256: digest(incoming),
-				Retired: oldName,
-				RetiredSHA256: digest(old),
-				CacheSHA256: digest(cache),
+				Retired:        oldName,
+				RetiredSHA256:  digest(old),
+				CacheSHA256:    digest(cache),
 			}
 			if tc.change != nil {
 				tc.change(base, candidate, &evidence)

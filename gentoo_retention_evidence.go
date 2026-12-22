@@ -17,13 +17,13 @@ import (
 // does not establish that the version is superseded: independent verification
 // must also compare the deletion list with the authoritative retention plan.
 type gentooRetirementEvidence struct {
-	Producer string
-	Package string
-	Incoming string
+	Producer       string
+	Package        string
+	Incoming       string
 	IncomingSHA256 string
-	Retired string
-	RetiredSHA256 string
-	CacheSHA256 string
+	Retired        string
+	RetiredSHA256  string
+	CacheSHA256    string
 }
 
 // retentionRecipeVersion performs canonical identity checks on installed
@@ -114,7 +114,9 @@ func verifyGentooRetirementEvidence(base, candidate fs.FS, evidence gentooRetire
 	}
 
 	if _, err := fs.Lstat(candidate, path.Join(evidence.Package, evidence.Retired)); !errors.Is(err, fs.ErrNotExist) {
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
 		return fmt.Errorf("candidate contains retired recipe")
 	}
 

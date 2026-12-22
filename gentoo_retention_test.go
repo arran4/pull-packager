@@ -16,7 +16,7 @@ func retentionItem(pvr string, incoming bool) gentooRetentionItem {
 func TestGentooRetentionPolicy(t *testing.T) {
 	for _, tc := range []struct {
 		policy gentooRetentionPolicy
-		valid bool
+		valid  bool
 	}{
 		{gentooRetentionPolicy{}, true},
 		{gentooRetentionPolicy{0, gentooKeepLatest}, true},
@@ -34,12 +34,12 @@ func TestGentooRetentionPolicy(t *testing.T) {
 
 func TestGentooRetentionGoReleaserParity(t *testing.T) {
 	for _, tc := range []struct {
-		name string
+		name     string
 		existing []string
 		incoming string
-		keep int
+		keep     int
 		strategy string
-		want []string
+		want     []string
 	}{
 		{"disabled", []string{"1.0", "2.0"}, "3.0", 0, gentooKeepLatest, nil},
 		{"older backfill", []string{"2.0"}, "1.0", 1, gentooKeepLatest, nil},

@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	gentooKeepLatest = "keep_latest"
+	gentooKeepLatest      = "keep_latest"
 	gentooKeepPrereleases = "keep_prereleases"
 )
 
@@ -18,7 +18,7 @@ const (
 // A zero count disables version retirement. This planner is deliberately not
 // wired to publication until the receiver supports independently verified deletions.
 type gentooRetentionPolicy struct {
-	Keep int
+	Keep     int
 	Strategy string
 }
 
@@ -39,13 +39,13 @@ func (p gentooRetentionPolicy) validate() error {
 // producer provenance, not merely package-directory ownership. Slot and
 // Keywords must be authoritative literal values, empty when uncertain.
 type gentooRetentionItem struct {
-	Name string
-	PVR string
-	Slot string
+	Name     string
+	PVR      string
+	Slot     string
 	Keywords string
-	Owned bool
+	Owned    bool
 	Incoming bool
-	Live bool
+	Live     bool
 }
 
 func gentooRetentionBucket(v g2.GentooVersion) int {
@@ -78,7 +78,7 @@ func planGentooRetention(policy gentooRetentionPolicy, items []gentooRetentionIt
 		return nil, nil
 	}
 	type groupKey struct {
-		Slot string
+		Slot     string
 		Keywords string
 	}
 	groups := map[groupKey][]gentooRetentionItem{}
