@@ -73,7 +73,7 @@ For review publication, set `mode: publish`, `target: ebuild`,
 `verified-base` to the verified overlay commit. The publishing job uses the
 default branch and needs permission to push the review branch and open a pull
 request. If the remote default branch advances after verification, stage and
-verify again against its new commit. Publication copies new ebuilds and changed Manifests. Existing package files
+verify again against its new commit. Publication copies new ebuilds, changed Manifests and first-registration metadata. Existing package files
 included for validation must match the checkout. Apply this flow first in a
 disposable overlay before deploying it for `app-misc/pull-packager-bin`.
 
@@ -89,3 +89,29 @@ https://github.com/arran4/pull-packager
 -- gentoo-packages.txt --
 app-misc/pull-packager-bin arran4/pull-packager
 ```
+
+### Package metadata on first registration
+
+A previously absent package directory receives `metadata.xml` with the
+trusted release repository as its GitHub upstream identifier. By default it
+contains the Gentoo `maintainer-needed` comment: a producer is not
+automatically assigned overlay maintainership.
+
+To declare the overlay's actual maintainers, use a receiver-level TXTAR member:
+
+```text
+-- gentoo-metadata.json --
+{"maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
+```
+
+Replace the example with the actual maintainer's chosen contact information.
+The setting applies to **new package directories only**. Existing metadata
+is copied unchanged for validation; neither missing metadata in an existing
+package nor existing maintainer details are automatically repaired. Local USE
+flag descriptions and other package-specific details still require explicit
+metadata and normal lint verification; they are not guessed.
+
+With thick Manifests, the receiver includes the new metadata file's hash.
+The independently verified candidate must include a Manifest and an ebuild
+alongside the new metadata. Publication refuses modifications to an existing
+package's metadata.

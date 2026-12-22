@@ -62,7 +62,18 @@ cp "$pkg/files/local.patch" "$OUTPUT/$pkg/files/local.patch"
 printf 'changed ebuild\n' > "$OUTPUT/$pkg/example-bin-1.0.ebuild"
 reject env
 cp "$pkg/example-bin-1.0.ebuild" "$OUTPUT/$pkg/example-bin-1.0.ebuild"
+printf '<pkgmetadata/>\n' > "$OUTPUT/$pkg/metadata.xml"
+reject env
+rm "$OUTPUT/$pkg/metadata.xml"
+newpkg=app-misc/new-tool
+mkdir -p "$OUTPUT/$newpkg"
+printf '<pkgmetadata><!-- maintainer-needed --></pkgmetadata>\n' > "$OUTPUT/$newpkg/metadata.xml"
+reject env
+printf 'new manifest\n' > "$OUTPUT/$newpkg/Manifest"
+reject env
+printf 'new ebuild\n' > "$OUTPUT/$newpkg/new-tool-1.0.ebuild"
 bash "$repo/publish.sh"
+test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$newpkg/metadata.xml")" = '<pkgmetadata><!-- maintainer-needed --></pkgmetadata>'
 test "$(git --git-dir="$test_dir/remote.git" rev-parse main)" = "$VERIFIED_BASE"
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/example-bin-1.1.ebuild")" = 'new ebuild'
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/files/local.patch")" = 'local patch'

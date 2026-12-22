@@ -107,7 +107,7 @@ func TestGentooReceiverTXTAR(t *testing.T) {
 			pull := func(version string, recipes map[string][]byte, wantErr bool) fs.FS {
 				t.Helper()
 				output := filepath.Join(t.TempDir(), "candidate")
-				err := pullGentoo(ctx, newReceiverFixture(t, sources[0], version, recipes), base, sources, output, fetcher, nil)
+				err := pullGentoo(ctx, newReceiverFixture(t, sources[0], version, recipes), base, sources, output, fetcher, nil, gentooMetadataPolicy{})
 				if (err != nil) != wantErr {
 					t.Fatalf("pull %s: %v (expected error %v)", version, err, wantErr)
 				}
@@ -124,6 +124,23 @@ func TestGentooReceiverTXTAR(t *testing.T) {
 				t.Fatalf("unexpected Manifest:\n%s", manifest)
 			}
 			mustReadReceiverFile(t, first, binary+"/tool-bin-1.0.ebuild")
+			firstMetadata := mustReadReceiverFile(t, first, binary+"/metadata.xml")
+			md, err := g2.ParseMetadataBytes([]byte(firstMetadata))
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, ok := md.(*g2.PkgMetadata)
+			if !ok || parsed.Upstream == nil || len(parsed.Upstream.RemoteID) != 1 || parsed.Upstream.RemoteID[0].Text != sources[0] || len(parsed.Maintainers) != 0 || !strings.Contains(firstMetadata, "maintainer-needed") {
+				t.Fatalf("invalid newly generated package metadata: %s", firstMetadata)
+			}
+			binaryManifest := mustReadReceiverFile(t, first, binary+"/Manifest")
+			if strings.Contains(binaryManifest, "MISC metadata.xml ") == thin {
+				t.Fatalf("first registration Manifest missing or wrongly contains metadata: %s", binaryManifest)
+			}
+			if got := mustReadReceiverFile(t, first, source+"/metadata.xml"); got != string(fixture["metadata.xml"]) {
+				t.Fatalf("existing metadata changed: %s", got)
+			}
+
 			if got := mustReadReceiverFile(t, first, source+"/files/local.patch"); got != string(fixture["files/local.patch"]) {
 				t.Fatalf("patch changed: %q", got)
 			}
@@ -210,7 +227,7 @@ func TestGentooReceiverOwnership(t *testing.T) {
 	base := fstest.MapFS{"metadata/layout.conf": {Data: []byte("thin-manifests = true\n")}}
 	output := filepath.Join(t.TempDir(), "candidate")
 	other := newReceiverFixture(t, "other/tool", "1.0", map[string][]byte{pkg: fixture["ebuild/binary"]})
-	err = pullGentoo(context.Background(), other, base, []string{"other/tool"}, output, nil, owners)
+	err = pullGentoo(context.Background(), other, base, []string{"other/tool"}, output, nil, owners, gentooMetadataPolicy{})
 	if err == nil || !strings.Contains(err.Error(), "is owned by EXAMPLE/tool") {
 		t.Fatalf("unexpected result: %v", err)
 	}
@@ -219,7 +236,7 @@ func TestGentooReceiverOwnership(t *testing.T) {
 	// A binary pin neither authorizes nor enqueues the unsuffixed source recipe.
 	owner := newReceiverFixture(t, "example/tool", "1.0", map[string][]byte{"app-misc/tool": fixture["ebuild/source"]})
 	output = filepath.Join(t.TempDir(), "candidate")
-	if err := pullGentoo(context.Background(), owner, base, []string{"example/tool"}, output, nil, owners); err != nil {
+	if err := pullGentoo(context.Background(), owner, base, []string{"example/tool"}, output, nil, owners, gentooMetadataPolicy{}); err != nil {
 		t.Fatal(err)
 	}
 	assertNoReceiverFiles(t, os.DirFS(output))
@@ -243,7 +260,7 @@ func TestGentooReceiverDoesNotFetchUnverifiedInheritedSource(t *testing.T) {
 		return nil, nil
 	})
 	input := newReceiverFixture(t, repo, "1.0", map[string][]byte{pkg: fixture["ebuild/cmake-inherited"]})
-	err = pullGentoo(context.Background(), input, base, []string{repo}, output, fetcher, nil)
+	err = pullGentoo(context.Background(), input, base, []string{repo}, output, fetcher, nil, gentooMetadataPolicy{})
 	if err == nil || !strings.Contains(err.Error(), "cannot verify SRC_URI for inherited eclasses (cmake)") {
 		t.Fatalf("unexpected result: %v", err)
 	}
@@ -280,7 +297,7 @@ func TestGentooReceiverRejectsInvalidDuplicatePackageClaim(t *testing.T) {
 			g2.HashBlake2b: strings.Repeat("a", 128), g2.HashSha512: strings.Repeat("b", 128),
 		}}, nil
 	})
-	err = pullGentoo(context.Background(), input, base, []string{repo}, output, fetcher, nil)
+	err = pullGentoo(context.Background(), input, base, []string{repo}, output, fetcher, nil, gentooMetadataPolicy{})
 	if err == nil || !strings.Contains(err.Error(), source+": multiple Gentoo candidates claim the package directory") {
 		t.Fatalf("unexpected result: %v", err)
 	}

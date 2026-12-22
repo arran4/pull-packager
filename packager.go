@@ -832,7 +832,11 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 		if err != nil {
 			return err
 		}
-		return pullGentoo(ctx, supplier, fsys, sources, output, g2.DefaultManifestFetcher{}, owners)
+		metadataPolicy, err := parseGentooMetadataPolicy(files)
+		if err != nil {
+			return err
+		}
+		return pullGentoo(ctx, supplier, fsys, sources, output, g2.DefaultManifestFetcher{}, owners, metadataPolicy)
 	}
 	root, err := openOutput(output)
 	if err != nil {

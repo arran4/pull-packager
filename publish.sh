@@ -61,7 +61,16 @@ if [[ "$TARGET" == ebuild ]]; then
       check=$(dirname "$check")
     done
     if [[ -f "$p" ]] && cmp -s -- "$source" "$p"; then continue; fi
-    if [[ "$filename" != Manifest ]]; then
+    if [[ "$filename" == metadata.xml ]]; then
+      # Only first registration can introduce metadata. Existing overlay
+      # metadata is human maintained; even a missing file is not ours to add.
+      [[ ! -e "${p%/*}" ]] ||
+        { echo "Disallowed Gentoo metadata change: $p" >&2; exit 1; }
+      [[ -f "$candidate/${p%/*}/Manifest" ]] ||
+        { echo "Gentoo metadata requires a staged Manifest: $p" >&2; exit 1; }
+      compgen -G "$candidate/${p%/*}/$package-*.ebuild" >/dev/null ||
+        { echo "Gentoo metadata requires a staged ebuild: $p" >&2; exit 1; }
+    elif [[ "$filename" != Manifest ]]; then
       [[ ! -e "$p" && "$filename" == "$package-"* && "$filename" =~ ^[A-Za-z0-9_.+-]+\.ebuild$ ]] ||
         { echo "Disallowed Gentoo package change: $p" >&2; exit 1; }
     fi
