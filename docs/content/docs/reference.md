@@ -55,6 +55,20 @@ Optional target fields: `slot` (default `0`), `eapi` (currently `8`), `restrict`
 
 ### When to provide an ebuild
 
+Additional binary installation fields use the shared planner: `dodir` is a list of absolute package directories, and `dosym`, `doins`, and `systemd` are lists of objects with `src`, `dst`, and optional `use` and `archs` guards. For `doins` and `systemd`, `src` must be present in the selected archive(s), relative to `archive-wrapper`; `dst` is a normalized absolute package path. For `dosym`, both paths are literal absolute paths (the source is the link target, not an archive member). Systemd files are placed directly using the shared renderer's `doins` path rather than inheriting the systemd eclass, so the recipe remains compatible with the current statically verifiable receiver. Example:
+
+```json
+{
+  "category": "app-misc",
+  "dodir": ["/var/lib/example"],
+  "dosym": [{"src": "/usr/bin/example", "dst": "/usr/bin/example-alias"}],
+  "doins": [{"src": "example.conf", "dst": "/etc/example.conf"}],
+  "systemd": [{"src": "example.service", "dst": "/usr/lib/systemd/system/example.service", "use": ["systemd"]}]
+}
+```
+
+These fields apply to the default binary renderer; a custom template remains responsible for its own installation. Paths that require richer auxiliary-file or eclass handling remain tracked by #69.
+
 The starter covers Linux tar.gz archives with one selected archive per architecture, archive-relative installation paths and ordinary executable, documentation and manual-page installation. It does not compile the archive. The default uses the released shared publisher's bounded archive inspector and renderer. It requires the published size and SHA256 digest, verifies every selected executable against the architecture and checks documentation/manual member paths. Use the optional `archive-wrapper` to declare a shared wrapper directory; paths in install lists are relative to that wrapper. Explicit custom templates retain responsibility for archive layout and installation. Use a custom `ebuild-binary/ebuild.tmpl` when the archive needs bespoke install steps, unpacking or different destinations. Supply `ebuild-source/ebuild.tmpl` for source builds; there is no generic source recipe.
 
 Binary overrides currently retain the same asset selection and static SRC_URI constraints as the starter. Overrides involving inherited eclasses, unsupported archive formats, multiple same-architecture archives, auxiliary files or non-authoritative source lists are not fully supported yet. A staged candidate is not proof that Portage can install every selected architecture.

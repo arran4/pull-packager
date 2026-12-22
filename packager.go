@@ -102,6 +102,11 @@ type Target struct {
 	NixBrokenPlatforms  []string           `json:"nix-broken-platforms,omitempty"`
 	NixSourceProvenance []string           `json:"nix-source-provenance,omitempty"`
 	Bundle              *ApplicationBundle `json:"bundle,omitempty"`
+
+	Dodir   []string            `json:"dodir,omitempty"`
+	Dosym   []GentooInstallItem `json:"dosym,omitempty"`
+	Doins   []GentooInstallItem `json:"doins,omitempty"`
+	Systemd []GentooInstallItem `json:"systemd,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string

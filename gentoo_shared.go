@@ -79,6 +79,10 @@ func verifiedGentooArchive(ctx context.Context, supplier Supplier, repo, tag str
 // library. Only explicitly selected binaries are passed to the install planner.
 func sharedGentooBinary(ctx context.Context, supplier Supplier, repo, tag string, d TemplateData, hashes map[string]string) ([]byte, error) {
 	cfg := d.Target
+	advanced, err := gentooInstallItems(cfg)
+	if err != nil {
+		return nil, err
+	}
 	binaries := append(slices.Clone(cfg.Dobin), cfg.Dosbin...)
 	slices.Sort(binaries)
 	binaries = slices.Compact(binaries)
@@ -146,6 +150,7 @@ func sharedGentooBinary(ctx context.Context, supplier Supplier, repo, tag string
 			CompileDependencies: cfg.CompileDependencies, RuntimeDependencies: cfg.RuntimeDependencies,
 			Bindir: cfg.Bindir, Dobin: dobin, Doexe: doexe, Dosbin: items(cfg.Dosbin),
 			Dodoc: wrappedPaths(cfg.Dodoc), Doman: wrappedPaths(cfg.Doman),
+			Dodir: advanced.Dodir, Dosym: advanced.Dosym, Doins: advanced.Doins, Systemd: advanced.Systemd,
 		},
 	}}
 	candidate, err := publisherrender.Generate(policy, published, d.Version, nil)
