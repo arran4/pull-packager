@@ -52,3 +52,17 @@ func gentooRecipeRetention(data []byte) (gentooRetentionPolicy, error) {
 	}
 	return policy, nil
 }
+
+// Keep the original configuration concepts in the producer schema, but fail
+// explicitly when retirement is requested before the receiver transport and
+// independent native verification are connected. Never silently ignore policy.
+func validateGentooProducerRetention(cfg Target) error {
+	policy := gentooRetentionPolicy{Keep: cfg.KeepVersions, Strategy: cfg.VersionRetentionStrategy}
+	if err := policy.validate(); err != nil {
+		return err
+	}
+	if policy.Keep > 0 {
+		return fmt.Errorf("Gentoo version retirement is not yet available: verified deletion publication required")
+	}
+	return nil
+}

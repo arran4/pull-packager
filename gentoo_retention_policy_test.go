@@ -2,6 +2,7 @@
 package pullpackager
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,27 @@ func TestGentooRetentionRejectsInvalidHeader(t *testing.T) {
 	} {
 		if _, err := gentooRecipeRetention([]byte(body)); err == nil {
 			t.Errorf("accepted invalid header %q", body)
+		}
+	}
+}
+
+func TestGentooRetentionProducerConfigFailsClosed(t *testing.T) {
+	for _, tc := range []struct {
+		config string
+		fail   bool
+	}{
+		{`{}`, false},
+		{`{"keep-versions":0,"version-retention-strategy":"keep_latest"}`, false},
+		{`{"keep-versions":1,"version-retention-strategy":"keep_latest"}`, true},
+		{`{"keep-versions":-1,"version-retention-strategy":"keep_latest"}`, true},
+		{`{"keep-versions":0,"version-retention-strategy":"typo"}`, true},
+	} {
+		var target Target
+		if err := json.Unmarshal([]byte(tc.config), &target); err != nil {
+			t.Fatal(err)
+		}
+		if err := validateGentooProducerRetention(target); (err != nil) != tc.fail {
+			t.Fatalf("%s: %v", tc.config, err)
 		}
 	}
 }

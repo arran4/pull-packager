@@ -17,13 +17,13 @@ import (
 // does not establish that the version is superseded: independent verification
 // must also compare the deletion list with the authoritative retention plan.
 type gentooRetirementEvidence struct {
-	Producer       string
-	Package        string
-	Incoming       string
-	IncomingSHA256 string
-	Retired        string
-	RetiredSHA256  string
-	CacheSHA256    string
+	Producer       string `json:"producer"`
+	Package        string `json:"package"`
+	Incoming       string `json:"incoming"`
+	IncomingSHA256 string `json:"incoming-sha256"`
+	Retired        string `json:"retired"`
+	RetiredSHA256  string `json:"retired-sha256"`
+	CacheSHA256    string `json:"cache-sha256"`
 }
 
 // retentionRecipeVersion performs canonical identity checks on installed

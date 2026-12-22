@@ -102,6 +102,9 @@ type Target struct {
 	NixBrokenPlatforms  []string           `json:"nix-broken-platforms,omitempty"`
 	NixSourceProvenance []string           `json:"nix-source-provenance,omitempty"`
 	Bundle              *ApplicationBundle `json:"bundle,omitempty"`
+
+	KeepVersions             int    `json:"keep-versions,omitempty"`
+	VersionRetentionStrategy string `json:"version-retention-strategy,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string

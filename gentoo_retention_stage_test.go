@@ -49,6 +49,12 @@ func TestGentooRetirementSnapshotReconcilesSharedDistfiles(t *testing.T) {
 		}
 		return result, nil
 	})
+	base["metadata/layout.conf"] = &fstest.MapFile{Data: []byte("thin-manifests = true\nmanifest-hashes = BLAKE2B SHA512\nmanifest-required-hashes = BLAKE2B SHA512\n")}
+	original, err := g2.ReconcileManifest(g2.ReconcileManifestOptions{FS: base, Dir: pkg, Hashes: hashes, Fix: true, Fetcher: fetcher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base[pkg+"/Manifest"] = &fstest.MapFile{Data: []byte(original.Manifest.String()), Mode: 0644}
 	before, err := g2.ReconcileManifest(g2.ReconcileManifestOptions{FS: scratch.FS(), Dir: pkg, Hashes: hashes, Fix: true, Fetcher: fetcher})
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +82,34 @@ func TestGentooRetirementSnapshotReconcilesSharedDistfiles(t *testing.T) {
 	}
 	if _, err := scratch.Stat(path.Join(pkg, manual)); err != nil {
 		t.Fatal(err)
+	}
+	// Transport verification reconstructs the trusted base, then checks the
+	// actual candidate Manifest independently rather than trusting its digest.
+	if err := scratch.WriteFile(path.Join(pkg, "Manifest"), []byte(after.String()), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tampered := range []bool{false, true} {
+		candidateManifest := []byte(after.String())
+		if tampered {
+			candidateManifest = []byte(before.Manifest.String())
+		}
+		if err := scratch.WriteFile(path.Join(pkg, "Manifest"), candidateManifest, 0644); err != nil {
+			t.Fatal(err)
+		}
+		verifier, err := os.OpenRoot(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer verifier.Close()
+		sha := strings.Repeat("a", 40)
+		wire := gentooRetirementPlan{Version: 1, Base: sha, Producer: repo, Package: pkg, Incoming: current, ManifestSHA256: digest(candidateManifest), Retirements: plan}
+		if err := verifyGentooRetirementPlan(base, scratch.FS(), verifier, sha, repo, pkg, current, digest(newBody), wire); err != nil {
+			t.Fatal(err)
+		}
+		err = verifyGentooRetirementManifest(base, verifier, pkg, fetcher)
+		if (err != nil) != tampered {
+			t.Fatalf("tampered=%v independent Manifest verification: %v", tampered, err)
+		}
 	}
 	// A replay against the reconciled package should not retire another version.
 	replay, err := planGentooRetirementsFromSnapshot(scratch.FS(), scratch.FS(), pkg, repo, current)
