@@ -148,9 +148,10 @@ func sharedGentooBinary(ctx context.Context, supplier Supplier, repo, tag string
 		InstallPolicy: config.InstallPolicy{
 			Slot: cfg.Slot, Restrict: cfg.Restrict, BuildDependencies: cfg.BuildDependencies,
 			CompileDependencies: cfg.CompileDependencies, RuntimeDependencies: cfg.RuntimeDependencies,
-			Bindir: cfg.Bindir, Dobin: dobin, Doexe: doexe, Dosbin: items(cfg.Dosbin),
+			Bindir: cfg.Bindir, Dobin: dobin, Doexe: append(doexe, advanced.Doexe...), Dosbin: items(cfg.Dosbin),
 			Dodoc: wrappedPaths(cfg.Dodoc), Doman: wrappedPaths(cfg.Doman),
 			Dodir: advanced.Dodir, Dosym: advanced.Dosym, Doins: advanced.Doins, Systemd: advanced.Systemd,
+			Doconfd: advanced.Doconfd, Doenvd: advanced.Doenvd, Doheader: advanced.Doheader, Doinitd: advanced.Doinitd,
 		},
 	}}
 	candidate, err := publisherrender.Generate(policy, published, d.Version, nil)

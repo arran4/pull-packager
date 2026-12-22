@@ -103,10 +103,15 @@ type Target struct {
 	NixSourceProvenance []string           `json:"nix-source-provenance,omitempty"`
 	Bundle              *ApplicationBundle `json:"bundle,omitempty"`
 
-	Dodir   []string            `json:"dodir,omitempty"`
-	Dosym   []GentooInstallItem `json:"dosym,omitempty"`
-	Doins   []GentooInstallItem `json:"doins,omitempty"`
-	Systemd []GentooInstallItem `json:"systemd,omitempty"`
+	Doexe    []GentooInstallItem `json:"doexe,omitempty"`
+	Doconfd  []GentooInstallItem `json:"doconfd,omitempty"`
+	Doenvd   []GentooInstallItem `json:"doenvd,omitempty"`
+	Doheader []GentooInstallItem `json:"doheader,omitempty"`
+	Doinitd  []GentooInstallItem `json:"doinitd,omitempty"`
+	Dodir    []string            `json:"dodir,omitempty"`
+	Dosym    []GentooInstallItem `json:"dosym,omitempty"`
+	Doins    []GentooInstallItem `json:"doins,omitempty"`
+	Systemd  []GentooInstallItem `json:"systemd,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string

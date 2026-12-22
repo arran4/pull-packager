@@ -40,6 +40,11 @@ func gentooInstallItems(cfg Target) (config.InstallPolicy, error) {
 		literal bool
 	}{
 		{"doins", cfg.Doins, &result.Doins, false},
+		{"doexe", cfg.Doexe, &result.Doexe, false},
+		{"doconfd", cfg.Doconfd, &result.Doconfd, false},
+		{"doenvd", cfg.Doenvd, &result.Doenvd, false},
+		{"doheader", cfg.Doheader, &result.Doheader, false},
+		{"doinitd", cfg.Doinitd, &result.Doinitd, false},
 		{"systemd", cfg.Systemd, &result.Systemd, false},
 		{"dosym", cfg.Dosym, &result.Dosym, true},
 	} {
