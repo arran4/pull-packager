@@ -5,7 +5,7 @@ branding:
   color: blue
 inputs:
   mode:
-    description: release, pull, or publish (previously staged candidate)
+    description: install, release, pull, or publish (previously staged candidate)
     required: true
   target:
     description: Destination target (pull mode)
@@ -49,6 +49,10 @@ inputs:
   cache:
     description: Cache Go modules and build outputs in source mode
     default: 'true'
+outputs:
+  binary-path:
+    description: Path to the installed (or explicitly source-built) Pull Packager executable
+    value: ${{ steps.executable.outputs.path }}
 runs:
   using: composite
   steps:
@@ -94,8 +98,15 @@ runs:
         shasum -a 256 -c selected.sha256
         tar -xzf "$archive" pull-packager
         install -m 0755 pull-packager "$RUNNER_TEMP/pull-packager"
+    - name: Expose executable path
+      id: executable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -x "$RUNNER_TEMP/pull-packager"
+        printf 'path=%s\n' "$RUNNER_TEMP/pull-packager" >> "$GITHUB_OUTPUT"
     - name: Run
-      if: ${{ inputs.mode != 'publish' }}
+      if: ${{ inputs.mode != 'publish' && inputs.mode != 'install' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
