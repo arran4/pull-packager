@@ -40,7 +40,7 @@ This uses the Nix CLI with flakes and nix-command enabled. The repository contai
 
 ## WinGet (Windows)
 
-Install using the [local manifest instructions](https://github.com/arran4/winget-pkgs#readme). Native installation has been verified, but an online WinGet source is not yet configured.
+Install using the [local manifest instructions](https://github.com/arran4/winget-pkgs#readme). These manifests are installed locally; there is no hosted WinGet source here.
 
 ## Chocolatey (Windows)
 
@@ -58,7 +58,7 @@ See the [Chocolatey repository](https://github.com/arran4/chocolatey-packages#re
 
 ## Gentoo (Linux)
 
-Stable releases include a generated binary ebuild. The release verification workflow installs this ebuild with Portage in a disposable test overlay. That does not establish availability in a public production overlay.
+Stable releases include a generated binary ebuild you can install through your own Portage overlay.
 
 For an existing local overlay, use the numbered release's `pull-packager-bin-VERSION.ebuild` under `app-misc/pull-packager-bin/`, review the ebuild and reconcile its Manifest against the published distfiles. For example, with GitHub CLI and a configured local overlay at `/var/db/repos/local`, for the verified v0.1.3 release:
 
@@ -74,7 +74,7 @@ sudo ebuild /var/db/repos/local/app-misc/pull-packager-bin/pull-packager-bin-0.1
 sudo emerge --ask app-misc/pull-packager-bin::local
 ~~~
 
-Substitute the actual overlay path/name and release version; review any required unstable keyword acceptance under your normal Portage policy. See [Arran's overlay](https://github.com/arran4/arrans_overlay) for its setup instructions and [Gentoo overlay publication tracking](https://github.com/arran4/pull-packager/issues/6) for integration status. Do not assume the package is already in that overlay.
+Substitute the actual overlay path/name and release version; review any required unstable keyword acceptance under your normal Portage policy. See [Arran's overlay](https://github.com/arran4/arrans_overlay) for its setup instructions if you choose that overlay instead; check that it contains the version you want before installing.
 
 ## Flatpak (Linux)
 
@@ -107,7 +107,7 @@ The CLI requires GitHub CLI (`gh`) for GitHub release operations; install it and
 
 ## Build from source
 
-Use Go 1.26 or later. The generated Go Subcommand CLI is tracked, so you can install directly: 
+Use Go 1.26 or later. You can install directly without running a code generator:
 
 ~~~sh
 go install github.com/arran4/pull-packager/cmd/pull-packager@latest
@@ -121,12 +121,4 @@ cd pull-packager
 go build -o pull-packager ./cmd/pull-packager
 ~~~
 
-Run `go generate ./...` when changing command definitions. CI checks that regeneration leaves the committed CLI unchanged. Prebuilt releases do not require Go or the generator.
-
-## Verification workflows
-
-Use the repository's **CI/CD** workflow for manual native smoke tests: `native-smoke` tests published native Linux packages (latest stable by default; specify `release_version_override` for a numbered release), `gentoo-smoke` runs the disposable Portage fixtures, and `mise-smoke` tests optional Mise installation. These modes do not publish or deploy documentation. `release-test` builds and verifies a snapshot, not a release.
-
-`candidate-smoke` verifies the exact assets of a published stable release, including the package index, checksums, architecture mappings, AMD64 native package installation and the actual Gentoo ebuild in a disposable overlay. Stable publication runs the same check against the draft before making it public. ARM64 native execution is covered by the snapshot matrix; draft ARM64 artifacts are checksum-checked.
-
-For a stable draft with all assets already uploaded but failed verification, repair the verifier on `main`, then dispatch `resume-draft` with the existing numbered `release_version_override`. It rechecks the existing assets and publishes only on success. It does not rebuild, recreate or move the numbered release tag. Use `publish-tag` for ordinary tag-context rebuild/recovery.
+Prebuilt releases do not require Go or a code generator.

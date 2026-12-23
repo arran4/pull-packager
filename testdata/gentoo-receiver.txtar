@@ -20,7 +20,7 @@ SLOT=0
 KEYWORDS="~amd64"
 SRC_URI="amd64? ( https://example.invalid/linux-${PV}.tar.gz -> tool-bin-${PV}.tar.gz )"
 -- metadata.xml --
-<pkgmetadata/>
+<pkgmetadata><upstream><remote-id type="github">example/tool</remote-id></upstream></pkgmetadata>
 -- files/local.patch --
 preserve this file
 -- invalid --
