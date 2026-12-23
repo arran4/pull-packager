@@ -247,12 +247,12 @@ The default binary installer supports AMD64 and ARM64 Linux/macOS runners; Windo
 
 | Operation | Minimum GitHub token permissions |
 | --- | --- |
-| Generate without upload; pull with stage | `contents: read` |
+| Install only; generate without upload; pull with stage | `contents: read` |
 | Upload producer package files | `contents: write` |
 | Create review PR | `contents: write`, `pull-requests: write` |
 | Commit, tag or release updates | `contents: write` |
 
-No additional secrets are required for ordinary public-repository usage. Branch protection and repository policies still apply. The Action writes files or performs the requested publication; it declares no named Action outputs.
+No additional secrets are required for ordinary public-repository usage. Branch protection and repository policies still apply. The Action exposes the installed executable in the `binary-path` output. Use `mode: install` to obtain it without generating, retrieving or publishing package definitions.
 
 Use `@latest` for ordinary integrations without a version input. A numbered Action release with the ref-aware installer pins its executable automatically. Older Action releases (through v0.1.13) require an explicit executable version for exact reproduction, for example:
 
