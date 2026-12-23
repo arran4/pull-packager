@@ -110,16 +110,6 @@ permissions:
 
 A tag-triggered workflow uses the current tag automatically. For branch-triggered releases, pass the actual release tag with `tag` (for example, the build/release step's output). Publish the draft only after package generation and index upload succeed. Consumers then retrieve its package definitions.
 
-### Producer settings
-
-| Input | Default | Purpose |
-| --- | --- | --- |
-| `mode` | Required | Set to `release`. |
-| `upload` | `false` | Set to `'true'` to attach generated files to the draft. |
-| `config` | `.pull-packaging.txtar` | Producer configuration path. |
-| `tag` | Current ref when omitted | Application release tag. |
-| `targets` | Config or automatic selection | Override with comma-separated targets, e.g. `cask-binary,scoop-binary`. |
-
 See the [producer guide](https://arran4.github.io/pull-packager/docs/producer/), [producer inputs](https://arran4.github.io/pull-packager/docs/reference/#producer-action-release) and [how-tos](https://arran4.github.io/pull-packager/docs/how-tos/) for GoReleaser integration, native dependencies, nonstandard archives and custom templates.
 
 ## Consumer: maintain a package repository
@@ -191,26 +181,7 @@ jobs:
 
 Run from the default branch. The workflow checks daily at 19:00 UTC, creates or updates a review PR when files change, and leaves merging to the maintainer. Enable **Allow GitHub Actions to create and approve pull requests** in repository Actions settings if permitted by your organisation. Review and natively test packages according to your repository's policy.
 
-### Consumer settings
-
-| Input | Default | Purpose |
-| --- | --- | --- |
-| `mode` | Required | `pull` retrieves; `publish` publishes a previously staged candidate. |
-| `target` | Empty | Set the receiver ecosystem, e.g. `homebrew`, `scoop`, `arch` or `nix`. |
-| `publish-mode` | `create-pr` | How to handle changes. |
-| `config` | `.pull-packaging.txtar` | Source list/configuration path. |
-| `output` | `candidate` | Staging directory. |
-| `pr-branch` | `pull-packager/<target>` | Override the review branch. |
-
-| Publication mode | Behaviour |
-| --- | --- |
-| `stage` | Retrieve and verify files without publishing. |
-| `create-pr` | Create or update a review PR. |
-| `commit` | Commit changes directly. |
-| `create-tag` | Commit and create an update tag. |
-| `create-release` | Commit and create an update release. |
-
-Not every ecosystem supports every mode. For independent native verification, retrieve with `stage`, test in separate read-only jobs and invoke `mode: publish` on the verified candidate in a trusted publishing job. Do not execute untrusted recipes with write credentials. See the [consumer guide](https://arran4.github.io/pull-packager/docs/receiver/), [consumer inputs](https://arran4.github.io/pull-packager/docs/reference/#consumer-action-pull-and-publish) and [verification how-to](https://arran4.github.io/pull-packager/docs/how-tos/).
+For independent native verification, retrieve with `publish-mode: stage`, test in separate read-only jobs and invoke `mode: publish` on the verified candidate in a trusted publishing job. Do not execute untrusted recipes with write credentials. See the [consumer guide](https://arran4.github.io/pull-packager/docs/receiver/), [consumer inputs and publication modes](https://arran4.github.io/pull-packager/docs/reference/#consumer-action-pull-and-publish) and [verification how-to](https://arran4.github.io/pull-packager/docs/how-tos/).
 
 ### Optional: create a package repository
 
@@ -234,38 +205,18 @@ pull-packager hydrate config --kind receiver
 pull-packager hydrate package --target cask-binary
 ~~~
 
-## Common Action settings
+## GitHub Action modes and settings
 
-The default binary installer supports AMD64 and ARM64 Linux/macOS runners; Windows CLI binaries are available separately. It downloads a release executable and verifies its checksum, without requiring Go. Self-hosted runners need Bash, Git, GitHub CLI (`gh`), `shasum`, `tar` and standard shell tools.
-
-| Input | Default | Purpose |
-| --- | --- | --- |
-| `version` | Empty | Optional executable override; otherwise numbered Action ref or latest stable release. |
-| `build-from-source` | `false` | Compile the Action revision instead. |
-| `cache` | `true` | Cache Go modules/builds in source mode. |
-| `output` | `candidate` | Staging directory. |
-
-| Operation | Minimum GitHub token permissions |
+| Mode | Use |
 | --- | --- |
-| Install only; generate without upload; pull with stage | `contents: read` |
-| Upload producer package files | `contents: write` |
-| Create review PR | `contents: write`, `pull-requests: write` |
-| Commit, tag or release updates | `contents: write` |
+| `install` | Obtain the executable for your own workflow steps. |
+| `release` | Generate package definitions for an existing application release. |
+| `pull` | Retrieve indexed definitions into a receiving package repository and optionally publish updates. |
+| `publish` | Publish a previously staged and verified candidate. |
 
-No additional secrets are required for ordinary public-repository usage. Branch protection and repository policies still apply. The Action exposes the installed executable in the `binary-path` output. Use `mode: install` to obtain it without generating, retrieving or publishing package definitions.
+All modes expose the `binary-path` output. The default binary installer supports AMD64 and ARM64 Linux/macOS runners and verifies the downloaded checksum without requiring Go. No additional secrets are required for ordinary public-repository usage. Use `@latest` for ordinary integrations or a numbered Action release for reproducibility.
 
-Use `@latest` for ordinary integrations without a version input. A numbered Action release with the ref-aware installer pins its executable automatically. Older Action releases (through v0.1.13) require an explicit executable version for exact reproduction, for example:
-
-~~~yaml
-- uses: arran4/pull-packager@v0.1.3
-  with:
-    version: v0.1.3
-    mode: pull
-    target: homebrew
-    publish-mode: stage
-~~~
-
-Pinning only the Action ref does not pin the executable. Use an asset-bearing stable release. See the [full Action reference](https://arran4.github.io/pull-packager/docs/reference/#action).
+The [Action reference](https://arran4.github.io/pull-packager/docs/reference/#action) lists every input, output, publication mode, permissions, version-selection option and usage examples.
 
 ## Install the optional CLI
 
