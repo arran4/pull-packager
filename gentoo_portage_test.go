@@ -45,9 +45,8 @@ func TestGentooPortagePilot(t *testing.T) {
 		}
 		return checksums, nil
 	})
-	stage := func(f File, data []byte) {
+	stage := func(producer string, f File, data []byte) {
 		t.Helper()
-		const producer = "owner/native-smoke"
 		version := g2.ParseEbuildVariables(path.Base(f.Path))["PV"]
 		output := filepath.Join(t.TempDir(), "candidate")
 		input := newReceiverFixture(t, producer, version, map[string][]byte{path.Dir(f.Path): data})
@@ -74,18 +73,21 @@ func TestGentooPortagePilot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	const releasedProducer = "arran4/pull-packager"
+	const binaryProducer = "owner/binary-smoke"
+	const sourceProducer = "owner/source"
 	supplier := githubSupplier{}
 	for _, version := range []string{"0.0.8", "0.0.9"} {
 		tag := "v" + version
-		rel, err := supplier.Release(ctx, "arran4/pull-packager", tag)
+		rel, err := supplier.Release(ctx, releasedProducer, tag)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f, data, err := gentooRecipe(ctx, supplier, "arran4/pull-packager", rel, Config{Name: "pull-packager", Description: "Pull Packager", Homepage: "https://arran4.github.io/pull-packager/", License: "AGPL-3.0-only"}, Target{Type: "binary", Category: "app-misc", Asset: "pull-packager_" + version + "_linux_amd64.tar.gz"}, nil, map[string]string{})
+		f, data, err := gentooRecipe(ctx, supplier, releasedProducer, rel, Config{Name: "pull-packager", Description: "Pull Packager", Homepage: "https://arran4.github.io/pull-packager/", License: "AGPL-3.0-only"}, Target{Type: "binary", Category: "app-misc", Asset: "pull-packager_" + version + "_linux_amd64.tar.gz"}, nil, map[string]string{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		stage(f, data)
+		stage(releasedProducer, f, data)
 	}
 	// Prebuilt archives may include a Makefile; Portage must not build it.
 	binaryAsset := Asset{Name: "binary-smoke_1.0.0_linux_amd64.tar.gz", URL: "https://example.invalid/binary-smoke_1.0.0_linux_amd64.tar.gz"}
@@ -95,13 +97,13 @@ func TestGentooPortagePilot(t *testing.T) {
 	}
 	fixture := gentooArchiveFixture{archives: map[string][]byte{}}
 	fixture.addArchive(&binaryAsset, binaryBytes)
-	f, data, err := gentooRecipe(ctx, fixture, "owner/binary-smoke", ReleaseInfo{Tag: "v1.0.0", Assets: []Asset{binaryAsset}}, Config{Name: "binary-smoke", Description: "Prebuilt archive fixture", Homepage: "https://example.invalid", License: "MIT"}, Target{Type: "binary", Category: "app-misc"}, nil, map[string]string{})
+	f, data, err := gentooRecipe(ctx, fixture, binaryProducer, ReleaseInfo{Tag: "v1.0.0", Assets: []Asset{binaryAsset}}, Config{Name: "binary-smoke", Description: "Prebuilt archive fixture", Homepage: "https://example.invalid", License: "MIT"}, Target{Type: "binary", Category: "app-misc"}, nil, map[string]string{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage(f, data)
+	stage(binaryProducer, f, data)
 	const source = "EAPI=8\nDESCRIPTION='Source fixture'\nHOMEPAGE='https://example.invalid'\nSRC_URI=\"{{.Target.SourceURL}} -> ${P}.tar.gz\"\nLICENSE='MIT'\nSLOT=0\nKEYWORDS='~amd64'\nBDEPEND='dev-build/cmake'\nsrc_configure() {\n\tcmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr || die\n}\nsrc_compile() {\n\tcmake --build build || die\n}\nsrc_install() {\n\tDESTDIR=\"${D}\" cmake --install build || die\n}\n"
-	f, data, err = gentooRecipe(ctx, gentooTestSupplier{}, "owner/source", ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/pull-packager-source-smoke-1.0.0.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{})
+	f, data, err = gentooRecipe(ctx, gentooTestSupplier{}, sourceProducer, ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/pull-packager-source-smoke-1.0.0.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +114,12 @@ func TestGentooPortagePilot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(auxDir, "pull-packager-source-smoke-1.0.0.tar.gz"), []byte("local file sharing the DIST basename\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	stage(f, data)
-	stage(f, []byte(strings.Replace(string(data), "-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_INSTALL_PREFIX=/usr -DSMOKE_REVISION=ON", 1)))
+	// The AUX fixture makes this an existing package. Declare its previously
+	// established producer in overlay metadata just as a real overlay would.
+	metadata := "<pkgmetadata><upstream><remote-id type=\"github\">" + sourceProducer + "</remote-id></upstream></pkgmetadata>\n"
+	if err := os.WriteFile(filepath.Join(filepath.Dir(auxDir), "metadata.xml"), []byte(metadata), 0644); err != nil {
+		t.Fatal(err)
+	}
+	stage(sourceProducer, f, data)
+	stage(sourceProducer, f, []byte(strings.Replace(string(data), "-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_INSTALL_PREFIX=/usr -DSMOKE_REVISION=ON", 1)))
 }

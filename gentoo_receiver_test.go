@@ -41,6 +41,9 @@ func newReceiverFixture(t *testing.T, repo, version string, recipes map[string][
 	index := Index{Version: 1, Repository: repo, Tag: f.release.Tag}
 	for pkg, recipe := range recipes {
 		filename := path.Base(pkg) + "-" + version + ".ebuild"
+		if !strings.Contains(string(recipe), gentooProvenancePrefix) {
+			recipe = append([]byte(gentooProvenanceLine(repo, pkg)), recipe...)
+		}
 		f.assets[filename] = recipe
 		f.release.Assets = append(f.release.Assets, Asset{Name: filename})
 		index.Files = append(index.Files, File{Target: "ebuild", Asset: filename, Path: path.Join(pkg, filename), SHA256: digest(recipe)})
@@ -232,6 +235,7 @@ func TestGentooReceiverDoesNotFetchUnverifiedInheritedSource(t *testing.T) {
 		"metadata/layout.conf":     {Data: []byte("thin-manifests = true\n")},
 		"eclass/cmake.eclass":      {Data: []byte("SRC_URI+=\" https://example.invalid/eclass-extra.tar.gz\"\n")},
 		pkg + "/files/local.patch": {Data: []byte("retained"), Mode: 0644},
+		pkg + "/metadata.xml":      {Data: fixture["metadata.xml"], Mode: 0644},
 	}
 	output := filepath.Join(t.TempDir(), "candidate")
 	fetcher := receiverFetcher(func(url string, _ []string) (*g2.Checksums, error) {
