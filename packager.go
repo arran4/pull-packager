@@ -105,6 +105,16 @@ type Target struct {
 
 	KeepVersions             int    `json:"keep-versions,omitempty"`
 	VersionRetentionStrategy string `json:"version-retention-strategy,omitempty"`
+
+	Doexe    []GentooInstallItem `json:"doexe,omitempty"`
+	Doconfd  []GentooInstallItem `json:"doconfd,omitempty"`
+	Doenvd   []GentooInstallItem `json:"doenvd,omitempty"`
+	Doheader []GentooInstallItem `json:"doheader,omitempty"`
+	Doinitd  []GentooInstallItem `json:"doinitd,omitempty"`
+	Dodir    []string            `json:"dodir,omitempty"`
+	Dosym    []GentooInstallItem `json:"dosym,omitempty"`
+	Doins    []GentooInstallItem `json:"doins,omitempty"`
+	Systemd  []GentooInstallItem `json:"systemd,omitempty"`
 }
 type TemplateData struct {
 	Name, Description, Homepage, License, Repository, Tag, Version string
@@ -835,7 +845,11 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 		if err != nil {
 			return err
 		}
-		return pullGentoo(ctx, supplier, fsys, sources, output, g2.DefaultManifestFetcher{}, owners)
+		metadataPolicy, err := parseGentooMetadataPolicy(files)
+		if err != nil {
+			return err
+		}
+		return pullGentoo(ctx, supplier, fsys, sources, output, g2.DefaultManifestFetcher{}, owners, metadataPolicy)
 	}
 	root, err := openOutput(output)
 	if err != nil {

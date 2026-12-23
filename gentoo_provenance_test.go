@@ -60,7 +60,7 @@ func TestGentooSourceOnlyProvenance(t *testing.T) {
 			if tc.explicitMap {
 				owners = map[string]string{pkg: repo}
 			}
-			err := pullGentoo(context.Background(), input, base, []string{repo}, output, fetcher, owners)
+			err := pullGentoo(context.Background(), input, base, []string{repo}, output, fetcher, owners, gentooMetadataPolicy{})
 			if tc.rejectReason == "" {
 				if !errors.Is(err, distfileRequested) && (err == nil || !strings.Contains(err.Error(), distfileRequested.Error())) {
 					t.Fatalf("validated candidate did not reach distfile verification: %v", err)
@@ -90,7 +90,7 @@ func assertGentooOwnershipRejection(t *testing.T, base fs.FS, reason string) {
 		t.Fatal("rejected candidate attempted distfile verification")
 		return nil, nil
 	})
-	err := pullGentoo(context.Background(), input, base, []string{ownershipTestRepo}, output, fetcher, nil)
+	err := pullGentoo(context.Background(), input, base, []string{ownershipTestRepo}, output, fetcher, nil, gentooMetadataPolicy{})
 	if err == nil || !strings.Contains(err.Error(), reason) {
 		t.Fatalf("wanted rejection %q, got %v", reason, err)
 	}

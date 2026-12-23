@@ -54,9 +54,7 @@ producers trusted to supply packages for the overlay.
 The receiver requires a statically resolvable HTTPS `SRC_URI` and verifies the
 actual distfile bytes. Use a new distfile name when its bytes change so retained
 ebuilds remain installable. A recipe with `inherit` requires staged eclass
-evaluation even when it declares a literal `SRC_URI`. Use a separate update path
-for inherited eclasses and dynamic source expressions until
-[G2 staged source evaluation](https://github.com/arran4/g2/issues/653) is available.
+evaluation even when it declares a literal `SRC_URI`. Use a separate update path for recipes that inherit eclasses or use dynamic source expressions.
 A failed package is excluded from the candidate and the overall pull exits with
 an error. Inspect the diagnostics and rerun before publishing the staged update.
 
@@ -73,7 +71,7 @@ For review publication, set `mode: publish`, `target: ebuild`,
 `verified-base` to the verified overlay commit. The publishing job uses the
 default branch and needs permission to push the review branch and open a pull
 request. If the remote default branch advances after verification, stage and
-verify again against its new commit. Publication copies new ebuilds and changed Manifests. Existing package files
+verify again against its new commit. Publication copies new ebuilds, changed Manifests and first-registration metadata. Existing package files
 included for validation must match the checkout. Apply this flow first in a
 disposable overlay before deploying it for `app-misc/pull-packager-bin`.
 
@@ -81,7 +79,7 @@ To limit a Gentoo receiver to specific package directories, add a
 `gentoo-packages.txt` member to its TXTAR configuration. Each line pairs a
 Gentoo package with a producer already in the source list. A producer can own
 both variants by listing both directories on separate lines. The following
-configuration selects only the first planned production package.
+configuration limits the receiver to the listed package directory.
 
 ```text
 -- sources.txt --
@@ -89,3 +87,54 @@ https://github.com/arran4/pull-packager
 -- gentoo-packages.txt --
 app-misc/pull-packager-bin arran4/pull-packager
 ```
+
+### Package metadata on first registration
+
+A previously absent package directory receives `metadata.xml` with the
+trusted release repository as its GitHub upstream identifier. By default it
+contains the Gentoo `maintainer-needed` comment: a producer is not
+automatically assigned overlay maintainership.
+
+To declare the overlay's actual maintainers, use a receiver-level TXTAR member:
+
+```text
+-- gentoo-metadata.json --
+{"maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
+```
+
+Replace the example with the actual maintainer's chosen contact information.
+The maintainer setting supplies defaults only. Existing package metadata is
+preserved unless the receiving overlay explicitly provides replacement files.
+For package `app-misc/tool`, commit these files in the overlay:
+
+- `metadata/pull-packager/app-misc/tool/after.xml`: the complete desired
+  metadata, including the verified producer's GitHub remote ID. Use this to
+  set package-specific maintainers, USE descriptions, and other metadata
+  instead of the generated defaults. Pull Packager does not guess them.
+- `metadata/pull-packager/app-misc/tool/before.xml`: an exact copy of the
+  current package metadata, required only to replace an existing file.
+  Publication independently compares both files against the verified base.
+  A later human edit blocks the replacement until expressly re-authorized.
+
+A correct replacement is not staged again. For an existing package with no
+metadata file, add the first file in a normal overlay PR.
+
+With thick Manifests, the receiver includes the new metadata file's hash.
+The independently verified candidate must include a Manifest and an ebuild
+alongside the metadata. Publication rejects unauthorized replacements.
+
+
+### Portage metadata cache
+
+A receiving overlay that declares `cache-formats = md5-dict` requires
+native Portage metadata evaluation during staging. Run the receiver in an
+isolated, read-only-credential environment with Portage and the overlay's
+configured masters available. The candidate includes exact-revision
+`metadata/md5-cache/<category>/<package>-<PVR>` entries generated with G2
+from the staged ebuild, even when only the cache needs correction. Without
+a declared md5-dict format the receiver does not generate this cache.
+
+Independently regenerate and compare the staged cache with native Portage
+in the verification job before publication. The write-authorized job only
+checks the verified base, candidate paths and ebuild/cache integrity; it
+never evaluates downloaded ebuilds.

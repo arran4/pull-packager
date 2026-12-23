@@ -25,7 +25,7 @@ Override a starter with the matching target-binary.tmpl member in TXTAR. Older t
 
 The built-in Nix recipes declare application metadata from the release configuration. The application licence is inferred from the tagged repository when omitted; a target-specific `license` overrides the global value. It is interpreted as an SPDX identifier and resolved using Nixpkgs' licence library. It is not the licence of the packaging template. For compound SPDX expressions or other licence representations that cannot be mapped unambiguously, use a custom Nix TXTAR template to express the correct Nix licence metadata; never substitute a convenient unrelated licence.
 
-Source provenance describes how installed contents were produced. Built-in binary recipes default to `lib.sourceTypes.binaryNativeCode`, regardless of the source language. Optional `nix-source-provenance` replaces that default with a nonempty list of Nixpkgs source-type names: `fromSource`, `binaryNativeCode`, `binaryBytecode`, `binaryFirmware`, and `obfuscatedCode`. Unknown or repeated names are rejected. Use an override only when the actual contents justify it. For mixed packages include all applicable types. Future native source builders must choose their own appropriate default. A custom Nix template may use the same helper or supply its own metadata.
+Source provenance describes how installed contents were produced. Built-in binary recipes default to `lib.sourceTypes.binaryNativeCode`, regardless of the source language. Optional `nix-source-provenance` replaces that default with a nonempty list of Nixpkgs source-type names: `fromSource`, `binaryNativeCode`, `binaryBytecode`, `binaryFirmware`, and `obfuscatedCode`. Unknown or repeated names are rejected. Use an override only when the actual contents justify it. For mixed packages include all applicable types. A custom Nix template may use the same helper or supply its own metadata.
 
 By default, supported platforms come from selected release assets. Optional `nix-broken` (boolean) marks a known failure everywhere; alternatively, `nix-broken-platforms` lists specific supported Nix systems such as `aarch64-linux`. The two settings are mutually exclusive. Unsupported or duplicate systems are rejected. Broken is not equivalent to unsupported. Never set broken automatically merely because a candidate failed.
 
@@ -45,21 +45,35 @@ Omit all these fields when normal inference is correct. Target profiles and the 
 
 ## Native runtime dependencies
 
-Each binary target can declare additive native runtime dependencies in `config.json`, for example `"arch": {"dependencies": ["github-cli"]}` and `"scoop": {"dependencies": ["gh"]}`. Names are ecosystem-specific; no automatic translation is performed. Built-in Cask, Homebrew formula, Arch, Nix, Scoop, WinGet and Chocolatey binary templates emit native dependency declarations. The Nix starter wraps the installed executable with a PATH containing the named packages. Nix names must be simple package attributes. Gentoo appends unversioned category/package atoms to the existing `runtime-dependencies` expression. Use the latter for versioned or conditional Gentoo expressions. Custom templates own their dependency handling and can use `.Target.Dependencies` (Gentoo also exposes the effective `.Target.RuntimeDependencies`). Flatpak runtime dependencies are not supported by this field. Omission leaves the existing starter unchanged; dependency replacement/removal is deferred.
+Each binary target can declare additive native runtime dependencies in `config.json`, for example `"arch": {"dependencies": ["github-cli"]}` and `"scoop": {"dependencies": ["gh"]}`. Names are ecosystem-specific; no automatic translation is performed. Built-in Cask, Homebrew formula, Arch, Nix, Scoop, WinGet and Chocolatey binary templates emit native dependency declarations. The Nix starter wraps the installed executable with a PATH containing the named packages. Nix names must be simple package attributes. Gentoo appends unversioned category/package atoms to the existing `runtime-dependencies` expression. Use the latter for versioned or conditional Gentoo expressions. Custom templates own their dependency handling and can use `.Target.Dependencies` (Gentoo also exposes the effective `.Target.RuntimeDependencies`). Flatpak runtime dependencies are not supported by this field. Omitting this field keeps the starter defaults. It cannot replace or remove dependencies.
 
 ## Gentoo binary starter
 
 The shared Gentoo renderer derives unstable keywords from selected Linux release archives using the filename decoder's Gentoo architecture vocabulary. Select assets explicitly when several archives target the same architecture. Override `keywords` to choose stable keywords only when the corresponding selected architectures are supported; the list must cover the selected architectures exactly.
 
-Optional target fields: `slot` (default `0`), `eapi` (currently `8`), `restrict` (default `strip test`, empty string disables restrictions), `iuse`, `build-dependencies` (BDEPEND), `compile-dependencies` (DEPEND), and `runtime-dependencies` (RDEPEND). Installation lists `dobin`, `dosbin`, `dodoc`, and `doman` use archive-relative paths; omit `dobin` to install the configured binary, or set it to an empty list to disable that default. For more complex build/install phases, supply a custom template. Native Gentoo license expressions can be set per target; automatic SPDX conversion uses a deliberately finite embedded mapping and refuses unknown expressions. The shared renderer uses literal supplier URLs and versioned distfile names (it preserves release asset names that already contain the version). Existing custom templates retain their naming policy. Category membership, eclass-aware validation, revisions, Manifest and publication belong to later overlay integration.
+Optional target fields: `slot` (default `0`), `eapi` (currently `8`), `restrict` (default `strip test`, empty string disables restrictions), `iuse`, `build-dependencies` (BDEPEND), `compile-dependencies` (DEPEND), and `runtime-dependencies` (RDEPEND). Installation lists `dobin`, `dosbin`, `dodoc`, and `doman` use archive-relative paths; omit `dobin` to install the configured binary, or set it to an empty list to disable that default. For more complex build/install phases, supply a custom template. Native Gentoo license expressions can be set per target; automatic SPDX conversion uses a deliberately finite embedded mapping and refuses unknown expressions. The shared renderer uses literal supplier URLs and versioned distfile names (it preserves release asset names that already contain the version). Existing custom templates retain their naming policy. The producer emits the ebuild. See the [consumer guide](../receiver/#stage-a-gentoo-overlay-update) for overlay package ownership, revisions, Manifests and verified review PRs.
 
 ### When to provide an ebuild
+
+Additional binary installation fields use the shared planner: `dodir` is a list of absolute package directories, and `dosym`, `doins`, `doexe`, `doconfd`, `doenvd`, `doheader`, `doinitd`, and `systemd` are lists of objects with `src`, `dst`, and optional `use` and `archs` guards. For archive-backed operations, `src` must be present in the selected archive(s), relative to `archive-wrapper`; `dst` is a normalized absolute package path. Gentoo fixed-directory helpers require their native installation directory (for example, `/etc/conf.d` for `doconfd`); use a separate `doexe` item for an explicit executable destination. To replace rather than supplement the default binary installation, set `dobin` to an empty list. For `dosym`, both paths are literal absolute paths (the source is the link target, not an archive member). Systemd files are placed directly using the shared renderer's `doins` path rather than inheriting the systemd eclass, so the recipe remains compatible with the current statically verifiable receiver. Example:
+
+```json
+{
+  "category": "app-misc",
+  "dodir": ["/var/lib/example"],
+  "dosym": [{"src": "/usr/bin/example", "dst": "/usr/bin/example-alias"}],
+  "doins": [{"src": "example.conf", "dst": "/etc/example.conf"}],
+  "systemd": [{"src": "example.service", "dst": "/usr/lib/systemd/system/example.service", "use": ["systemd"]}]
+}
+```
+
+These fields apply to the default binary renderer; a custom template remains responsible for its own installation. Use a custom template if the shared renderer cannot express your install steps.
 
 The starter covers Linux tar.gz archives with one selected archive per architecture, archive-relative installation paths and ordinary executable, documentation and manual-page installation. It does not compile the archive. The default uses the released shared publisher's bounded archive inspector and renderer. It requires the published size and SHA256 digest, verifies every selected executable against the architecture and checks documentation/manual member paths. Use the optional `archive-wrapper` to declare a shared wrapper directory; paths in install lists are relative to that wrapper. Explicit custom templates retain responsibility for archive layout and installation. Use a custom `ebuild-binary/ebuild.tmpl` when the archive needs bespoke install steps, unpacking or different destinations. Supply `ebuild-source/ebuild.tmpl` for source builds; there is no generic source recipe.
 
 Binary overrides currently retain the same asset selection and static SRC_URI constraints as the starter. Overrides involving inherited eclasses, unsupported archive formats, multiple same-architecture archives, auxiliary files or non-authoritative source lists are not fully supported yet. A staged candidate is not proof that Portage can install every selected architecture.
 
-The default binary path uses [Gentoo Overlay Publisher v0.0.3](https://github.com/arran4/gentoo-overlay-publisher/releases/tag/v0.0.3). [Pull Packager #69](https://github.com/arran4/pull-packager/issues/69) tracks richer shared install policy and auxiliary files; tagged GoReleaser hints remain tracked by #50. Hydrating the legacy ebuild template provides an explicit custom override rather than the shared default. No new competing installation engine is planned. [G2 #650](https://github.com/arran4/g2/issues/650) tracks the public identity validator; [#6](https://github.com/arran4/pull-packager/issues/6) tracks receiver-side publication.
+To inspect or customize the ebuild, hydrate the ebuild template and add it as an explicit override in your producer TXTAR. This replaces the default renderer for that target.
 
 ## Action
 
@@ -159,7 +173,7 @@ pull-packager hydrate package --target ebuild-binary
 | Homebrew formula, Arch, Nix, WinGet | Binary starter templates; native validation required |
 | Flatpak | Existing native bundle transport |
 | Chocolatey | Checked Windows ZIP install recipes |
-| Gentoo source/binary | Explicit ebuild generation and staging; overlay publication not yet supported |
+| Gentoo source/binary | Explicit ebuild generation, staged overlay updates, and verified review PRs; inherited eclasses require a separate update path |
 
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
 
@@ -194,7 +208,7 @@ Keep common application metadata in `config.json`. A TXTAR entry such as `arch-c
 {"dependencies":["git"]}
 ~~~
 
-Omitted fields inherit; explicit values replace the whole field (including lists or maps); null resets the value so normal defaults apply, while an empty list remains explicit where the target supports it. Target aliases refer to one canonical variant. If the common targets map is omitted or empty, ordinary compatible targets are still discovered automatically in addition to the explicit fragments. A nonempty common map limits selection to its entries plus explicit fragments. CLI target selection takes precedence. List add/remove operators are not yet supported.
+Omitted fields inherit; explicit values replace the whole field (including lists or maps); null resets the value so normal defaults apply, while an empty list remains explicit where the target supports it. Target aliases refer to one canonical variant. If the common targets map is omitted or empty, ordinary compatible targets are still discovered automatically in addition to the explicit fragments. A nonempty common map limits selection to its entries plus explicit fragments. CLI target selection takes precedence. Set the complete list to add or remove entries.
 
 ### Gentoo ARM variant preference
 

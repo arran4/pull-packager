@@ -123,6 +123,12 @@ func verifyGentooRetirementEvidence(base, candidate fs.FS, evidence gentooRetire
 	// Cache path is derived from the old ebuild, never supplied by a producer.
 	category := path.Dir(evidence.Package)
 	cache := path.Join("metadata/md5-cache", category, strings.TrimSuffix(evidence.Retired, ".ebuild"))
+	if _, err := fs.Lstat(candidate, cache); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("candidate contains retired cache")
+	}
 	body, err := retentionReadRegular(base, cache)
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && evidence.CacheSHA256 == "":

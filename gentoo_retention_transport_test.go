@@ -44,6 +44,21 @@ func TestGentooRetirementPlanIndependentVerification(t *testing.T) {
 		{"cache drift", func(base, _ fstest.MapFS, _ *gentooRetirementPlan) {
 			base[cachePath] = &fstest.MapFile{Data: []byte("changed")}
 		}, true},
+		{"retired cache still staged", func(_, candidate fstest.MapFS, _ *gentooRetirementPlan) {
+			candidate[cachePath] = &fstest.MapFile{Data: cache}
+		}, true},
+		{"missing required incoming cache", func(base, _ fstest.MapFS, _ *gentooRetirementPlan) {
+			base["metadata/layout.conf"] = &fstest.MapFile{Data: []byte("cache-formats = md5-dict\n")}
+		}, true},
+		{"approved metadata replacement", func(base, candidate fstest.MapFS, _ *gentooRetirementPlan) {
+			before := []byte("<pkgmetadata><!-- previous --></pkgmetadata>")
+			after := []byte("<pkgmetadata><upstream><remote-id type=\"github\">owner/repo</remote-id></upstream></pkgmetadata>")
+			base[pkg+"/metadata.xml"] = &fstest.MapFile{Data: before, Mode: 0644}
+			base["metadata/pull-packager/"+pkg+"/before.xml"] = &fstest.MapFile{Data: before, Mode: 0644}
+			base["metadata/pull-packager/"+pkg+"/after.xml"] = &fstest.MapFile{Data: after, Mode: 0644}
+			candidate[pkg+"/metadata.xml"] = &fstest.MapFile{Data: after, Mode: 0644}
+		}, false},
+
 		{"substituted incoming", func(_, candidate fstest.MapFS, p *gentooRetirementPlan) {
 			b := append([]byte{}, incoming...)
 			b = append(b, []byte("# changed\n")...)
@@ -60,7 +75,7 @@ func TestGentooRetirementPlanIndependentVerification(t *testing.T) {
 		}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := fstest.MapFS{pkg + "/" + oldName: {Data: old, Mode: 0644}, pkg + "/" + manualName: {Data: recipe, Mode: 0644}, cachePath: {Data: cache, Mode: 0644}}
+			base := fstest.MapFS{"metadata/layout.conf": {Data: []byte("thin-manifests = true\ncache-formats =\n")}, pkg + "/" + oldName: {Data: old, Mode: 0644}, pkg + "/" + manualName: {Data: recipe, Mode: 0644}, cachePath: {Data: cache, Mode: 0644}}
 			candidate := fstest.MapFS{pkg + "/" + newName: {Data: incoming}, pkg + "/" + manualName: {Data: recipe, Mode: 0644}, pkg + "/Manifest": {Data: manifest}}
 			plan := gentooRetirementPlan{Version: 1, Base: baseSHA, Producer: producer, Package: pkg, Incoming: newName, ManifestSHA256: digest(manifest), Retirements: []gentooRetirementEvidence{{Producer: producer, Package: pkg, Incoming: newName, IncomingSHA256: digest(incoming), Retired: oldName, RetiredSHA256: digest(old), CacheSHA256: digest(cache)}}}
 			if tc.change != nil {

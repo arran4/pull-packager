@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/arran4/g2"
 )
@@ -25,13 +26,14 @@ var gentooRetirementBasePattern = regexp.MustCompile("^[0-9a-f]{40}$")
 // native verifier must also check the final Manifest/cache and package build.
 // No publication code consumes this contract until those gates are connected.
 type gentooRetirementPlan struct {
-	Version        int                        `json:"version"`
-	Base           string                     `json:"base"`
-	Producer       string                     `json:"producer"`
-	Package        string                     `json:"package"`
-	Incoming       string                     `json:"incoming"`
-	ManifestSHA256 string                     `json:"manifest-sha256"`
-	Retirements    []gentooRetirementEvidence `json:"retirements"`
+	Version             int                        `json:"version"`
+	Base                string                     `json:"base"`
+	Producer            string                     `json:"producer"`
+	Package             string                     `json:"package"`
+	Incoming            string                     `json:"incoming"`
+	ManifestSHA256      string                     `json:"manifest-sha256"`
+	IncomingCacheSHA256 string                     `json:"incoming-cache-sha256,omitempty"`
+	Retirements         []gentooRetirementEvidence `json:"retirements"`
 }
 
 func decodeGentooRetirementPlan(data []byte) (gentooRetirementPlan, error) {
@@ -83,7 +85,15 @@ func verifyGentooRetirementPlan(base, candidate fs.FS, scratch *os.Root, baseSHA
 	if digest(manifest) != plan.ManifestSHA256 {
 		return fmt.Errorf("retirement candidate Manifest checksum mismatch")
 	}
+	if err := verifyGentooRetirementIncomingCache(base, candidate, pkg, incoming, contents, plan.IncomingCacheSHA256); err != nil {
+		return err
+	}
 	if err := copyGentooPackage(base, scratch, pkg); err != nil {
+		return err
+	}
+	// Existing metadata may be replaced only through the normal receiver-owned
+	// exact before/after policy, independently reconstructed from the base.
+	if _, err := stageGentooMetadata(base, scratch, pkg, producer, gentooMetadataPolicy{}); err != nil {
 		return err
 	}
 	filename := path.Join(pkg, incoming)
@@ -210,4 +220,35 @@ func verifyGentooRetirementManifest(base fs.FS, scratch *os.Root, pkg string, fe
 		return fmt.Errorf("retirement Manifest differs from independently reconciled base")
 	}
 	return nil
+}
+
+// Bind the exact incoming G2-generated cache to a retirement plan when the
+// overlay declares md5-dict. Native re-evaluation is still mandatory; a
+// matching MD5 alone does not authenticate the metadata values.
+func verifyGentooRetirementIncomingCache(base, candidate fs.FS, pkg, incoming string, ebuild []byte, sha string) error {
+	layout, err := receiverGentooLayout(base)
+	if err != nil {
+		return err
+	}
+	name := path.Join("metadata/md5-cache", path.Dir(pkg), strings.TrimSuffix(incoming, ".ebuild"))
+	if !slices.Contains(layout.GetValuesAsSlice("cache-formats"), "md5-dict") {
+		if sha != "" {
+			return fmt.Errorf("unexpected incoming cache in retirement plan")
+		}
+		if _, err := fs.Lstat(candidate, name); !errors.Is(err, fs.ErrNotExist) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("unexpected staged cache in retirement plan")
+		}
+		return nil
+	}
+	body, err := retentionReadRegular(candidate, name)
+	if err != nil {
+		return fmt.Errorf("incoming retirement cache %s: %w", name, err)
+	}
+	if sha == "" || digest(body) != sha {
+		return fmt.Errorf("retirement candidate cache digest mismatch")
+	}
+	return validateGentooCacheContent(name, ebuild, body)
 }

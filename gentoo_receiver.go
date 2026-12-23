@@ -21,7 +21,11 @@ type gentooReceiverCandidate struct {
 	file          File
 }
 
-func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string) error {
+func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string, metadataPolicy gentooMetadataPolicy) error {
+	return pullGentooWithPortage(ctx, supplier, base, sources, output, fetcher, owners, metadataPolicy, nil, "")
+}
+
+func pullGentooWithPortage(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string, metadataPolicy gentooMetadataPolicy, portage g2.PortageContext, reposConf string) error {
 	root, err := openOutput(output)
 	if err != nil {
 		return err
@@ -85,7 +89,7 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, candidate.validationErr))
 			continue
 		}
-		if err := stageGentooPackage(ctx, supplier, base, root, pkg, candidate, layout, fetcher, owners == nil); err != nil {
+		if err := stageGentooPackage(ctx, supplier, base, root, pkg, candidate, layout, fetcher, owners == nil, metadataPolicy, portage, reposConf); err != nil {
 			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, err))
 		}
 	}
@@ -142,7 +146,7 @@ func receiverGentooLayout(base fs.FS) (*g2.LayoutConf, error) {
 	return layout, nil
 }
 
-func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, output *os.Root, pkg string, candidate gentooReceiverCandidate, layout *g2.LayoutConf, fetcher g2.ManifestFetcher, sourceOnly bool) error {
+func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, output *os.Root, pkg string, candidate gentooReceiverCandidate, layout *g2.LayoutConf, fetcher g2.ManifestFetcher, sourceOnly bool, metadataPolicy gentooMetadataPolicy, portage g2.PortageContext, reposConf string) error {
 	buf := &boundedArchiveBuffer{max: 1024 * 1024}
 	if err := supplier.Download(ctx, candidate.repo, candidate.tag, candidate.file.Asset, buf); err != nil {
 		return err
@@ -150,6 +154,13 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	content := buf.buffer.Bytes()
 	if digest(content) != candidate.file.SHA256 {
 		return fmt.Errorf("checksum mismatch: %s", candidate.file.Asset)
+	}
+	retention, err := gentooRecipeRetention(content)
+	if err != nil {
+		return err
+	}
+	if retention.Keep > 0 {
+		return fmt.Errorf("Gentoo version retirement requires verified deletion publication")
 	}
 
 	owner, atom, err := gentooRecipeProvenance(content)
@@ -179,6 +190,10 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err := copyGentooPackage(base, snapshot, pkg); err != nil {
 		return err
 	}
+	metadataChanged, err := stageGentooMetadata(base, snapshot, pkg, candidate.repo, metadataPolicy)
+	if err != nil {
+		return err
+	}
 	category, name, _ := strings.Cut(pkg, "/")
 	hashes := layout.GetValuesAsSlice("manifest-hashes")
 	if len(hashes) == 0 {
@@ -193,11 +208,24 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err != nil {
 		return err
 	}
-	result, err := g2.InstallEbuild(g2.InstallEbuildOptions{
+	opts := g2.InstallEbuildOptions{
 		RepoDir: scratch, Category: category, PackageName: name, CandidateFilename: path.Base(candidate.file.Path),
 		CandidateContent: content, CacheMode: g2.InstallCacheNone, Hashes: hashes,
 		VerifyContent: g2.VerifyContentNew, ManifestFetcher: fetcher, LintFunc: lintGentooCandidate,
-	})
+	}
+	managedCache := slices.Contains(layout.GetValuesAsSlice("cache-formats"), "md5-dict")
+	if managedCache {
+		if err := copyGentooCacheContext(base, snapshot); err != nil {
+			return err
+		}
+		opts.CacheMode = g2.InstallCacheStrict
+		opts.UsePortage = true
+		opts.RequirePortageMetadata = true
+		opts.ResolveEclasses = true
+		opts.PortageContext = portage
+		opts.ReposConfPath = reposConf
+	}
+	result, err := g2.InstallEbuild(opts)
 	if err != nil {
 		return err
 	}
@@ -205,7 +233,33 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err != nil {
 		return err
 	}
-	if !manifestChanged && !slices.ContainsFunc(result.ApplyReport.Completed, func(m g2.MutationRecord) bool { return m.Kind != "manifest" }) {
+	cacheChanged := false
+	if managedCache {
+		if result.CacheStatus != "updated" && result.CacheStatus != "unchanged" {
+			return fmt.Errorf("authoritative cache unavailable for %s: %s", pkg, result.CacheStatus)
+		}
+		cacheChanged, err = stageGentooCache(base, snapshot, output, pkg, path.Base(result.TargetEbuildPath), layout)
+		if err != nil {
+			return err
+		}
+	}
+	recipeChanged := slices.ContainsFunc(result.ApplyReport.Completed, func(m g2.MutationRecord) bool { return m.Kind != "manifest" && m.Kind != "cache" })
+	if managedCache && recipeChanged && !cacheChanged {
+		// A pre-existing byte-identical orphan cache does not replace the
+		// required candidate sidecar for a newly staged recipe.
+		cache := path.Join("metadata/md5-cache", category, strings.TrimSuffix(path.Base(result.TargetEbuildPath), ".ebuild"))
+		body, err := snapshot.ReadFile(cache)
+		if err != nil {
+			return err
+		}
+		if err := output.MkdirAll(path.Dir(cache), 0755); err != nil {
+			return err
+		}
+		if err := output.WriteFile(cache, body, 0644); err != nil {
+			return err
+		}
+	}
+	if !metadataChanged && !manifestChanged && !cacheChanged && !recipeChanged {
 		return nil
 	}
 	if err := output.MkdirAll(category, 0755); err != nil {

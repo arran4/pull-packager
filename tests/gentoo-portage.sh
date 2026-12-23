@@ -4,6 +4,7 @@ overlay="$RUNNER_TEMP/overlay"
 distfiles="$RUNNER_TEMP/distfiles"
 mkdir -p "$overlay"/{metadata,profiles} "$distfiles"
 candidate_version=${1:-}
+cache_test_mount=()
 if [[ -n "$candidate_version" ]]; then
   [[ "$candidate_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   candidate_dir=$(realpath "${2:?candidate release asset directory}")
@@ -57,6 +58,8 @@ install(TARGETS pull-packager-source-smoke DESTINATION bin)
 CMAKE
   tar -C "$src" -czf "$distfiles/pull-packager-source-smoke-1.0.0.tar.gz" pull-packager-source-smoke-1.0.0
   PULL_PACKAGER_GENTOO_ARCHIVE="$distfiles/binary-smoke_1.0.0_linux_amd64.tar.gz" PULL_PACKAGER_GENTOO_FIXTURE_DIR="$overlay" PULL_PACKAGER_GENTOO_DISTFILES="$distfiles" go test -count=1 -run '^TestGentooPortagePilot$' -v .
+  CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/gentoo-native-cache.test" .
+  cache_test_mount=(--mount "type=bind,src=$RUNNER_TEMP/gentoo-native-cache.test,dst=/tmp/gentoo-native-cache.test,readonly")
 fi
 # Use the same pinned images as the existing Gentoo smoke overlay.
 stage3=gentoo/stage3@sha256:b49a69efcf22e141a2cc5e6a08fe75d651463d8ecec0ec055c2da4b97056ec89
@@ -68,6 +71,7 @@ docker run --rm --volumes-from "$container:ro" \
   --mount "type=bind,src=$overlay,dst=/var/db/repos/smoke" \
   --mount "type=bind,src=$distfiles,dst=/var/cache/distfiles" \
   -e "CANDIDATE_VERSION=$candidate_version" \
+  "${cache_test_mount[@]}" \
   "$stage3" /bin/bash -euc '
     mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
     printf "%s\n" "[gentoo]" "location = /var/db/repos/gentoo" "auto-sync = no" > /etc/portage/repos.conf/gentoo.conf
@@ -83,6 +87,9 @@ docker run --rm --volumes-from "$container:ro" \
       /usr/bin/pull-packager help
       exit 0
     fi
+    emerge --color=n --ask=n --oneshot --getbinpkg app-portage/gentoolkit
+    PULL_PACKAGER_GENTOO_NATIVE_MASTER=/var/db/repos/gentoo PULL_PACKAGER_GENTOO_REQUIRE_EUSE=1 \
+      /tmp/gentoo-native-cache.test -test.run "^TestGentooReceiverNativeCache$" -test.v
     emerge --color=n --ask=n --oneshot --getbinpkg dev-build/cmake
     for version in 0.0.8 0.0.9; do
       emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-bin-$version::pull-packager-smoke"

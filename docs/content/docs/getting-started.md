@@ -50,7 +50,7 @@ jobs:
       - run: ruby -c candidate/Casks/pull-packager.rb
 ~~~
 
-Use `@latest` without a version input for normal use. If reproducing a historical release using an older Action (through v0.1.13), set the corresponding `version` input as well. See the [Action reference](../reference/#action) for prerequisites, permissions and all inputs.
+Use `@latest` without a version input for normal use. To reproduce an older setup, see [version selection](../reference/#version-selection). See the [Action reference](../reference/#action) for prerequisites and permissions.
 
 The public release contains the cask and index. The expected candidate is candidate/Casks/pull-packager.rb. The Action does not change your Git repository in this mode. Inspect the file before installing or committing it. Native installation tests are distinct from syntax validation.
 
@@ -66,7 +66,7 @@ Flatpak is an explicit producer opt-in. Use the receiver workflow printed by:
 pull-packager hydrate package --target flatpak-receiver
 ~~~
 
-Configure a public receiving repository with GitHub Actions Pages, a trusted producer list and an AetherPak catalogue. Keep aetherpak.yaml in JSON-compatible YAML. The [complete signed Flatpak getting-started guide](https://github.com/arran4/flatpak-repo/blob/main/docs/getting-started.md) covers generating a dedicated passphrase-protected GPG key, choosing its actual fingerprint, checking that the private key export is nonempty, backing up the key and passphrase in Bitwarden, setting both Actions secrets and activating publication.
+Follow the [signed Flatpak setup guide](https://github.com/arran4/flatpak-repo/blob/main/docs/getting-started.md) to configure the receiving repository, trusted producers and signing. For a starter you can edit, see [Create a package repository](../repository/#signed-flatpak-catalogue).
 
 The workflow references both AETHERPAK_GPG_PRIVATE_KEY and AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE. Both must be populated with matching nonempty values; an empty key, a literal placeholder or a dummy passphrase is not sufficient. Never include these credentials in a TXTAR file, Git commit, CI logs or issue. Use signed publication only after the signing preflight succeeds. GHCR holds the OCI images; Pages holds the catalogue and signature metadata.
 
