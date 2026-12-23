@@ -44,21 +44,8 @@ func stageGentooCache(base fs.FS, snapshot, output *os.Root, pkg, filename strin
 	if err != nil {
 		return false, err
 	}
-	wantMD5 := fmt.Sprintf("_md5_=%x", md5.Sum(ebuild))
-	var phases, checksum int
-	for _, entry := range strings.Split(string(expected), "\n") {
-		if strings.HasPrefix(entry, "DEFINED_PHASES=") && len(entry) > len("DEFINED_PHASES=") {
-			phases++
-		}
-		if strings.HasPrefix(entry, "_md5_=") {
-			checksum++
-			if entry != wantMD5 {
-				return false, fmt.Errorf("stale Portage cache for %s", rel)
-			}
-		}
-	}
-	if phases != 1 || checksum != 1 {
-		return false, fmt.Errorf("incomplete Portage cache for %s", rel)
+	if err := validateGentooCacheContent(rel, ebuild, expected); err != nil {
+		return false, err
 	}
 
 	// Reject symlinks and non-regular input, including at ancestor paths.
@@ -143,5 +130,26 @@ func copyGentooCacheContext(base fs.FS, snapshot *os.Root) error {
 			return err
 		}
 	}
+	return nil
+}
+
+func validateGentooCacheContent(rel string, ebuild, expected []byte) error {
+	wantMD5 := fmt.Sprintf("_md5_=%x", md5.Sum(ebuild))
+	var phases, checksum int
+	for _, entry := range strings.Split(string(expected), "\n") {
+		if strings.HasPrefix(entry, "DEFINED_PHASES=") && len(entry) > len("DEFINED_PHASES=") {
+			phases++
+		}
+		if strings.HasPrefix(entry, "_md5_=") {
+			checksum++
+			if entry != wantMD5 {
+				return fmt.Errorf("stale Portage cache for %s", rel)
+			}
+		}
+	}
+	if phases != 1 || checksum != 1 {
+		return fmt.Errorf("incomplete Portage cache for %s", rel)
+	}
+
 	return nil
 }

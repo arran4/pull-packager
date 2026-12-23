@@ -155,6 +155,13 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if digest(content) != candidate.file.SHA256 {
 		return fmt.Errorf("checksum mismatch: %s", candidate.file.Asset)
 	}
+	retention, err := gentooRecipeRetention(content)
+	if err != nil {
+		return err
+	}
+	if retention.Keep > 0 {
+		return fmt.Errorf("Gentoo version retirement requires verified deletion publication")
+	}
 
 	owner, atom, err := gentooRecipeProvenance(content)
 	if err != nil {

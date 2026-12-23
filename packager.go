@@ -103,6 +103,9 @@ type Target struct {
 	NixSourceProvenance []string           `json:"nix-source-provenance,omitempty"`
 	Bundle              *ApplicationBundle `json:"bundle,omitempty"`
 
+	KeepVersions             int    `json:"keep-versions,omitempty"`
+	VersionRetentionStrategy string `json:"version-retention-strategy,omitempty"`
+
 	Doexe    []GentooInstallItem `json:"doexe,omitempty"`
 	Doconfd  []GentooInstallItem `json:"doconfd,omitempty"`
 	Doenvd   []GentooInstallItem `json:"doenvd,omitempty"`
