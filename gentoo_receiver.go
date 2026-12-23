@@ -21,7 +21,7 @@ type gentooReceiverCandidate struct {
 	file          File
 }
 
-func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string) error {
+func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string, metadataPolicy gentooMetadataPolicy) error {
 	root, err := openOutput(output)
 	if err != nil {
 		return err
@@ -85,7 +85,7 @@ func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []st
 			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, candidate.validationErr))
 			continue
 		}
-		if err := stageGentooPackage(ctx, supplier, base, root, pkg, candidate, layout, fetcher); err != nil {
+		if err := stageGentooPackage(ctx, supplier, base, root, pkg, candidate, layout, fetcher, owners == nil, metadataPolicy); err != nil {
 			failures = append(failures, fmt.Errorf("%s (%s): %w", pkg, candidate.repo, err))
 		}
 	}
@@ -142,7 +142,7 @@ func receiverGentooLayout(base fs.FS) (*g2.LayoutConf, error) {
 	return layout, nil
 }
 
-func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, output *os.Root, pkg string, candidate gentooReceiverCandidate, layout *g2.LayoutConf, fetcher g2.ManifestFetcher) error {
+func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, output *os.Root, pkg string, candidate gentooReceiverCandidate, layout *g2.LayoutConf, fetcher g2.ManifestFetcher, sourceOnly bool, metadataPolicy gentooMetadataPolicy) error {
 	buf := &boundedArchiveBuffer{max: 1024 * 1024}
 	if err := supplier.Download(ctx, candidate.repo, candidate.tag, candidate.file.Asset, buf); err != nil {
 		return err
@@ -150,6 +150,19 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	content := buf.buffer.Bytes()
 	if digest(content) != candidate.file.SHA256 {
 		return fmt.Errorf("checksum mismatch: %s", candidate.file.Asset)
+	}
+
+	owner, atom, err := gentooRecipeProvenance(content)
+	if err != nil {
+		return err
+	}
+	if owner != "" && (!strings.EqualFold(owner, candidate.repo) || atom != pkg) {
+		return fmt.Errorf("ebuild provenance does not match index path and configured producer")
+	}
+	if sourceOnly {
+		if err := verifyGentooOwnership(base, candidate.repo, pkg, owner != ""); err != nil {
+			return err
+		}
 	}
 
 	scratch, err := os.MkdirTemp(output.Name(), ".gentoo-")
@@ -164,6 +177,10 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	}
 	defer snapshot.Close()
 	if err := copyGentooPackage(base, snapshot, pkg); err != nil {
+		return err
+	}
+	metadataChanged, err := stageGentooMetadata(base, snapshot, pkg, candidate.repo, metadataPolicy)
+	if err != nil {
 		return err
 	}
 	category, name, _ := strings.Cut(pkg, "/")
@@ -192,7 +209,7 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err != nil {
 		return err
 	}
-	if !manifestChanged && !slices.ContainsFunc(result.ApplyReport.Completed, func(m g2.MutationRecord) bool { return m.Kind != "manifest" }) {
+	if !metadataChanged && !manifestChanged && !slices.ContainsFunc(result.ApplyReport.Completed, func(m g2.MutationRecord) bool { return m.Kind != "manifest" }) {
 		return nil
 	}
 	if err := output.MkdirAll(category, 0755); err != nil {

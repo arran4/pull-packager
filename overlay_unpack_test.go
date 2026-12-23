@@ -3,110 +3,98 @@
 package pullpackager
 
 import (
+	"bytes"
+	"errors"
+	"io"
 	"io/fs"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/arran4/pull-packager/internal/overlaybundle"
 )
 
-func TestGentooOverlayCLI(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "pull-packager.exe")
-	if output, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/pull-packager").CombinedOutput(); err != nil {
-		t.Fatalf("build CLI: %v\n%s", err, output)
-	}
-	run := func(wantError bool, args ...string) string {
-		t.Helper()
-		output, err := exec.CommandContext(t.Context(), binary, args...).CombinedOutput()
-		if (err != nil) != wantError {
-			t.Fatalf("run %v: %v\n%s", args, err, output)
-		}
-		return string(output)
-	}
-	snapshot := func(dir string) map[string]string {
-		t.Helper()
-		files := map[string]string{}
-		if err := fs.WalkDir(os.DirFS(dir), ".", func(name string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
+func memoryOverlayWriter(base fstest.MapFS) func([]overlaybundle.File) error {
+	return func(files []overlaybundle.File) error {
+		for _, f := range files {
+			if _, exists := base[f.Path]; exists {
+				return fs.ErrExist
 			}
-			if d.IsDir() {
-				files[name+"/"] = ""
-				return nil
-			}
-			body, err := os.ReadFile(filepath.Join(dir, name))
-			files[name] = string(body)
-			return err
-		}); err != nil {
-			t.Fatal(err)
+			base[f.Path] = &fstest.MapFile{Data: f.Data}
 		}
-		return files
+		return nil
 	}
-	const first = "app-misc/demo/demo-1.ebuild"
-	const last = "app-misc/demo/files/example.patch"
-	files := []overlaybundle.File{{Path: first, Data: []byte("EAPI=8\n")}, {Path: last, Data: []byte("patch\n")}}
+}
+
+func TestGentooOverlayUnpack(t *testing.T) {
+	const recipe = "app-misc/demo/demo-1.ebuild"
+	const aux = "app-misc/demo/files/example.patch"
+	files := []overlaybundle.File{{Path: recipe, Data: []byte("EAPI=8\n")}, {Path: aux, Data: []byte("patch\n")}}
 	for _, format := range []overlaybundle.Format{overlaybundle.TXTAR, overlaybundle.TarGzip} {
 		t.Run(string(format), func(t *testing.T) {
-			dest := t.TempDir()
-			unrelated := filepath.Join(dest, "local")
-			if err := os.WriteFile(unrelated, []byte("preserve"), 0644); err != nil {
-				t.Fatal(err)
-			}
-			b, err := overlaybundle.Encode(format, nil, files, false)
+			data, err := overlaybundle.Encode(format, nil, files, false)
 			if err != nil {
 				t.Fatal(err)
 			}
-			bundle := filepath.Join(t.TempDir(), "bundle")
-			if err := os.WriteFile(bundle, b, 0644); err != nil {
+			base := fstest.MapFS{"local": {Data: []byte("preserve")}}
+			var out bytes.Buffer
+			run := func(write func([]overlaybundle.File) error) error {
+				out.Reset()
+				return unpackGentooOverlay(bytes.NewReader(data), format, base, &out, write)
+			}
+			if err := run(nil); err != nil || out.String() != "add "+recipe+"\nadd "+aux+"\n" || len(base) != 1 {
+				t.Fatalf("preview: %q, %v, %v", out.String(), base, err)
+			}
+			base[aux] = &fstest.MapFile{Data: []byte("conflict")}
+			if err := run(memoryOverlayWriter(base)); err == nil || len(base) != 2 || string(base[aux].Data) != "conflict" {
+				t.Fatalf("conflict changed destination: %v, %v", base, err)
+			}
+			delete(base, aux)
+			if err := run(memoryOverlayWriter(base)); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"unpack", "gentoo-overlay", "--bundle", bundle, "--output", dest, "--format", string(format)}
-			before := snapshot(dest)
-			if out := run(false, args...); !strings.Contains(out, "add "+first) || !reflect.DeepEqual(before, snapshot(dest)) {
-				t.Fatalf("preview changed filesystem or missed entry: %s", out)
+			for name, want := range map[string]string{recipe: "EAPI=8\n", aux: "patch\n", "local": "preserve"} {
+				got, err := fs.ReadFile(base, name)
+				if err != nil || string(got) != want {
+					t.Fatalf("%s = %q, %v; want %q", name, got, err, want)
+				}
 			}
-			if err := os.MkdirAll(filepath.Dir(filepath.Join(dest, last)), 0755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(dest, last), []byte("conflict"), 0644); err != nil {
-				t.Fatal(err)
-			}
-			before = snapshot(dest)
-			run(true, append(args, "--apply")...)
-			if !reflect.DeepEqual(before, snapshot(dest)) {
-				t.Fatal("conflict partially updated destination")
-			}
-			if err := os.Remove(filepath.Join(dest, last)); err != nil {
-				t.Fatal(err)
-			}
-			run(false, append(args, "--apply")...)
-			got := snapshot(dest)
-			if got[first] != "EAPI=8\n" || got[last] != "patch\n" || got["local"] != "preserve" {
-				t.Fatalf("bad unpack: %v", got)
-			}
-			if out := run(false, append(args, "--apply")...); !strings.Contains(out, "No files to add") || !reflect.DeepEqual(got, snapshot(dest)) {
-				t.Fatalf("repeat changed destination: %s", out)
+			if err := run(func([]overlaybundle.File) error { t.Fatal("replay attempted write"); return nil }); err != nil || out.String() != "No files to add.\n" {
+				t.Fatalf("replay: %q, %v", out.String(), err)
 			}
 		})
 	}
-	dest := t.TempDir()
-	args := []string{"bootstrap", "gentoo-overlay", "--output", dest, "--name", "test-overlay", "--masters", "gentoo,guru"}
-	original := snapshot(dest)
-	run(false, args...)
-	if !reflect.DeepEqual(original, snapshot(dest)) {
-		t.Fatal("bootstrap preview changed destination")
+}
+
+func TestGentooOverlayBootstrap(t *testing.T) {
+	base := fstest.MapFS{}
+	var out bytes.Buffer
+	run := func(write func([]overlaybundle.File) error) error {
+		out.Reset()
+		return bootstrapGentooOverlay("test-overlay", "gentoo,guru", base, &out, write)
 	}
-	run(false, append(args, "--apply")...)
-	got := snapshot(dest)
-	if got["profiles/repo_name"] != "test-overlay\n" || !strings.Contains(got["metadata/layout.conf"], "masters = gentoo guru\n") {
-		t.Fatalf("invalid bootstrap: %v", got)
+	if err := run(nil); err != nil || len(base) != 0 || out.String() != "add metadata/layout.conf\nadd profiles/repo_name\n" {
+		t.Fatalf("preview: %q, %v, %v", out.String(), base, err)
 	}
-	run(true, append(args, "--apply")...)
-	if !reflect.DeepEqual(got, snapshot(dest)) {
-		t.Fatal("second bootstrap modified existing overlay")
+	if err := run(memoryOverlayWriter(base)); err != nil {
+		t.Fatal(err)
+	}
+	want := fstest.MapFS{
+		"profiles/repo_name":   {Data: []byte("test-overlay\n")},
+		"metadata/layout.conf": {Data: []byte("masters = gentoo guru\nthin-manifests = true\n")},
+	}
+	if !reflect.DeepEqual(base, want) {
+		t.Fatalf("bootstrap: %v", base)
+	}
+	if err := run(memoryOverlayWriter(base)); err == nil || !reflect.DeepEqual(base, want) {
+		t.Fatalf("second bootstrap changed overlay: %v, %v", base, err)
+	}
+}
+
+func TestOverlayPreviewWriteFailure(t *testing.T) {
+	want := errors.New("apply failed")
+	files := []overlaybundle.File{{Path: "profiles/repo_name", Data: []byte("example\n")}}
+	if err := previewOverlay(io.Discard, files, func([]overlaybundle.File) error { return want }); !errors.Is(err, want) {
+		t.Fatalf("apply error: %v", err)
 	}
 }

@@ -6,8 +6,9 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-    branches: [main]
-    types: [opened, synchronize]
+    # Stacked reviews can target branches other than main. The route job
+    # keeps off-main validation to pull requests from this repository.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   schedule:
     - cron: '0 19 1 * *'
   workflow_dispatch:
@@ -28,7 +29,11 @@ concurrency:
 jobs:
   route:
     # No runners allocated while private, including manual dispatch.
-    if: ${{ !github.event.repository.private }}
+    if: >-
+      ${{ !github.event.repository.private &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.base.ref == 'main' ||
+           github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     outputs:
       ref: ${{ steps.route.outputs.ref }}
@@ -297,6 +302,23 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Install only from a published release
+        id: install-only
+        uses: ./
+        with:
+          mode: install
+          version: v0.1.16
+          output: consumer-install-only
+      - name: Verify install-only executable and no candidate
+        env:
+          BIN: ${{ steps.install-only.outputs.binary-path }}
+        run: |
+          set -euo pipefail
+          [[ "$BIN" == "$RUNNER_TEMP/pull-packager" && -x "$BIN" ]]
+          "$BIN" version | grep -Fx 'Version: 0.1.16'
+          test ! -e consumer-install-only
+          git diff --exit-code
+          git diff --cached --exit-code
       - name: Stage with rolling released Action
         uses: arran4/pull-packager@latest
         with:
@@ -340,7 +362,7 @@ jobs:
       - run: echo 'All required pre-tag checks passed.'
   publisher:
     needs: [route, release-validation]
-    if: ${{ needs.route.outputs.publish == 'true' && needs.release-validation.result == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && needs.route.outputs.publish == 'true' && needs.release-validation.result == 'success' }}
     runs-on: ubuntu-latest
     concurrency:
       group: publish-release
@@ -503,12 +525,12 @@ jobs:
       - run: hugo --source docs --minify --panicOnWarning
       - run: test -s docs/public/index.html
       - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: docs/public
   docs-deploy:
     needs: [docs-build, verify, workflow-validation]
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages

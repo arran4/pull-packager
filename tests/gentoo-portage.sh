@@ -2,16 +2,66 @@
 set -euo pipefail
 overlay="$RUNNER_TEMP/overlay"
 distfiles="$RUNNER_TEMP/distfiles"
-mkdir -p "$overlay"/{metadata,profiles} "$distfiles"
+mkdir -p "$overlay" "$distfiles"
 candidate_version=${1:-}
 if [[ -n "$candidate_version" ]]; then
   [[ "$candidate_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   candidate_dir=$(realpath "${2:?candidate release asset directory}")
 fi
-printf '%s\n' pull-packager-smoke > "$overlay/profiles/repo_name"
+if [[ -z "$candidate_version" ]]; then
+  cli="$RUNNER_TEMP/pull-packager-cli"
+  go build -o "$cli" ./cmd/pull-packager
+  "$cli" bootstrap gentoo-overlay --output "$overlay" --name pull-packager-smoke --masters gentoo
+  test -z "$(find "$overlay" -mindepth 1 -print -quit)"
+  "$cli" bootstrap gentoo-overlay --output "$overlay" --name pull-packager-smoke --masters gentoo --apply
+  fixture="$RUNNER_TEMP/bundle-fixture"
+  for transport in txtar tar; do
+    pkg="bundle-${transport}-smoke"
+    recipe="app-misc/$pkg/$pkg-1.ebuild"
+    aux="app-misc/$pkg/files/payload.txt"
+    mkdir -p "$fixture/$(dirname "$aux")"
+    cat > "$fixture/$recipe" <<'EBUILD'
+EAPI=8
+DESCRIPTION="Overlay bundle smoke"
+HOMEPAGE="https://example.invalid/"
+LICENSE="MIT"
+SLOT="0"
+KEYWORDS="~amd64"
+S="${WORKDIR}"
+src_install() {
+  insinto /usr/share/${PN}
+  doins "${FILESDIR}/payload.txt"
+}
+EBUILD
+    format="$transport"
+    [[ "$transport" != tar ]] || format=tar.gz
+    printf '%s\n' "$format" > "$fixture/$aux"
+    bundle="$RUNNER_TEMP/gentoo-overlay.$format"
+    if [[ "$transport" == txtar ]]; then
+      { printf -- '-- %s --\n' "$recipe"; cat "$fixture/$recipe"; printf -- '-- %s --\n' "$aux"; cat "$fixture/$aux"; } > "$bundle"
+    else
+      tar --format=ustar --blocking-factor=1 -czf "$bundle" -C "$fixture" "$recipe" "$aux"
+    fi
+    args=(unpack gentoo-overlay --bundle "$bundle" --format "$format" --output "$overlay")
+    "$cli" "${args[@]}"
+    test ! -e "$overlay/$recipe"
+    mkdir -p "$overlay/$(dirname "$aux")"
+    printf '%s\n' conflict > "$overlay/$aux"
+    if "$cli" "${args[@]}" --apply; then exit 1; fi
+    test ! -e "$overlay/$recipe"
+    grep -Fx conflict "$overlay/$aux"
+    rm "$overlay/$aux"
+    "$cli" "${args[@]}" --apply
+    "$cli" "${args[@]}" --apply | grep -Fx 'No files to add.'
+  done
+else
+  mkdir -p "$overlay"/{metadata,profiles}
+  printf '%s\n' pull-packager-smoke > "$overlay/profiles/repo_name"
+  printf '%s\n' 'masters = gentoo' 'thin-manifests = true' > "$overlay/metadata/layout.conf"
+fi
 printf '%s\n' 8 > "$overlay/profiles/eapi"
 printf '%s\n' app-misc > "$overlay/profiles/categories"
-printf '%s\n' 'masters = gentoo' 'thin-manifests = true' 'manifest-hashes = BLAKE2B SHA512' 'manifest-required-hashes = BLAKE2B SHA512' > "$overlay/metadata/layout.conf"
+printf '%s\n' 'manifest-hashes = BLAKE2B SHA512' 'manifest-required-hashes = BLAKE2B SHA512' >> "$overlay/metadata/layout.conf"
 if [[ -n "$candidate_version" ]]; then
   pkg="pull-packager-bin-$candidate_version"
   mkdir -p "$overlay/app-misc/pull-packager-bin"
@@ -72,7 +122,7 @@ docker run --rm --volumes-from "$container:ro" \
     mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
     printf "%s\n" "[gentoo]" "location = /var/db/repos/gentoo" "auto-sync = no" > /etc/portage/repos.conf/gentoo.conf
     printf "%s\n" "[pull-packager-smoke]" "location = /var/db/repos/smoke" "masters = gentoo" "auto-sync = no" > /etc/portage/repos.conf/smoke.conf
-    printf "%s\n" "app-misc/pull-packager-bin ~amd64" "app-misc/pull-packager-source-smoke ~amd64" "app-misc/binary-smoke-bin ~amd64" > /etc/portage/package.accept_keywords/smoke
+    printf "%s\n" "app-misc/pull-packager-bin ~amd64" "app-misc/pull-packager-source-smoke ~amd64" "app-misc/binary-smoke-bin ~amd64" "app-misc/bundle-txtar-smoke ~amd64" "app-misc/bundle-tar-smoke ~amd64" > /etc/portage/package.accept_keywords/smoke
     chown -R portage:portage /var/cache/distfiles
     if [[ -n "$CANDIDATE_VERSION" ]]; then
       # The producer-only release gate receives an ebuild, not a receiver candidate.
@@ -83,6 +133,14 @@ docker run --rm --volumes-from "$container:ro" \
       /usr/bin/pull-packager help
       exit 0
     fi
+    for transport in txtar tar; do
+      pkg="bundle-${transport}-smoke"
+      ebuild "/var/db/repos/smoke/app-misc/$pkg/$pkg-1.ebuild" manifest
+      emerge --color=n --ask=n --oneshot "=app-misc/$pkg-1::pull-packager-smoke"
+      expected="$transport"
+      [[ "$transport" != tar ]] || expected=tar.gz
+      grep -Fx "$expected" "/usr/share/$pkg/payload.txt"
+    done
     emerge --color=n --ask=n --oneshot --getbinpkg dev-build/cmake
     for version in 0.0.8 0.0.9; do
       emerge --color=n --ask=n --oneshot "=app-misc/pull-packager-bin-$version::pull-packager-smoke"

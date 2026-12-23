@@ -110,16 +110,6 @@ permissions:
 
 A tag-triggered workflow uses the current tag automatically. For branch-triggered releases, pass the actual release tag with `tag` (for example, the build/release step's output). Publish the draft only after package generation and index upload succeed. Consumers then retrieve its package definitions.
 
-### Producer settings
-
-| Input | Default | Purpose |
-| --- | --- | --- |
-| `mode` | Required | Set to `release`. |
-| `upload` | `false` | Set to `'true'` to attach generated files to the draft. |
-| `config` | `.pull-packaging.txtar` | Producer configuration path. |
-| `tag` | Current ref when omitted | Application release tag. |
-| `targets` | Config or automatic selection | Override with comma-separated targets, e.g. `cask-binary,scoop-binary`. |
-
 See the [producer guide](https://arran4.github.io/pull-packager/docs/producer/), [producer inputs](https://arran4.github.io/pull-packager/docs/reference/#producer-action-release) and [how-tos](https://arran4.github.io/pull-packager/docs/how-tos/) for GoReleaser integration, native dependencies, nonstandard archives and custom templates.
 
 ## Consumer: maintain a package repository
@@ -191,26 +181,7 @@ jobs:
 
 Run from the default branch. The workflow checks daily at 19:00 UTC, creates or updates a review PR when files change, and leaves merging to the maintainer. Enable **Allow GitHub Actions to create and approve pull requests** in repository Actions settings if permitted by your organisation. Review and natively test packages according to your repository's policy.
 
-### Consumer settings
-
-| Input | Default | Purpose |
-| --- | --- | --- |
-| `mode` | Required | `pull` retrieves; `publish` publishes a previously staged candidate. |
-| `target` | Empty | Set the receiver ecosystem, e.g. `homebrew`, `scoop`, `arch` or `nix`. |
-| `publish-mode` | `create-pr` | How to handle changes. |
-| `config` | `.pull-packaging.txtar` | Source list/configuration path. |
-| `output` | `candidate` | Staging directory. |
-| `pr-branch` | `pull-packager/<target>` | Override the review branch. |
-
-| Publication mode | Behaviour |
-| --- | --- |
-| `stage` | Retrieve and verify files without publishing. |
-| `create-pr` | Create or update a review PR. |
-| `commit` | Commit changes directly. |
-| `create-tag` | Commit and create an update tag. |
-| `create-release` | Commit and create an update release. |
-
-Not every ecosystem supports every mode. For independent native verification, retrieve with `stage`, test in separate read-only jobs and invoke `mode: publish` on the verified candidate in a trusted publishing job. Do not execute untrusted recipes with write credentials. See the [consumer guide](https://arran4.github.io/pull-packager/docs/receiver/), [consumer inputs](https://arran4.github.io/pull-packager/docs/reference/#consumer-action-pull-and-publish) and [verification how-to](https://arran4.github.io/pull-packager/docs/how-tos/).
+For independent native verification, retrieve with `publish-mode: stage`, test in separate read-only jobs and invoke `mode: publish` on the verified candidate in a trusted publishing job. Do not execute untrusted recipes with write credentials. See the [consumer guide](https://arran4.github.io/pull-packager/docs/receiver/), [consumer inputs and publication modes](https://arran4.github.io/pull-packager/docs/reference/#consumer-action-pull-and-publish) and [verification how-to](https://arran4.github.io/pull-packager/docs/how-tos/).
 
 ### Optional: create a package repository
 
@@ -234,38 +205,18 @@ pull-packager hydrate config --kind receiver
 pull-packager hydrate package --target cask-binary
 ~~~
 
-## Common Action settings
+## GitHub Action modes and settings
 
-The default binary installer supports AMD64 and ARM64 Linux/macOS runners; Windows CLI binaries are available separately. It downloads a release executable and verifies its checksum, without requiring Go. Self-hosted runners need Bash, Git, GitHub CLI (`gh`), `shasum`, `tar` and standard shell tools.
-
-| Input | Default | Purpose |
-| --- | --- | --- |
-| `version` | Empty | Optional executable override; otherwise numbered Action ref or latest stable release. |
-| `build-from-source` | `false` | Compile the Action revision instead. |
-| `cache` | `true` | Cache Go modules/builds in source mode. |
-| `output` | `candidate` | Staging directory. |
-
-| Operation | Minimum GitHub token permissions |
+| Mode | Use |
 | --- | --- |
-| Generate without upload; pull with stage | `contents: read` |
-| Upload producer package files | `contents: write` |
-| Create review PR | `contents: write`, `pull-requests: write` |
-| Commit, tag or release updates | `contents: write` |
+| `install` | Obtain the executable for your own workflow steps. |
+| `release` | Generate package definitions for an existing application release. |
+| `pull` | Retrieve indexed definitions into a receiving package repository and optionally publish updates. |
+| `publish` | Publish a previously staged and verified candidate. |
 
-No additional secrets are required for ordinary public-repository usage. Branch protection and repository policies still apply. The Action writes files or performs the requested publication; it declares no named Action outputs.
+All modes expose the `binary-path` output. The default binary installer supports AMD64 and ARM64 Linux/macOS runners and verifies the downloaded checksum without requiring Go. No additional secrets are required for ordinary public-repository usage. Use `@latest` for ordinary integrations or a numbered Action release for reproducibility.
 
-Use `@latest` for ordinary integrations without a version input. A numbered Action release with the ref-aware installer pins its executable automatically. Older Action releases (through v0.1.13) require an explicit executable version for exact reproduction, for example:
-
-~~~yaml
-- uses: arran4/pull-packager@v0.1.3
-  with:
-    version: v0.1.3
-    mode: pull
-    target: homebrew
-    publish-mode: stage
-~~~
-
-Pinning only the Action ref does not pin the executable. Use an asset-bearing stable release. See the [full Action reference](https://arran4.github.io/pull-packager/docs/reference/#action).
+The [Action reference](https://arran4.github.io/pull-packager/docs/reference/#action) lists every input, output, publication mode, permissions, version-selection option and usage examples.
 
 ## Install the optional CLI
 
@@ -291,7 +242,7 @@ The CLI requires GitHub CLI (`gh`) for GitHub release operations. See the [insta
 - [Practical how-tos](https://arran4.github.io/pull-packager/docs/how-tos/): existing draft releases, per-target dependencies, native verification and real integrations.
 - [Producer guide](https://arran4.github.io/pull-packager/docs/producer/): archive selection, multiple executables, custom metadata, templates and Flatpak bundles/manifests.
 - [Consumer guide](https://arran4.github.io/pull-packager/docs/receiver/): source lists, verification failures, custom summaries and publication.
-- [Configuration and target reference](https://arran4.github.io/pull-packager/docs/reference/): all settings, Gentoo options and advanced inputs.
+- [Configuration and target reference](https://arran4.github.io/pull-packager/docs/reference/): all settings, including Gentoo options and [Nix overrides](https://arran4.github.io/pull-packager/docs/reference/#nix-package-metadata-and-overrides).
 - [Agent skill guide](https://arran4.github.io/pull-packager/docs/agent-skill/): export with `pull-packager hydrate skill` or install with `pull-packager skill install`.
 
 ### See also: optional package catalogue websites
@@ -305,7 +256,3 @@ The original built-in packaging templates and repository scaffolds under `defaul
 [Documentation](https://arran4.github.io/pull-packager/) · [Report issues or request features](https://github.com/arran4/pull-packager/issues) · [Source and templates](https://github.com/arran4/pull-packager/tree/main/defaults)
 
 AGPL-3.0-only. Early 0.x releases may change interfaces; pin matching Action and executable versions when exact reproducibility is required.
-
-### Nix broken-package overrides
-
-Nix recipes normally omit `meta.broken`. To explicitly mark a known broken package, set `"nix-broken": true` in its Nix target configuration in `.pull-packaging.txtar`. For a known failure on only one supported system, set `"nix-broken-platforms": ["aarch64-linux"]` instead. These options are mutually exclusive; unsupported or repeated systems are rejected. These settings do not repair a failed build and must not be used to automatically accept failed updates. Leave them unset for normal packages.

@@ -70,6 +70,10 @@ func TestGentooRecipes(t *testing.T) {
 				if err != nil || digest(data) != f.SHA256 {
 					t.Fatalf("file: %v", err)
 				}
+				owner, atom, err := gentooRecipeProvenance(data)
+				if err != nil || owner != "owner/app" || atom != path.Dir(f.Path) {
+					t.Fatalf("provenance = %s %s, %v", owner, atom, err)
+				}
 				if strings.Contains(f.Path, "/app-bin/") && (!strings.Contains(string(data), "amd64? (") || !strings.Contains(string(data), "arm64? (")) {
 					t.Fatalf("missing architectures: %s", data)
 				}

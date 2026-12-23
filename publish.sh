@@ -61,7 +61,27 @@ if [[ "$TARGET" == ebuild ]]; then
       check=$(dirname "$check")
     done
     if [[ -f "$p" ]] && cmp -s -- "$source" "$p"; then continue; fi
-    if [[ "$filename" != Manifest ]]; then
+    if [[ "$filename" == metadata.xml ]]; then
+      # Existing metadata is human-owned unless the verified base explicitly
+      # authorizes this exact before/after pair for the package.
+      if [[ -e "${p%/*}" ]]; then
+        policy="metadata/pull-packager/${p%/*}"
+        for member in before after; do
+          entry="$policy/$member.xml"
+          mode="$(git ls-tree "$VERIFIED_BASE" -- "$entry")"
+          [[ "$mode" == 100644\ blob\ * || "$mode" == 100755\ blob\ * ]] ||
+            { echo "Disallowed Gentoo metadata change: $p" >&2; exit 1; }
+        done
+        [[ -f "$p" ]] &&
+          git show "$VERIFIED_BASE:$policy/before.xml" | cmp -s -- "$p" - &&
+          git show "$VERIFIED_BASE:$policy/after.xml" | cmp -s -- "$source" - ||
+          { echo "Disallowed Gentoo metadata change: $p" >&2; exit 1; }
+      fi
+      [[ -f "$candidate/${p%/*}/Manifest" ]] ||
+        { echo "Gentoo metadata requires a staged Manifest: $p" >&2; exit 1; }
+      compgen -G "$candidate/${p%/*}/$package-*.ebuild" >/dev/null ||
+        { echo "Gentoo metadata requires a staged ebuild: $p" >&2; exit 1; }
+    elif [[ "$filename" != Manifest ]]; then
       [[ ! -e "$p" && "$filename" == "$package-"* && "$filename" =~ ^[A-Za-z0-9_.+-]+\.ebuild$ ]] ||
         { echo "Disallowed Gentoo package change: $p" >&2; exit 1; }
     fi

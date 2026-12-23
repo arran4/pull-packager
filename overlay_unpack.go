@@ -35,20 +35,24 @@ func UnpackGentooOverlay(bundle, format, output string, apply bool) error {
 		return err
 	}
 	defer f.Close()
-	files, err := overlaybundle.Decode(overlaybundle.Schema, overlaybundle.Format(format), f, false)
-	if err != nil {
-		return err
-	}
 	root, err := os.OpenRoot(output)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	changes, err := overlaybundle.PlanAdditions(root.FS(), files, false)
+	return unpackGentooOverlay(f, overlaybundle.Format(format), root.FS(), os.Stdout, overlayWriter(root, apply))
+}
+
+func unpackGentooOverlay(in io.Reader, format overlaybundle.Format, base fs.FS, out io.Writer, write func([]overlaybundle.File) error) error {
+	files, err := overlaybundle.Decode(overlaybundle.Schema, format, in, false)
 	if err != nil {
 		return err
 	}
-	return previewOverlay(os.Stdout, root, changes, apply)
+	changes, err := overlaybundle.PlanAdditions(base, files, false)
+	if err != nil {
+		return err
+	}
+	return previewOverlay(out, changes, write)
 }
 
 // BootstrapGentooOverlay is a subcommand `pull-packager bootstrap gentoo-overlay` -- Preview or initialize a standalone Gentoo overlay.
@@ -60,6 +64,15 @@ func UnpackGentooOverlay(bundle, format, output string, apply bool) error {
 //	masters: --masters (default: "gentoo") Comma-separated ordered masters; an empty string means none.
 //	apply: --apply (default: false) Write repository identity and layout after preflight.
 func BootstrapGentooOverlay(output, name, masters string, apply bool) error {
+	root, err := os.OpenRoot(output)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return bootstrapGentooOverlay(name, masters, root.FS(), os.Stdout, overlayWriter(root, apply))
+}
+
+func bootstrapGentooOverlay(name, masters string, base fs.FS, out io.Writer, write func([]overlaybundle.File) error) error {
 	var ordered []string
 	if masters != "" {
 		ordered = strings.Split(masters, ",")
@@ -68,22 +81,26 @@ func BootstrapGentooOverlay(output, name, masters string, apply bool) error {
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(output)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	entries, err := fs.ReadDir(root.FS(), ".")
+	entries, err := fs.ReadDir(base, ".")
 	if err != nil {
 		return err
 	}
 	if len(entries) != 0 {
 		return fmt.Errorf("standalone bootstrap requires an empty directory")
 	}
-	return previewOverlay(os.Stdout, root, files, apply)
+	return previewOverlay(out, files, write)
 }
 
-func previewOverlay(w io.Writer, root *os.Root, changes []overlaybundle.File, apply bool) error {
+func overlayWriter(root *os.Root, apply bool) func([]overlaybundle.File) error {
+	if !apply {
+		return nil
+	}
+	return func(files []overlaybundle.File) error {
+		return applyOverlayAdditions(root, files)
+	}
+}
+
+func previewOverlay(w io.Writer, changes []overlaybundle.File, write func([]overlaybundle.File) error) error {
 	if len(changes) == 0 {
 		_, err := fmt.Fprintln(w, "No files to add.")
 		return err
@@ -93,10 +110,10 @@ func previewOverlay(w io.Writer, root *os.Root, changes []overlaybundle.File, ap
 			return err
 		}
 	}
-	if !apply {
+	if write == nil {
 		return nil
 	}
-	return applyOverlayAdditions(root, changes)
+	return write(changes)
 }
 
 // Stage every file before creating overlay paths. Hard links are no-replace:

@@ -25,7 +25,7 @@ Override a starter with the matching target-binary.tmpl member in TXTAR. Older t
 
 The built-in Nix recipes declare application metadata from the release configuration. The application licence is inferred from the tagged repository when omitted; a target-specific `license` overrides the global value. It is interpreted as an SPDX identifier and resolved using Nixpkgs' licence library. It is not the licence of the packaging template. For compound SPDX expressions or other licence representations that cannot be mapped unambiguously, use a custom Nix TXTAR template to express the correct Nix licence metadata; never substitute a convenient unrelated licence.
 
-Source provenance describes how installed contents were produced. Built-in binary recipes default to `lib.sourceTypes.binaryNativeCode`, regardless of the source language. Optional `nix-source-provenance` replaces that default with a nonempty list of Nixpkgs source-type names: `fromSource`, `binaryNativeCode`, `binaryBytecode`, `binaryFirmware`, and `obfuscatedCode`. Unknown or repeated names are rejected. Use an override only when the actual contents justify it. For mixed packages include all applicable types. Future native source builders must choose their own appropriate default. A custom Nix template may use the same helper or supply its own metadata.
+Source provenance describes how installed contents were produced. Built-in binary recipes default to `lib.sourceTypes.binaryNativeCode`, regardless of the source language. Optional `nix-source-provenance` replaces that default with a nonempty list of Nixpkgs source-type names: `fromSource`, `binaryNativeCode`, `binaryBytecode`, `binaryFirmware`, and `obfuscatedCode`. Unknown or repeated names are rejected. Use an override only when the actual contents justify it. For mixed packages include all applicable types. A custom Nix template may use the same helper or supply its own metadata.
 
 By default, supported platforms come from selected release assets. Optional `nix-broken` (boolean) marks a known failure everywhere; alternatively, `nix-broken-platforms` lists specific supported Nix systems such as `aarch64-linux`. The two settings are mutually exclusive. Unsupported or duplicate systems are rejected. Broken is not equivalent to unsupported. Never set broken automatically merely because a candidate failed.
 
@@ -45,13 +45,13 @@ Omit all these fields when normal inference is correct. Target profiles and the 
 
 ## Native runtime dependencies
 
-Each binary target can declare additive native runtime dependencies in `config.json`, for example `"arch": {"dependencies": ["github-cli"]}` and `"scoop": {"dependencies": ["gh"]}`. Names are ecosystem-specific; no automatic translation is performed. Built-in Cask, Homebrew formula, Arch, Nix, Scoop, WinGet and Chocolatey binary templates emit native dependency declarations. The Nix starter wraps the installed executable with a PATH containing the named packages. Nix names must be simple package attributes. Gentoo appends unversioned category/package atoms to the existing `runtime-dependencies` expression. Use the latter for versioned or conditional Gentoo expressions. Custom templates own their dependency handling and can use `.Target.Dependencies` (Gentoo also exposes the effective `.Target.RuntimeDependencies`). Flatpak runtime dependencies are not supported by this field. Omission leaves the existing starter unchanged; dependency replacement/removal is deferred.
+Each binary target can declare additive native runtime dependencies in `config.json`, for example `"arch": {"dependencies": ["github-cli"]}` and `"scoop": {"dependencies": ["gh"]}`. Names are ecosystem-specific; no automatic translation is performed. Built-in Cask, Homebrew formula, Arch, Nix, Scoop, WinGet and Chocolatey binary templates emit native dependency declarations. The Nix starter wraps the installed executable with a PATH containing the named packages. Nix names must be simple package attributes. Gentoo appends unversioned category/package atoms to the existing `runtime-dependencies` expression. Use the latter for versioned or conditional Gentoo expressions. Custom templates own their dependency handling and can use `.Target.Dependencies` (Gentoo also exposes the effective `.Target.RuntimeDependencies`). Flatpak runtime dependencies are not supported by this field. Omitting this field keeps the starter defaults. It cannot replace or remove dependencies.
 
 ## Gentoo binary starter
 
 The shared Gentoo renderer derives unstable keywords from selected Linux release archives using the filename decoder's Gentoo architecture vocabulary. Select assets explicitly when several archives target the same architecture. Override `keywords` to choose stable keywords only when the corresponding selected architectures are supported; the list must cover the selected architectures exactly.
 
-Optional target fields: `slot` (default `0`), `eapi` (currently `8`), `restrict` (default `strip test`, empty string disables restrictions), `iuse`, `build-dependencies` (BDEPEND), `compile-dependencies` (DEPEND), and `runtime-dependencies` (RDEPEND). Installation lists `dobin`, `dosbin`, `dodoc`, and `doman` use archive-relative paths; omit `dobin` to install the configured binary, or set it to an empty list to disable that default. For more complex build/install phases, supply a custom template. Native Gentoo license expressions can be set per target; automatic SPDX conversion uses a deliberately finite embedded mapping and refuses unknown expressions. The shared renderer uses literal supplier URLs and versioned distfile names (it preserves release asset names that already contain the version). Existing custom templates retain their naming policy. Category membership, eclass-aware validation, revisions, Manifest and publication belong to later overlay integration.
+Optional target fields: `slot` (default `0`), `eapi` (currently `8`), `restrict` (default `strip test`, empty string disables restrictions), `iuse`, `build-dependencies` (BDEPEND), `compile-dependencies` (DEPEND), and `runtime-dependencies` (RDEPEND). Installation lists `dobin`, `dosbin`, `dodoc`, and `doman` use archive-relative paths; omit `dobin` to install the configured binary, or set it to an empty list to disable that default. For more complex build/install phases, supply a custom template. Native Gentoo license expressions can be set per target; automatic SPDX conversion uses a deliberately finite embedded mapping and refuses unknown expressions. The shared renderer uses literal supplier URLs and versioned distfile names (it preserves release asset names that already contain the version). Existing custom templates retain their naming policy. The producer emits the ebuild. See the [consumer guide](../receiver/#stage-a-gentoo-overlay-update) for overlay package ownership, revisions, Manifests and verified review PRs.
 
 ### When to provide an ebuild
 
@@ -67,38 +67,63 @@ Additional binary installation fields use the shared planner: `dodir` is a list 
 }
 ```
 
-These fields apply to the default binary renderer; a custom template remains responsible for its own installation. Paths that require richer auxiliary-file or eclass handling remain tracked by #69.
+These fields apply to the default binary renderer; a custom template remains responsible for its own installation. Use a custom template if the shared renderer cannot express your install steps.
 
 The starter covers Linux tar.gz archives with one selected archive per architecture, archive-relative installation paths and ordinary executable, documentation and manual-page installation. It does not compile the archive. The default uses the released shared publisher's bounded archive inspector and renderer. It requires the published size and SHA256 digest, verifies every selected executable against the architecture and checks documentation/manual member paths. Use the optional `archive-wrapper` to declare a shared wrapper directory; paths in install lists are relative to that wrapper. Explicit custom templates retain responsibility for archive layout and installation. Use a custom `ebuild-binary/ebuild.tmpl` when the archive needs bespoke install steps, unpacking or different destinations. Supply `ebuild-source/ebuild.tmpl` for source builds; there is no generic source recipe.
 
 Binary overrides currently retain the same asset selection and static SRC_URI constraints as the starter. Overrides involving inherited eclasses, unsupported archive formats, multiple same-architecture archives, auxiliary files or non-authoritative source lists are not fully supported yet. A staged candidate is not proof that Portage can install every selected architecture.
 
-The default binary path uses [Gentoo Overlay Publisher v0.0.3](https://github.com/arran4/gentoo-overlay-publisher/releases/tag/v0.0.3). [Pull Packager #69](https://github.com/arran4/pull-packager/issues/69) tracks richer shared install policy and auxiliary files; tagged GoReleaser hints remain tracked by #50. Hydrating the legacy ebuild template provides an explicit custom override rather than the shared default. No new competing installation engine is planned. [G2 #650](https://github.com/arran4/g2/issues/650) tracks the public identity validator; [#6](https://github.com/arran4/pull-packager/issues/6) tracks receiver-side publication.
+To inspect or customize the ebuild, hydrate the ebuild template and add it as an explicit override in your producer TXTAR. This replaces the default renderer for that target.
 
 ## Action
 
-Use the composite Action on Linux or macOS with an AMD64 or ARM64 runner when downloading a prebuilt executable. Windows CLI archives are available separately; the default Action installer does not support Windows. Check out the calling repository first. GitHub-hosted runners supply Bash, Git, GitHub CLI (`gh`), `shasum`, `tar` and standard shell utilities; self-hosted runners must supply these tools. Go is installed by the Action only in source-build mode. Native package validation may require additional tools.
+Use the composite Action on Linux or macOS with an AMD64 or ARM64 runner when downloading a prebuilt executable. Windows CLI archives are available separately; the default Action installer does not support Windows. Check out the calling repository before generating, retrieving or publishing package files. GitHub-hosted runners supply Bash, Git, GitHub CLI (`gh`), `shasum`, `tar` and standard shell utilities; self-hosted runners must supply these tools. Go is installed by the Action only in source-build mode. Native package validation may require additional tools.
 
-### Shared inputs
+### Shared inputs and outputs
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| version | Empty | Optional executable override; otherwise numbered Action ref or latest stable release |
-| build-from-source | `false` | Compile the checked-out Action revision instead of downloading an executable |
-| cache | `true` | Cache Go modules and build outputs in source-build mode |
-| output | `candidate` | New staging directory, or existing candidate for publish |
+| `mode` | Required | Select one of `install`, `release`, `pull`, `publish` |
+| `version` | Empty | Optional executable release override; otherwise numbered Action ref or latest stable release |
+| `build-from-source` | `false` | Compile the Action revision instead of downloading an executable |
+| `cache` | `true` | Cache Go modules and build outputs in source-build mode |
+
+Every mode exposes the runner-local executable path as the `binary-path` step output. With step ID `packager`, reference it using `${{ steps.packager.outputs.binary-path }}`. The executable is not exported to PATH automatically and the output is not an artifact shared between jobs.
+
+| Mode | Work performed | Other results |
+| --- | --- | --- |
+| `install` | Download and checksum-verify the executable, or build it from source | None |
+| `release` | Generate package definitions and index for an existing application release | New output directory; optionally attach assets to an existing draft |
+| `pull` | Retrieve and verify indexed package definitions from configured producers | New candidate directory; optionally publish changes |
+| `publish` | Publish an existing staged candidate without pulling again | Review PR, commit, tag or release if files changed |
+
+### Install Action (install) {#install-only-action}
+
+Use when a later step needs to invoke the CLI directly. Only the shared inputs apply. Use `contents: read`.
+
+~~~yaml
+- uses: arran4/pull-packager@latest
+  id: packager
+  with:
+    mode: install
+- env:
+    PULL_PACKAGER: ${{ steps.packager.outputs.binary-path }}
+  run: '"$PULL_PACKAGER" hydrate config --kind producer'
+~~~
+
+This prints a starter producer configuration. No package generation, retrieval or publication runs in the Action itself.
 
 ### Producer Action (release)
 
-Use this in the application's release workflow after its binaries have been attached to a draft. See [producer setup](../producer/).
+Use in the application's release workflow after its binaries have been attached to a draft. See [producer setup](../producer/).
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| mode | Required | Set to `release` |
-| config | `.pull-packaging.txtar` | Producer TXTAR configuration |
-| tag | Empty | Existing producer release tag; pass explicitly when the workflow ref is not the release tag |
-| targets | Empty | Optional comma-separated producer target variants; otherwise use configuration or automatic selection |
-| upload | `false` | Attach generated producer assets to an existing draft release |
+| `config` | `.pull-packaging.txtar` | Producer TXTAR configuration |
+| `tag` | Current ref name | Existing producer release tag; pass explicitly when the workflow ref is not the release tag |
+| `targets` | Empty | Optional comma-separated producer target variants; otherwise use configuration or automatic selection |
+| `output` | `candidate` | New output directory |
+| `upload` | `false` | Attach generated producer assets to an existing draft release |
 
 ~~~yaml
 - uses: arran4/pull-packager@latest
@@ -107,22 +132,24 @@ Use this in the application's release workflow after its binaries have been atta
     upload: 'true'
 ~~~
 
-Use `contents: read` for generation without uploading; use `contents: write` for draft uploads. Pass the actual release tag if the workflow runs from a branch.
+Use `contents: read` for generation without uploading; use `contents: write` for draft uploads. Publish the draft only after index upload succeeds.
 
 ### Consumer Action (pull and publish)
 
-Use this in the receiving package repository. See [receiver setup](../receiver/) and [repository hydration](../repository/).
+Use in the receiving package repository. See [receiver setup](../receiver/) and [repository hydration](../repository/).
 
-| Input | Default | Purpose |
-| --- | --- | --- |
-| mode | Required | `pull` retrieves files; `publish` publishes an existing candidate |
-| config | `.pull-packaging.txtar` | Receiver TXTAR configuration for pull |
-| target | Empty | Receiver ecosystem; set for pull and publish |
-| publish-mode | `create-pr` | `stage`, `create-pr`, `commit`, `create-tag` or `create-release` (subject to ecosystem restrictions) |
-| pr-branch | Empty | Override the default review branch `pull-packager/<target>` |
-| verification-result | Empty | Independent verification result; use `failure` only with review PR publication; Flatpak commit requires explicit `success` |
-| verified-base | Empty | Base commit SHA of the verified candidate; required for Flatpak commit |
-| summary-template | Empty | Optional Go text/template path for receiver PR and release summaries |
+| Input | Applies to | Default | Purpose |
+| --- | --- | --- | --- |
+| `target` | Pull, publish | Empty (set explicitly) | Receiver ecosystem |
+| `config` | Pull | `.pull-packaging.txtar` | Receiver TXTAR configuration |
+| `output` | Pull, publish | `candidate` | New candidate directory for pull; existing candidate directory for publish |
+| `publish-mode` | Pull, publish | `create-pr` | Publication behavior below |
+| `pr-branch` | Publication | Empty | Override the review branch `pull-packager/<target>` |
+| `verification-result` | Publication | Empty | Independent verification result: `success` or `failure`; explicit success is required for Gentoo and Flatpak commit |
+| `verified-base` | Publication | Empty | Exact base commit SHA; required for Gentoo and Flatpak commit |
+| `summary-template` | Publication | Empty | Optional Go text/template file for receiver PR and release summaries |
+
+#### Pull (stage or publish)
 
 ~~~yaml
 - uses: arran4/pull-packager@latest
@@ -132,13 +159,37 @@ Use this in the receiving package repository. See [receiver setup](../receiver/)
     publish-mode: stage
 ~~~
 
-| Operation | Permissions |
-| --- | --- |
-| Pull with stage | `contents: read` |
-| Create PR | `contents: write`, `pull-requests: write`; repository must allow Actions to create PRs |
-| Commit, create-tag, create-release | `contents: write` |
+This stages verified Homebrew definitions for inspection without changing the checkout. Omit `publish-mode: stage` for the default review PR behavior.
 
-The Action uses the calling job's GitHub token. Branch protection, rulesets and ecosystem restrictions still apply. Keep native tests and untrusted recipe execution in separate read-only jobs; do not give those jobs publishing credentials.
+#### Publish (previously staged candidate)
+
+After independent verification, in a trusted publishing job check out the same default-branch base and restore the verified candidate directory. For example, to create or update an overlay review PR, pass the base SHA from the verification job (shown here as a job output):
+
+~~~yaml
+- uses: arran4/pull-packager@latest
+  with:
+    mode: publish
+    target: ebuild
+    publish-mode: create-pr
+    verification-result: success
+    verified-base: ${{ needs.verify.outputs.base }}
+~~~
+
+The Action does not fetch the candidate again. Publish uses the existing directory and skips the pull command. See the [receiver guide](../receiver/) for native testing and candidate transfer between jobs.
+
+#### Publication modes and permissions
+
+| `publish-mode` | Behavior | Minimum GitHub token permissions |
+| --- | --- | --- |
+| `stage` | Only retrieve with pull, or leave an existing candidate unchanged with publish | `contents: read` |
+| `create-pr` | Create or update a review PR | `contents: write`, `pull-requests: write` |
+| `commit` | Commit changes directly | `contents: write` |
+| `create-tag` | Commit and create an update tag | `contents: write` |
+| `create-release` | Commit and create an update release | `contents: write` |
+
+Homebrew, Scoop, Arch, Nix, WinGet and Chocolatey support these modes. Gentoo (`ebuild`) requires a separate staged verification followed by `mode: publish`, `publish-mode: create-pr`, `verification-result: success` and matching `verified-base`. Flatpak permits a review PR or a separately verified commit (requiring `mode: publish`, explicit success and matching base); it needs its own AetherPak publication pipeline. A failed verification may only be published as a review PR where supported, not as direct publication.
+
+The Action uses the calling job's GitHub token. Publication requires a clean default-branch checkout and checkout credentials. The repository must allow Actions to create PRs for review mode. Branch protection, rulesets and ecosystem restrictions still apply. Keep native tests and untrusted recipe execution in separate read-only jobs; do not give those jobs publishing credentials. No changed files means no publication.
 
 ### Version selection
 
@@ -173,7 +224,7 @@ pull-packager hydrate package --target ebuild-binary
 | Homebrew formula, Arch, Nix, WinGet | Binary starter templates; native validation required |
 | Flatpak | Existing native bundle transport |
 | Chocolatey | Checked Windows ZIP install recipes |
-| Gentoo source/binary | Explicit ebuild generation and staging; overlay publication not yet supported |
+| Gentoo source/binary | Explicit ebuild generation, staged overlay updates, and verified review PRs; inherited eclasses require a separate update path |
 
 For exported Go symbols see [pkg.go.dev](https://pkg.go.dev/github.com/arran4/pull-packager).
 
@@ -208,7 +259,7 @@ Keep common application metadata in `config.json`. A TXTAR entry such as `arch-c
 {"dependencies":["git"]}
 ~~~
 
-Omitted fields inherit; explicit values replace the whole field (including lists or maps); null resets the value so normal defaults apply, while an empty list remains explicit where the target supports it. Target aliases refer to one canonical variant. If the common targets map is omitted or empty, ordinary compatible targets are still discovered automatically in addition to the explicit fragments. A nonempty common map limits selection to its entries plus explicit fragments. CLI target selection takes precedence. List add/remove operators are not yet supported.
+Omitted fields inherit; explicit values replace the whole field (including lists or maps); null resets the value so normal defaults apply, while an empty list remains explicit where the target supports it. Target aliases refer to one canonical variant. If the common targets map is omitted or empty, ordinary compatible targets are still discovered automatically in addition to the explicit fragments. A nonempty common map limits selection to its entries plus explicit fragments. CLI target selection takes precedence. Set the complete list to add or remove entries.
 
 ### Gentoo ARM variant preference
 
@@ -278,3 +329,20 @@ Set `bundle` explicitly on a binary target when the archive is a complete deskto
 - Arch and Nix: `"bundle":{"desktop-id":"org.example.App","icon":"assets/icon.png","categories":"Utility;"}` preserves the full archive directory containing the named binary, generates a desktop launcher and installs a PNG icon. The icon path is relative to the executable's directory. The archive must be ZIP or tar.gz. Declare native dependencies for the ecosystem. Nix uses autoPatchelf for store paths and supports `"gtk":true` for GTK application wrapping.
 
 These are generic bundle recipes, not proof of binary ABI compatibility. Verify the archive layout and native installation separately before publication. Existing non-bundle recipes are unchanged.
+
+### Gentoo producer identity
+
+A generated ebuild header includes a reserved comment of the form
+`# pull-packager-ebuild: v1 owner/repository category/package`. Pull Packager
+writes this comment even for a custom template; the template must not emit it.
+The receiver reads it as data and checks it against the verified release index,
+the package path, and the source repository selected by the receiver.
+
+For source-only configuration, list trusted repositories in `sources.txt`.
+New packages require a self-describing ebuild. Existing packages also require a
+matching GitHub upstream in `metadata.xml` or a previously accepted ebuild
+with that producer identity. Older indexed releases without the comment can
+update a package with established overlay ownership; they cannot claim a new
+package in source-only mode. Mismatched or conflicting claims fail closed.
+An explicit `gentoo-packages.txt` is still supported for legacy rollout. A
+candidate with provenance must match the producer and index even in map mode.
