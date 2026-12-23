@@ -26,7 +26,8 @@ export GITHUB_REF=refs/heads/main TARGET=ebuild OUTPUT="$test_dir/candidate"
 export PUBLICATION_MODE=create-pr PULL_PACKAGER_MODE=publish VERIFICATION_RESULT=success
 cd "$test_dir/overlay"
 pkg=app-misc/example-bin
-mkdir -p "$pkg/files" "$OUTPUT/$pkg"
+mkdir -p "$pkg/files" "$OUTPUT/$pkg" metadata
+printf 'cache-formats = md5-dict\n' > metadata/layout.conf
 printf 'local patch\n' > "$pkg/files/local.patch"
 printf 'old ebuild\n' > "$pkg/example-bin-1.0.ebuild"
 policy="metadata/pull-packager/$pkg"
@@ -43,6 +44,15 @@ VERIFIED_BASE=$(git rev-parse HEAD)
 cp -R "$pkg/." "$OUTPUT/$pkg/"
 printf 'new ebuild\n' > "$OUTPUT/$pkg/example-bin-1.1.ebuild"
 printf 'new manifest\n' > "$OUTPUT/$pkg/Manifest"
+mkdir -p "$OUTPUT/metadata/md5-cache/app-misc"
+# The actual canonical bytes are tested against native egencache in the
+# receiver test. Here only the publication's path and checksum gate is exercised.
+cache_fixture() {
+  local recipe=$1 name=$2 md5
+  md5=$(md5sum "$recipe")
+  printf 'DEFINED_PHASES=-\n_md5_=%s\n' "${md5%% *}" > "$OUTPUT/metadata/md5-cache/app-misc/$name"
+}
+cache_fixture "$OUTPUT/$pkg/example-bin-1.1.ebuild" example-bin-1.1
 
 reject() {
   if "$@" bash "$repo/publish.sh"; then
@@ -77,7 +87,16 @@ reject env
 printf 'new manifest\n' > "$OUTPUT/$newpkg/Manifest"
 reject env
 printf 'new ebuild\n' > "$OUTPUT/$newpkg/new-tool-1.0.ebuild"
+reject env
+cache_fixture "$OUTPUT/$newpkg/new-tool-1.0.ebuild" new-tool-1.0
+cache_fixture "$OUTPUT/$newpkg/new-tool-1.0.ebuild" unrelated-1.0
+reject env
+rm "$OUTPUT/metadata/md5-cache/app-misc/unrelated-1.0"
+printf 'DEFINED_PHASES=-\n_md5_=stale\n' > "$OUTPUT/metadata/md5-cache/app-misc/new-tool-1.0"
+reject env
+cache_fixture "$OUTPUT/$newpkg/new-tool-1.0.ebuild" new-tool-1.0
 bash "$repo/publish.sh"
+test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:metadata/md5-cache/app-misc/new-tool-1.0")" = "$(cat "$OUTPUT/metadata/md5-cache/app-misc/new-tool-1.0")"
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$newpkg/metadata.xml")" = '<pkgmetadata><!-- maintainer-needed --></pkgmetadata>'
 test "$(git --git-dir="$test_dir/remote.git" rev-parse main)" = "$VERIFIED_BASE"
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/example-bin-1.1.ebuild")" = 'new ebuild'

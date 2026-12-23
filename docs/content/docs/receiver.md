@@ -122,3 +122,19 @@ metadata file, add the first file in a normal overlay PR.
 With thick Manifests, the receiver includes the new metadata file's hash.
 The independently verified candidate must include a Manifest and an ebuild
 alongside the metadata. Publication rejects unauthorized replacements.
+
+
+### Portage metadata cache
+
+A receiving overlay that declares `cache-formats = md5-dict` requires
+native Portage metadata evaluation during staging. Run the receiver in an
+isolated, read-only-credential environment with Portage and the overlay's
+configured masters available. The candidate includes exact-revision
+`metadata/md5-cache/<category>/<package>-<PVR>` entries generated with G2
+from the staged ebuild, even when only the cache needs correction. Without
+a declared md5-dict format the receiver does not generate this cache.
+
+Independently regenerate and compare the staged cache with native Portage
+in the verification job before publication. The write-authorized job only
+checks the verified base, candidate paths and ebuild/cache integrity; it
+never evaluates downloaded ebuilds.
