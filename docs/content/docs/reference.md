@@ -278,3 +278,20 @@ Set `bundle` explicitly on a binary target when the archive is a complete deskto
 - Arch and Nix: `"bundle":{"desktop-id":"org.example.App","icon":"assets/icon.png","categories":"Utility;"}` preserves the full archive directory containing the named binary, generates a desktop launcher and installs a PNG icon. The icon path is relative to the executable's directory. The archive must be ZIP or tar.gz. Declare native dependencies for the ecosystem. Nix uses autoPatchelf for store paths and supports `"gtk":true` for GTK application wrapping.
 
 These are generic bundle recipes, not proof of binary ABI compatibility. Verify the archive layout and native installation separately before publication. Existing non-bundle recipes are unchanged.
+
+### Gentoo producer identity
+
+A generated ebuild header includes a reserved comment of the form
+`# pull-packager-ebuild: v1 owner/repository category/package`. Pull Packager
+writes this comment even for a custom template; the template must not emit it.
+The receiver reads it as data and checks it against the verified release index,
+the package path, and the source repository selected by the receiver.
+
+For source-only configuration, list trusted repositories in `sources.txt`.
+New packages require a self-describing ebuild. Existing packages also require a
+matching GitHub upstream in `metadata.xml` or a previously accepted ebuild
+with that producer identity. Older indexed releases without the comment can
+update a package with established overlay ownership; they cannot claim a new
+package in source-only mode. Mismatched or conflicting claims fail closed.
+An explicit `gentoo-packages.txt` is still supported for legacy rollout. A
+candidate with provenance must match the producer and index even in map mode.
