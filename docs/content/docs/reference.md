@@ -119,6 +119,7 @@ Use this in the receiving package repository. See [receiver setup](../receiver/)
 | config | `.pull-packaging.txtar` | Receiver TXTAR configuration for pull |
 | target | Empty | Receiver ecosystem; set for pull and publish |
 | publish-mode | `create-pr` | `stage`, `create-pr`, `commit`, `create-tag` or `create-release` (subject to ecosystem restrictions) |
+| publication-token | Empty | Optional token for publication API calls; use the same credential for checkout when pushing changes. Defaults to the repository token. |
 | pr-branch | Empty | Override the default review branch `pull-packager/<target>` |
 | verification-result | Empty | Independent verification result; use `failure` only with review PR publication; Flatpak commit requires explicit `success` |
 | verified-base | Empty | Base commit SHA of the verified candidate; required for Flatpak commit |

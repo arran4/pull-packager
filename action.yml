@@ -34,6 +34,9 @@ inputs:
   pr-branch:
     description: Branch for package review PRs (default pull-packager/<target>)
     default: ''
+  publication-token:
+    description: Optional caller-provided token for publication API calls (use the same credential for checkout)
+    default: ''
   verification-result:
     description: Result of independent verification (success or failure); explicit success required for Gentoo publication and Flatpak commit
     default: ''
@@ -121,7 +124,7 @@ runs:
       if: ${{ (inputs.mode == 'pull' || inputs.mode == 'publish') && inputs.publish-mode != 'stage' }}
       shell: bash
       env:
-        GH_TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ inputs.publication-token || github.token }}
         PUBLICATION_MODE: ${{ inputs.publish-mode }}
         PULL_PACKAGER_MODE: ${{ inputs.mode }}
         VERIFIED_BASE: ${{ inputs.verified-base }}
