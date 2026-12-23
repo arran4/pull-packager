@@ -291,7 +291,7 @@ The CLI requires GitHub CLI (`gh`) for GitHub release operations. See the [insta
 - [Practical how-tos](https://arran4.github.io/pull-packager/docs/how-tos/): existing draft releases, per-target dependencies, native verification and real integrations.
 - [Producer guide](https://arran4.github.io/pull-packager/docs/producer/): archive selection, multiple executables, custom metadata, templates and Flatpak bundles/manifests.
 - [Consumer guide](https://arran4.github.io/pull-packager/docs/receiver/): source lists, verification failures, custom summaries and publication.
-- [Configuration and target reference](https://arran4.github.io/pull-packager/docs/reference/): all settings, Gentoo options and advanced inputs.
+- [Configuration and target reference](https://arran4.github.io/pull-packager/docs/reference/): all settings, including Gentoo options and [Nix overrides](https://arran4.github.io/pull-packager/docs/reference/#nix-package-metadata-and-overrides).
 - [Agent skill guide](https://arran4.github.io/pull-packager/docs/agent-skill/): export with `pull-packager hydrate skill` or install with `pull-packager skill install`.
 
 ### See also: optional package catalogue websites
@@ -305,7 +305,3 @@ The original built-in packaging templates and repository scaffolds under `defaul
 [Documentation](https://arran4.github.io/pull-packager/) · [Report issues or request features](https://github.com/arran4/pull-packager/issues) · [Source and templates](https://github.com/arran4/pull-packager/tree/main/defaults)
 
 AGPL-3.0-only. Early 0.x releases may change interfaces; pin matching Action and executable versions when exact reproducibility is required.
-
-### Nix broken-package overrides
-
-Nix recipes normally omit `meta.broken`. To explicitly mark a known broken package, set `"nix-broken": true` in its Nix target configuration in `.pull-packaging.txtar`. For a known failure on only one supported system, set `"nix-broken-platforms": ["aarch64-linux"]` instead. These options are mutually exclusive; unsupported or repeated systems are rejected. These settings do not repair a failed build and must not be used to automatically accept failed updates. Leave them unset for normal packages.

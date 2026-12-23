@@ -54,9 +54,7 @@ producers trusted to supply packages for the overlay.
 The receiver requires a statically resolvable HTTPS `SRC_URI` and verifies the
 actual distfile bytes. Use a new distfile name when its bytes change so retained
 ebuilds remain installable. A recipe with `inherit` requires staged eclass
-evaluation even when it declares a literal `SRC_URI`. Use a separate update path
-for inherited eclasses and dynamic source expressions until
-[G2 staged source evaluation](https://github.com/arran4/g2/issues/653) is available.
+evaluation even when it declares a literal `SRC_URI`. Use a separate update path for recipes that inherit eclasses or use dynamic source expressions.
 A failed package is excluded from the candidate and the overall pull exits with
 an error. Inspect the diagnostics and rerun before publishing the staged update.
 
@@ -81,7 +79,7 @@ To limit a Gentoo receiver to specific package directories, add a
 `gentoo-packages.txt` member to its TXTAR configuration. Each line pairs a
 Gentoo package with a producer already in the source list. A producer can own
 both variants by listing both directories on separate lines. The following
-configuration selects only the first planned production package.
+configuration limits the receiver to the listed package directory.
 
 ```text
 -- sources.txt --
