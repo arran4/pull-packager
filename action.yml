@@ -5,7 +5,7 @@ branding:
   color: blue
 inputs:
   mode:
-    description: release, pull, or publish (previously staged candidate)
+    description: release, verify-release, pull, or publish (previously staged candidate)
     required: true
   target:
     description: Destination target (pull mode)
@@ -19,6 +19,12 @@ inputs:
   source-commit:
     description: Full immutable source commit for a draft release; must match its tag or intended commit target
     default: ''
+  evidence:
+    description: Build invocation evidence directory for verify-release mode
+    default: evidence
+  indexed:
+    description: Verify uploaded recipe index against the expected local candidate
+    default: 'false'
   output:
     description: New candidate directory
     default: candidate
@@ -109,12 +115,18 @@ runs:
         TAG: ${{ inputs.tag }}
         PULL_PACKAGER_SOURCE_COMMIT: ${{ inputs.source-commit }}
         OUTPUT: ${{ inputs.output }}
+        EVIDENCE: ${{ inputs.evidence }}
+        INDEXED: ${{ inputs.indexed }}
         UPLOAD: ${{ inputs.upload }}
       run: |
         case "$MODE" in
           release)
             args=(release --config "$CONFIG" --tag "$TAG" --output "$OUTPUT" --targets "$TARGETS")
             if [[ "$UPLOAD" == true ]]; then args+=(--upload); fi
+            ;;
+          verify-release)
+            args=(verify-release --config "$CONFIG" --tag "$TAG" --evidence "$EVIDENCE")
+            if [[ "$INDEXED" == true ]]; then args+=(--indexed --candidate "$OUTPUT"); fi
             ;;
           pull) args=(pull --config "$CONFIG" --target "$TARGET" --output "$OUTPUT");;
           *) echo 'Invalid mode' >&2; exit 1;;
