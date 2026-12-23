@@ -88,6 +88,22 @@ Use the composite Action on Linux or macOS with an AMD64 or ARM64 runner when do
 | cache | `true` | Cache Go modules and build outputs in source-build mode |
 | output | `candidate` | New staging directory, or existing candidate for publish |
 
+### Install-only Action
+
+Use `mode: install` when a workflow needs the executable for its own native environment or later command. The default installer verifies the downloaded archive's checksum; explicit source-build mode compiles the Action revision instead. No recipe generation, retrieval or publication runs. The `binary-path` output is the executable's absolute runner-local path.
+
+~~~yaml
+- uses: arran4/pull-packager@latest
+  id: packager
+  with:
+    mode: install
+- env:
+    PULL_PACKAGER: ${{ steps.packager.outputs.binary-path }}
+  run: '"$PULL_PACKAGER" help'
+~~~
+
+Use `contents: read`; no additional credentials are required.
+
 ### Producer Action (release)
 
 Use this in the application's release workflow after its binaries have been attached to a draft. See [producer setup](../producer/).
