@@ -23,6 +23,8 @@ For validation before publishing, use mode: pull and publish-mode: stage in a re
 
 Use `@latest` with no version input for normal operation. Exact numbered releases with the ref-aware installer select their matching executable automatically; older releases require the explicit version input. Push modes need contents: write and checkout credentials; PR mode also needs pull-requests: write and the repository's permission to create PRs. Never execute downloaded recipes in a publishing job. Configure a daily cron if desired (for example '0 19 * * *'). Serialize publication to avoid racing updates.
 
+If automated review PRs must trigger other workflows, use a repository-approved GitHub App installation token or PAT with repository Contents and Pull requests write access. Supply the same token to checkout's `token` input and Pull Packager's `publication-token` input in the trusted publication job only. Leave staging and verification on the read-only repository token. Without an override, publication uses the repository token.
+
 Homebrew and Scoop consume text files from Git; WinGet sources and Flatpak remotes require separate infrastructure. Only public sources are accessible with the default repository token.
 
 Review PRs reuse `pull-packager/<target>` by default. Set `pr-branch` to select a different branch, including an Actions expression. Existing review PRs are updated rather than creating one per version. Release titles are the calendar tag. If verification fails, a separate job may invoke mode: publish, publish-mode: create-pr and verification-result: failure with the original candidate artifact. Never publish failed candidates directly.
