@@ -71,7 +71,7 @@ For review publication, set `mode: publish`, `target: ebuild`,
 `verified-base` to the verified overlay commit. The publishing job uses the
 default branch and needs permission to push the review branch and open a pull
 request. If the remote default branch advances after verification, stage and
-verify again against its new commit. Publication copies new ebuilds and changed Manifests. Existing package files
+verify again against its new commit. Publication copies new ebuilds, changed Manifests and first-registration metadata. Existing package files
 included for validation must match the checkout. Apply this flow first in a
 disposable overlay before deploying it for `app-misc/pull-packager-bin`.
 
@@ -87,3 +87,38 @@ https://github.com/arran4/pull-packager
 -- gentoo-packages.txt --
 app-misc/pull-packager-bin arran4/pull-packager
 ```
+
+### Package metadata on first registration
+
+A previously absent package directory receives `metadata.xml` with the
+trusted release repository as its GitHub upstream identifier. By default it
+contains the Gentoo `maintainer-needed` comment: a producer is not
+automatically assigned overlay maintainership.
+
+To declare the overlay's actual maintainers, use a receiver-level TXTAR member:
+
+```text
+-- gentoo-metadata.json --
+{"maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
+```
+
+Replace the example with the actual maintainer's chosen contact information.
+The maintainer setting supplies defaults only. Existing package metadata is
+preserved unless the receiving overlay explicitly provides replacement files.
+For package `app-misc/tool`, commit these files in the overlay:
+
+- `metadata/pull-packager/app-misc/tool/after.xml`: the complete desired
+  metadata, including the verified producer's GitHub remote ID. Use this to
+  set package-specific maintainers, USE descriptions, and other metadata
+  instead of the generated defaults. Pull Packager does not guess them.
+- `metadata/pull-packager/app-misc/tool/before.xml`: an exact copy of the
+  current package metadata, required only to replace an existing file.
+  Publication independently compares both files against the verified base.
+  A later human edit blocks the replacement until expressly re-authorized.
+
+A correct replacement is not staged again. For an existing package with no
+metadata file, add the first file in a normal overlay PR.
+
+With thick Manifests, the receiver includes the new metadata file's hash.
+The independently verified candidate must include a Manifest and an ebuild
+alongside the metadata. Publication rejects unauthorized replacements.

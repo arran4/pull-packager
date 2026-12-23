@@ -29,6 +29,11 @@ pkg=app-misc/example-bin
 mkdir -p "$pkg/files" "$OUTPUT/$pkg"
 printf 'local patch\n' > "$pkg/files/local.patch"
 printf 'old ebuild\n' > "$pkg/example-bin-1.0.ebuild"
+policy="metadata/pull-packager/$pkg"
+mkdir -p "$policy"
+printf '<pkgmetadata><!-- human --></pkgmetadata>\n' > "$pkg/metadata.xml"
+cp "$pkg/metadata.xml" "$policy/before.xml"
+printf '<pkgmetadata><!-- approved --></pkgmetadata>\n' > "$policy/after.xml"
 git add .
 git -c user.name=test -c user.email=test@example.invalid commit -qm base
 git remote add origin "$test_dir/remote.git"
@@ -62,8 +67,20 @@ cp "$pkg/files/local.patch" "$OUTPUT/$pkg/files/local.patch"
 printf 'changed ebuild\n' > "$OUTPUT/$pkg/example-bin-1.0.ebuild"
 reject env
 cp "$pkg/example-bin-1.0.ebuild" "$OUTPUT/$pkg/example-bin-1.0.ebuild"
+printf '<pkgmetadata/>\n' > "$OUTPUT/$pkg/metadata.xml"
+reject env
+cp "$policy/after.xml" "$OUTPUT/$pkg/metadata.xml"
+newpkg=app-misc/new-tool
+mkdir -p "$OUTPUT/$newpkg"
+printf '<pkgmetadata><!-- maintainer-needed --></pkgmetadata>\n' > "$OUTPUT/$newpkg/metadata.xml"
+reject env
+printf 'new manifest\n' > "$OUTPUT/$newpkg/Manifest"
+reject env
+printf 'new ebuild\n' > "$OUTPUT/$newpkg/new-tool-1.0.ebuild"
 bash "$repo/publish.sh"
+test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$newpkg/metadata.xml")" = '<pkgmetadata><!-- maintainer-needed --></pkgmetadata>'
 test "$(git --git-dir="$test_dir/remote.git" rev-parse main)" = "$VERIFIED_BASE"
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/example-bin-1.1.ebuild")" = 'new ebuild'
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/files/local.patch")" = 'local patch'
+test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/metadata.xml")" = '<pkgmetadata><!-- approved --></pkgmetadata>'
 test -s "$GENTOO_TEST_PR_CALL"

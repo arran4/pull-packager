@@ -50,7 +50,7 @@ func TestGentooPortagePilot(t *testing.T) {
 		version := g2.ParseEbuildVariables(path.Base(f.Path))["PV"]
 		output := filepath.Join(t.TempDir(), "candidate")
 		input := newReceiverFixture(t, producer, version, map[string][]byte{path.Dir(f.Path): data})
-		if err := pullGentoo(ctx, input, base, []string{producer}, output, fetcher, nil); err != nil {
+		if err := pullGentoo(ctx, input, base, []string{producer}, output, fetcher, nil, gentooMetadataPolicy{}); err != nil {
 			t.Fatal(err)
 		}
 		// Publish the staged files into the disposable overlay for the native test.
