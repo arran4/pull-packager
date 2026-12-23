@@ -16,6 +16,9 @@ inputs:
   tag:
     description: Existing release tag (release mode)
     default: ''
+  source-commit:
+    description: Full immutable source commit for a draft release; must match its tag or intended commit target
+    default: ''
   output:
     description: New candidate directory
     default: candidate
@@ -104,6 +107,7 @@ runs:
         TARGETS: ${{ inputs.targets }}
         CONFIG: ${{ inputs.config }}
         TAG: ${{ inputs.tag }}
+        PULL_PACKAGER_SOURCE_COMMIT: ${{ inputs.source-commit }}
         OUTPUT: ${{ inputs.output }}
         UPLOAD: ${{ inputs.upload }}
       run: |

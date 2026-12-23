@@ -97,6 +97,7 @@ Use this in the application's release workflow after its binaries have been atta
 | mode | Required | Set to `release` |
 | config | `.pull-packaging.txtar` | Producer TXTAR configuration |
 | tag | Empty | Existing producer release tag; pass explicitly when the workflow ref is not the release tag |
+| source-commit | Empty | Optional full build commit SHA for a draft; must match its Git tag or immutable draft target |
 | targets | Empty | Optional comma-separated producer target variants; otherwise use configuration or automatic selection |
 | upload | `false` | Attach generated producer assets to an existing draft release |
 

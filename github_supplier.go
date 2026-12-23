@@ -27,7 +27,7 @@ func (githubSupplier) Release(ctx context.Context, repo, tag string) (ReleaseInf
 	if !repoPattern.MatchString(repo) {
 		return rel, fmt.Errorf("invalid repository %q", repo)
 	}
-	args := []string{"release", "view", "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets,createdAt,publishedAt"}
+	args := []string{"release", "view", "--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets,createdAt,publishedAt,targetCommitish"}
 	if tag != "" {
 		args = append(args, "--", tag)
 	}
@@ -149,4 +149,39 @@ func (githubSupplier) ReleaseAssetMetadata(ctx context.Context, repo, tag, name 
 		return Asset{}, fmt.Errorf("release asset metadata returned a different tag")
 	}
 	return chooseAsset(rel.Assets, name)
+}
+
+// ReleaseTagCommit resolves only the named tag, including annotated tags.
+func (githubSupplier) ReleaseTagCommit(ctx context.Context, repo, tag string) (string, error) {
+	if !repoPattern.MatchString(repo) || tag == "" {
+		return "", fmt.Errorf("invalid release tag identity")
+	}
+	endpoint := "repos/" + repo + "/git/ref/tags/" + url.PathEscape(tag)
+	for range 10 {
+		b, err := githubAPI(ctx, endpoint, false)
+		if err != nil {
+			if strings.Contains(endpoint, "/git/tags/") && err == fs.ErrNotExist {
+				return "", fmt.Errorf("annotated tag object missing")
+			}
+			return "", err
+		}
+		var ref struct {
+			Object struct{ Type, SHA string } `json:"object"`
+		}
+		if err := json.Unmarshal(b, &ref); err != nil {
+			return "", err
+		}
+		if !fullCommitSHA.MatchString(ref.Object.SHA) {
+			return "", fmt.Errorf("invalid tag object SHA")
+		}
+		switch ref.Object.Type {
+		case "commit":
+			return ref.Object.SHA, nil
+		case "tag":
+			endpoint = "repos/" + repo + "/git/tags/" + ref.Object.SHA
+		default:
+			return "", fmt.Errorf("tag does not reference a commit")
+		}
+	}
+	return "", fmt.Errorf("too many annotated tag objects")
 }
