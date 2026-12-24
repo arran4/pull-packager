@@ -5,7 +5,7 @@ branding:
   color: blue
 inputs:
   mode:
-    description: release, pull, or publish (previously staged candidate)
+    description: install, release, pull, or publish (previously staged candidate)
     required: true
   target:
     description: Destination target (pull mode)
@@ -16,8 +16,8 @@ inputs:
   tag:
     description: Existing release tag (release mode)
     default: ''
-  source-commit:
-    description: Full immutable source commit for a draft release; must match its tag or intended commit target
+  source-ref:
+    description: Optional draft source branch, tag or SHA; must resolve to the release tag or immutable draft target
     default: ''
   output:
     description: New candidate directory
@@ -52,6 +52,10 @@ inputs:
   cache:
     description: Cache Go modules and build outputs in source mode
     default: 'true'
+outputs:
+  binary-path:
+    description: Path to the installed (or explicitly source-built) Pull Packager executable
+    value: ${{ steps.executable.outputs.path }}
 runs:
   using: composite
   steps:
@@ -97,8 +101,15 @@ runs:
         shasum -a 256 -c selected.sha256
         tar -xzf "$archive" pull-packager
         install -m 0755 pull-packager "$RUNNER_TEMP/pull-packager"
+    - name: Expose executable path
+      id: executable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -x "$RUNNER_TEMP/pull-packager"
+        printf 'path=%s\n' "$RUNNER_TEMP/pull-packager" >> "$GITHUB_OUTPUT"
     - name: Run
-      if: ${{ inputs.mode != 'publish' }}
+      if: ${{ inputs.mode != 'publish' && inputs.mode != 'install' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -107,7 +118,7 @@ runs:
         TARGETS: ${{ inputs.targets }}
         CONFIG: ${{ inputs.config }}
         TAG: ${{ inputs.tag }}
-        PULL_PACKAGER_SOURCE_COMMIT: ${{ inputs.source-commit }}
+        PULL_PACKAGER_SOURCE_REF: ${{ inputs.source-ref }}
         OUTPUT: ${{ inputs.output }}
         UPLOAD: ${{ inputs.upload }}
       run: |

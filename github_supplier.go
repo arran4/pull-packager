@@ -151,14 +151,55 @@ func (githubSupplier) ReleaseAssetMetadata(ctx context.Context, repo, tag, name 
 	return chooseAsset(rel.Assets, name)
 }
 
+// ResolveSourceRef resolves an explicit branch, tag or SHA once. Fully
+// qualified refs select the namespace when a branch and tag share a name.
+func (githubSupplier) ResolveSourceRef(ctx context.Context, repo, ref string) (string, error) {
+	return resolveSourceReference(ctx, githubAPI, repo, ref)
+}
+
+type githubAPIReader func(context.Context, string, bool) ([]byte, error)
+
+func resolveSourceReference(ctx context.Context, api githubAPIReader, repo, ref string) (string, error) {
+	if !repoPattern.MatchString(repo) || strings.TrimSpace(ref) != ref || ref == "" {
+		return "", fmt.Errorf("invalid source ref identity")
+	}
+	if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+		return resolveGitRef(ctx, api, repo, "heads", name)
+	}
+	if name, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
+		return resolveGitRef(ctx, api, repo, "tags", name)
+	}
+	if strings.HasPrefix(ref, "refs/") {
+		return "", fmt.Errorf("source ref must name a branch, tag or commit")
+	}
+	b, err := api(ctx, "repos/"+repo+"/commits/"+url.PathEscape(ref), false)
+	if err != nil {
+		return "", err
+	}
+	var commit struct {
+		SHA string `json:"sha"`
+	}
+	if err := json.Unmarshal(b, &commit); err != nil {
+		return "", err
+	}
+	if !fullCommitSHA.MatchString(commit.SHA) || (fullCommitSHA.MatchString(ref) && commit.SHA != ref) {
+		return "", fmt.Errorf("source ref does not identify a commit")
+	}
+	return commit.SHA, nil
+}
+
 // ReleaseTagCommit resolves only the named tag, including annotated tags.
 func (githubSupplier) ReleaseTagCommit(ctx context.Context, repo, tag string) (string, error) {
-	if !repoPattern.MatchString(repo) || tag == "" {
-		return "", fmt.Errorf("invalid release tag identity")
+	return resolveGitRef(ctx, githubAPI, repo, "tags", tag)
+}
+
+func resolveGitRef(ctx context.Context, api githubAPIReader, repo, namespace, name string) (string, error) {
+	if !repoPattern.MatchString(repo) || name == "" {
+		return "", fmt.Errorf("invalid Git ref identity")
 	}
-	endpoint := "repos/" + repo + "/git/ref/tags/" + url.PathEscape(tag)
+	endpoint := "repos/" + repo + "/git/ref/" + namespace + "/" + url.PathEscape(name)
 	for range 10 {
-		b, err := githubAPI(ctx, endpoint, false)
+		b, err := api(ctx, endpoint, false)
 		if err != nil {
 			if strings.Contains(endpoint, "/git/tags/") && err == fs.ErrNotExist {
 				return "", fmt.Errorf("annotated tag object missing")
@@ -172,7 +213,7 @@ func (githubSupplier) ReleaseTagCommit(ctx context.Context, repo, tag string) (s
 			return "", err
 		}
 		if !fullCommitSHA.MatchString(ref.Object.SHA) {
-			return "", fmt.Errorf("invalid tag object SHA")
+			return "", fmt.Errorf("invalid Git object SHA")
 		}
 		switch ref.Object.Type {
 		case "commit":
@@ -180,7 +221,7 @@ func (githubSupplier) ReleaseTagCommit(ctx context.Context, repo, tag string) (s
 		case "tag":
 			endpoint = "repos/" + repo + "/git/tags/" + ref.Object.SHA
 		default:
-			return "", fmt.Errorf("tag does not reference a commit")
+			return "", fmt.Errorf("Git ref does not reference a commit")
 		}
 	}
 	return "", fmt.Errorf("too many annotated tag objects")

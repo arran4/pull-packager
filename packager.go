@@ -365,7 +365,7 @@ func openOutput(output string) (*os.Root, error) {
 //	upload: --upload
 //	targets: --targets Comma-separated target selection; empty uses configuration or automatic defaults
 func Release(config, tag, output string, upload bool, targets string) error {
-	return release(context.Background(), githubSupplier{}, os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets, os.Getenv("PULL_PACKAGER_SOURCE_COMMIT"))
+	return release(context.Background(), githubSupplier{}, os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets, os.Getenv("PULL_PACKAGER_SOURCE_REF"))
 }
 
 // releaseDate uses the published release timestamp, or its creation timestamp
@@ -379,7 +379,7 @@ func releaseDate(rel ReleaseInfo) string {
 	return ""
 }
 
-func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, tag, output string, upload bool, targets string, sourceCommit ...string) error {
+func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, tag, output string, upload bool, targets string, requestedSourceRef ...string) error {
 	if tag == "" {
 		tag = os.Getenv("GITHUB_REF_NAME")
 	}
@@ -393,15 +393,15 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	if rel.Tag != tag {
 		return fmt.Errorf("supplier returned a different release tag")
 	}
-	commit := ""
-	if len(sourceCommit) > 0 {
-		commit = sourceCommit[0]
+	requestedRef := ""
+	if len(requestedSourceRef) > 0 {
+		requestedRef = requestedSourceRef[0]
 	}
-	sourceRef, err := releaseSourceRef(ctx, supplier, repo, rel, commit)
+	sourceRef, err := releaseSourceRef(ctx, supplier, repo, rel, requestedRef)
 	if err != nil {
 		return err
 	}
-	files, err := sourceConfig(ctx, supplier, fsys, repo, sourceRef, config, commit != "")
+	files, err := sourceConfig(ctx, supplier, fsys, repo, sourceRef, config, requestedRef != "")
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}

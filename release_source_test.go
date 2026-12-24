@@ -15,37 +15,54 @@ import (
 
 type sourceRefFixture struct {
 	testSupplier
-	tag string
-	err error
+	tag, commit    string
+	tagErr, refErr error
+	resolved       []string
 }
 
-func (s sourceRefFixture) ReleaseTagCommit(context.Context, string, string) (string, error) {
-	return s.tag, s.err
+func (s *sourceRefFixture) ResolveSourceRef(_ context.Context, _, ref string) (string, error) {
+	s.resolved = append(s.resolved, ref)
+	return s.commit, s.refErr
+}
+
+func (s *sourceRefFixture) ReleaseTagCommit(context.Context, string, string) (string, error) {
+	return s.tag, s.tagErr
 }
 
 func TestDraftSourceRef(t *testing.T) {
 	sha := "1111111111111111111111111111111111111111"
 	other := "2222222222222222222222222222222222222222"
 	for _, tc := range []struct {
-		name, explicit, target, tag string
-		draft                       bool
-		err                         error
-		want                        string
+		name, explicit, resolved, target, tag string
+		draft                                 bool
+		tagErr, refErr                        error
+		want                                  string
 	}{
-		{"ordinary", "", "", "", false, nil, "v1.0.0"},
-		{"untagged exact target", sha, sha, "", true, fs.ErrNotExist, sha},
-		{"untagged branch", sha, "main", "", true, fs.ErrNotExist, ""},
-		{"untagged mismatch", sha, other, "", true, fs.ErrNotExist, ""},
-		{"tag exact", sha, "main", sha, true, nil, sha},
-		{"tag mismatch", sha, sha, other, true, nil, ""},
-		{"API failure", sha, sha, "", true, errors.New("network"), ""},
-		{"mutable input", "main", "main", "", true, fs.ErrNotExist, ""},
-		{"published override", sha, sha, sha, false, nil, ""},
+		{"ordinary", "", "", "", "", false, nil, nil, "v1.0.0"},
+		{"untagged exact SHA", sha, sha, sha, "", true, fs.ErrNotExist, nil, sha},
+		{"untagged valid branch", "feature/build", sha, sha, "", true, fs.ErrNotExist, nil, sha},
+		{"untagged valid tag", "build-test", sha, sha, "", true, fs.ErrNotExist, nil, sha},
+		{"untagged mutable target", "main", sha, "main", "", true, fs.ErrNotExist, nil, ""},
+		{"untagged mismatch", "main", sha, other, "", true, fs.ErrNotExist, nil, ""},
+		{"tag exact", "main", sha, "main", sha, true, nil, nil, sha},
+		{"tag mismatch", "main", sha, sha, other, true, nil, nil, ""},
+		{"tag API failure", "main", sha, sha, "", true, errors.New("network"), nil, ""},
+		{"source ref missing", "unknown", "", sha, "", true, fs.ErrNotExist, fs.ErrNotExist, ""},
+		{"noncommit resolution", "main", "main", sha, "", true, fs.ErrNotExist, nil, ""},
+		{"published override", "main", sha, sha, sha, false, nil, nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := releaseSourceRef(context.Background(), sourceRefFixture{tag: tc.tag, err: tc.err}, "owner/repo", ReleaseInfo{Tag: "v1.0.0", Draft: tc.draft, TargetCommitish: tc.target}, tc.explicit)
+			s := &sourceRefFixture{tag: tc.tag, commit: tc.resolved, tagErr: tc.tagErr, refErr: tc.refErr}
+			got, err := releaseSourceRef(context.Background(), s, "owner/repo", ReleaseInfo{Tag: "v1.0.0", Draft: tc.draft, TargetCommitish: tc.target}, tc.explicit)
 			if got != tc.want || (err != nil) != (tc.want == "") {
 				t.Fatalf("got %q %v want %q", got, err, tc.want)
+			}
+			if tc.explicit == "" || !tc.draft {
+				if len(s.resolved) != 0 {
+					t.Fatalf("unexpected source lookup %v", s.resolved)
+				}
+			} else if len(s.resolved) != 1 || s.resolved[0] != tc.explicit {
+				t.Fatalf("expected exactly one source resolution, got %v", s.resolved)
 			}
 		})
 	}
@@ -53,8 +70,17 @@ func TestDraftSourceRef(t *testing.T) {
 
 type draftSourceFixture struct {
 	gentooArchiveFixture
-	commit string
-	reads  []string
+	commit   string
+	reads    []string
+	resolved []string
+}
+
+func (s *draftSourceFixture) ResolveSourceRef(_ context.Context, _, ref string) (string, error) {
+	s.resolved = append(s.resolved, ref)
+	if len(s.resolved) != 1 {
+		return "", errors.New("source ref moved")
+	}
+	return s.commit, nil
 }
 
 func (s *draftSourceFixture) ReleaseTagCommit(context.Context, string, string) (string, error) {
@@ -87,8 +113,11 @@ func TestDraftSourceRelease(t *testing.T) {
 	s.reads = nil
 	local["config.txtar"] = &fstest.MapFile{Data: []byte("invalid mutable checkout")}
 	out := filepath.Join(t.TempDir(), "green")
-	if err := release(ctx, s, local, "owner/app", "config.txtar", rel.Tag, out, false, "", sha); err != nil {
+	if err := release(ctx, s, local, "owner/app", "config.txtar", rel.Tag, out, false, "", "feature/build"); err != nil {
 		t.Fatal(err)
+	}
+	if len(s.resolved) != 1 || s.resolved[0] != "feature/build" {
+		t.Fatalf("unexpected ref resolution %v", s.resolved)
 	}
 	if len(s.reads) == 0 {
 		t.Fatal("no source reads")
