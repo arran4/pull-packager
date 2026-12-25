@@ -30,18 +30,18 @@ func TestGentooPackageSummary(t *testing.T) {
 	old := fstest.MapFS{
 		"app-misc/g2-bin/g2-bin-0.0.112.ebuild": {Data: []byte("retained")},
 		"app-misc/g2-bin/g2-bin-0.0.111.ebuild": {Data: []byte("removed")},
-		"app-misc/g2-bin/Manifest": {Data: []byte("DIST g2-old.tar.gz 12 SHA256 aaaa\nDIST g2-shared.tar.gz 14 SHA256 abcd\n")},
-		"dev-util/g2-bin/Manifest": {Data: []byte("DIST independent.tar.gz 12 SHA256 aaaa\n")},
+		"app-misc/g2-bin/Manifest": {Data: []byte("DIST g2-old.tar.gz 12 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nDIST g2-shared.tar.gz 14 SHA256 abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd\n")},
+		"dev-util/g2-bin/Manifest": {Data: []byte("DIST independent.tar.gz 12 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")},
 		"app-misc/shineyshot-bin/shineyshot-bin-1.0.10-r1.ebuild": {Data: []byte("old")},
 		"app-misc/unchanged/unchanged-1.ebuild": {Data: []byte("same")},
 	}
 	newFS := fstest.MapFS{
 		"app-misc/g2-bin/g2-bin-0.0.112.ebuild": {Data: []byte("retained")},
 		"app-misc/g2-bin/g2-bin-0.0.113.ebuild": {Data: []byte("added")},
-		"app-misc/g2-bin/Manifest": {Data: []byte("DIST g2-new.tar.gz 12 SHA256 bbbb\nDIST g2-shared.tar.gz 14 SHA256 efab\n")},
+		"app-misc/g2-bin/Manifest": {Data: []byte("DIST g2-new.tar.gz 12 SHA256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nDIST g2-shared.tar.gz 14 SHA256 efabefabefabefabefabefabefabefabefabefabefabefabefabefabefabefab\n")},
 		"app-misc/g2-bin/metadata.xml": {Data: []byte("metadata")},
 		"app-misc/g2-bin/files/sample.patch": {Data: []byte("patch")},
-		"dev-util/g2-bin/Manifest": {Data: []byte("DIST independent.tar.gz 12 SHA256 bbbb\n")},
+		"dev-util/g2-bin/Manifest": {Data: []byte("DIST independent.tar.gz 12 SHA256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n")},
 		"app-misc/shineyshot-bin/shineyshot-bin-1.0.10-r1.ebuild": {Data: []byte("edited")},
 		"app-misc/pull-packager-bin/pull-packager-bin-0.1.18.ebuild": {Data: []byte("new")},
 		"app-misc/unchanged/unchanged-1.ebuild": {Data: []byte("same")},
@@ -77,10 +77,10 @@ func TestManifestSummaryMissingEvidence(t *testing.T) {
 		oldPresent, nextPresent bool
 		want                    string
 	}{
-		{"", "DIST file 8 SHA256 aaaa", false, true, "Manifest changed (before/after evidence missing)"},
-		{"DIST file invalid SHA256 aaaa", "DIST file 8 SHA256 bbbb", true, true, "Manifest changed (incomplete DIST record evidence)"},
-		{"DIST file 8 SHA256 aaaa", "DIST file 9 SHA256 aaaa", true, true, "Manifest: DIST size changed: file"},
-		{"DIST file 8 SHA256 aaaa", "DIST file 8 SHA256 aaaa\nAUX patch 8 SHA256 bbbb", true, true, "Manifest updated (DIST records unchanged)"},
+		{"", "DIST file 8 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false, true, "Manifest changed (before/after evidence missing)"},
+		{"DIST file invalid SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DIST file 8 SHA256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", true, true, "Manifest changed (incomplete DIST record evidence)"},
+		{"DIST file 8 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DIST file 9 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true, true, "Manifest: DIST size changed: file"},
+		{"DIST file 8 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DIST file 8 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nAUX patch 8 SHA256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", true, true, "Manifest updated (DIST records unchanged)"},
 	} {
 		if got := manifestSummary([]byte(test.old), []byte(test.next), test.oldPresent, test.nextPresent); got != test.want {
 			t.Errorf("got %q, want %q", got, test.want)
