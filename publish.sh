@@ -125,6 +125,20 @@ fi
 summary_dir=$(mktemp -d)
 trap 'rm -rf "$summary_dir"' EXIT
 mkdir -p "$summary_dir/before" "$summary_dir/after"
+git diff --cached --name-only --no-renames -z > "$summary_dir/paths"
+if [[ "$TARGET" == ebuild ]]; then
+  # Include the full tracked package snapshots, so unchanged versions and
+  # existing Manifest records are available as evidence.
+  declare -A summary_packages=()
+  while IFS= read -r -d '' file; do
+    [[ "$file" =~ ^([^/]+/[^/]+)/.+$ ]] || exit 1
+    summary_packages["${BASH_REMATCH[1]}"]=1
+  done < "$summary_dir/paths"
+  for pkg in "${!summary_packages[@]}"; do
+    git ls-tree -r --name-only -z HEAD -- "$pkg" >> "$summary_dir/paths"
+    git ls-files -z -- "$pkg" >> "$summary_dir/paths"
+  done
+fi
 while IFS= read -r -d '' file; do
   for side in before after; do
     ref="HEAD:$file"
@@ -134,7 +148,7 @@ while IFS= read -r -d '' file; do
       git show "$ref" > "$summary_dir/$side/$file"
     fi
   done
-done < <(git diff --cached --name-only --no-renames -z)
+done < "$summary_dir/paths"
 notes="$summary_dir/notes.md"
 args=(summarize --before "$summary_dir/before" --after "$summary_dir/after" --output "$notes")
 if [[ -n "${SUMMARY_TEMPLATE:-}" ]]; then args+=(--template-file "$SUMMARY_TEMPLATE"); fi

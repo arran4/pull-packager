@@ -82,7 +82,14 @@ func changes(before, after fs.FS) ([]PackageChange, error) {
 	}
 	sort.Strings(names)
 	var result []PackageChange
+	gentoo, err := gentooSummary(before, after, names)
+	if err != nil {
+		return nil, err
+	}
 	for _, name := range names {
+		if _, ok := gentoo[summaryPackagePath(name)]; ok {
+			continue
+		}
 		old, oldErr := fs.ReadFile(before, name)
 		newData, newErr := fs.ReadFile(after, name)
 		if oldErr != nil && !os.IsNotExist(oldErr) {
@@ -106,6 +113,15 @@ func changes(before, after fs.FS) ([]PackageChange, error) {
 			change.Change = "Package metadata changed"
 		}
 		result = append(result, change)
+	}
+	for _, pkg := range gentoo {
+		if pkg.Change != "" {
+			result = append(result, pkg)
+		}
+	}
+	// Preserve the original order for other package managers.
+	if len(gentoo) > 0 {
+		sort.SliceStable(result, func(i, j int) bool { return result[i].Package < result[j].Package })
 	}
 	return result, nil
 }
