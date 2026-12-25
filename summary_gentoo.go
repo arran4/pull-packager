@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"path"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -37,13 +38,14 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 		rel := strings.TrimPrefix(name, pkg+"/")
 		if rel == "Manifest" || rel == "metadata.xml" || strings.HasPrefix(rel, "files/") ||
 			(!strings.Contains(rel, "/") && strings.HasPrefix(rel, path.Base(pkg)+"-") && strings.HasSuffix(rel, ".ebuild")) {
-			packages[pkg] = PackageChange{Package: pkg}
+			packages[pkg] = PackageChange{Package: pkg, Gentoo: true}
 		}
 	}
 	for pkg, row := range packages {
-		var oldVersions, newVersions, deltas, files []string
-		changed := false
-		manifestSeen := false
+		var oldVersions, newVersions, versions, notes []string
+		var oldManifest, newManifest []byte
+		var oldManifestPresent, newManifestPresent bool
+		changed, versionDelta := false, false
 		for _, name := range names {
 			if summaryPackagePath(name) != pkg {
 				continue
@@ -60,7 +62,8 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 			changed = changed || !same
 			rel := strings.TrimPrefix(name, pkg+"/")
 			prefix := path.Base(pkg) + "-"
-			if !strings.Contains(rel, "/") && strings.HasPrefix(rel, prefix) && strings.HasSuffix(rel, ".ebuild") {
+			switch {
+			case !strings.Contains(rel, "/") && strings.HasPrefix(rel, prefix) && strings.HasSuffix(rel, ".ebuild"):
 				version := strings.TrimSuffix(strings.TrimPrefix(rel, prefix), ".ebuild")
 				if oldErr == nil {
 					oldVersions = append(oldVersions, version)
@@ -70,40 +73,176 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 				}
 				switch {
 				case oldErr != nil:
-					deltas = append(deltas, "+"+version)
+					versions = append(versions, "+"+version)
+					versionDelta = true
 				case newErr != nil:
-					deltas = append(deltas, "−"+version)
-				case same:
-					deltas = append(deltas, version+" retained")
+					versions = append(versions, "−"+version)
+					versionDelta = true
 				default:
-					deltas = append(deltas, version+" edited")
+					versions = append(versions, version)
+					if !same {
+						notes = append(notes, "ebuild "+version+" edited")
+					}
 				}
-			} else if rel == "Manifest" {
-				manifestSeen = true
-				if !same {
-					files = append(files, manifestSummary(old, newData, oldErr == nil, newErr == nil))
-				}
-			} else if !same {
+			case rel == "Manifest":
+				oldManifest, newManifest = old, newData
+				oldManifestPresent, newManifestPresent = oldErr == nil, newErr == nil
+			case rel == "metadata.xml" && !same:
+				notes = append(notes, metadataNotes(old, newData, oldErr == nil, newErr == nil)...)
+			case !same:
 				action := " updated"
 				if oldErr != nil {
 					action = " added"
 				} else if newErr != nil {
 					action = " removed"
 				}
-				files = append(files, rel+action)
+				notes = append(notes, rel+action)
 			}
 		}
 		if changed {
-			if !manifestSeen {
-				files = append(files, "Manifest evidence missing")
-			}
+			notes = append(notes, manifestNotes(oldManifest, newManifest, oldManifestPresent, newManifestPresent, len(oldVersions) > 0, len(newVersions) > 0, versionDelta)...)
 			row.Before = strings.Join(oldVersions, ", ")
 			row.After = strings.Join(newVersions, ", ")
-			row.Change = strings.Join(append(deltas, files...), "; ")
+			row.Versions = strings.Join(versions, ", ")
+			row.Notes = strings.Join(notes, "; ")
+			row.Change = row.Notes // preserve existing custom summary template field
 		}
 		packages[pkg] = row
 	}
 	return packages, nil
+}
+
+type useKey struct{ name, lang, restrict string }
+
+func (k useKey) label() string {
+	label := k.name
+	if k.lang != "" {
+		label += " (" + k.lang + ")"
+	}
+	if k.restrict != "" {
+		label += " [" + k.restrict + "]"
+	}
+	return label
+}
+func useFlags(meta *g2.PkgMetadata) (map[useKey]string, bool) {
+	flags := map[useKey]string{}
+	for _, u := range meta.Use {
+		for _, flag := range u.Flags {
+			key := useKey{flag.Name, u.Lang, flag.Restrict}
+			if flag.Name == "" {
+				return nil, false
+			}
+			if _, exists := flags[key]; exists {
+				return nil, false
+			}
+			flags[key] = strings.Join(strings.Fields(flag.Text), " ")
+		}
+	}
+	return flags, true
+}
+
+func parsePackageMetadata(data []byte, present bool) (*g2.PkgMetadata, bool) {
+	if !present {
+		return &g2.PkgMetadata{}, true
+	}
+	value, err := g2.ParseMetadataBytes(data)
+	meta, ok := value.(*g2.PkgMetadata)
+	return meta, err == nil && ok && meta != nil
+}
+
+func normalDescriptions(meta *g2.PkgMetadata) []g2.LongDescription {
+	descriptions := append([]g2.LongDescription(nil), meta.LongDescription...)
+	for i := range descriptions {
+		descriptions[i].Body = strings.Join(strings.Fields(descriptions[i].Body), " ")
+	}
+	sort.Slice(descriptions, func(i, j int) bool {
+		a, b := descriptions[i], descriptions[j]
+		if a.Lang != b.Lang {
+			return a.Lang < b.Lang
+		}
+		if a.Restrict != b.Restrict {
+			return a.Restrict < b.Restrict
+		}
+		return a.Body < b.Body
+	})
+	return descriptions
+}
+
+func metadataNotes(old, newData []byte, oldPresent, newPresent bool) []string {
+	var notes []string
+	if !oldPresent {
+		notes = append(notes, "metadata.xml added")
+	}
+	if !newPresent {
+		notes = append(notes, "metadata.xml removed")
+	}
+	prev, aOK := parsePackageMetadata(old, oldPresent)
+	next, bOK := parsePackageMetadata(newData, newPresent)
+	if !aOK || !bOK {
+		return append(notes, "metadata.xml semantic evidence invalid")
+	}
+	a, afOK := useFlags(prev)
+	b, bfOK := useFlags(next)
+	if !afOK || !bfOK {
+		notes = append(notes, "USE flag evidence ambiguous")
+	} else {
+		var keys []useKey
+		for k := range a {
+			keys = append(keys, k)
+		}
+		for k := range b {
+			if _, ok := a[k]; !ok {
+				keys = append(keys, k)
+			}
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			x, y := keys[i], keys[j]
+			if x.name != y.name {
+				return x.name < y.name
+			}
+			if x.lang != y.lang {
+				return x.lang < y.lang
+			}
+			return x.restrict < y.restrict
+		})
+		for _, k := range keys {
+			x, xOK := a[k]
+			y, yOK := b[k]
+			switch {
+			case !xOK:
+				notes = append(notes, "USE +"+k.label())
+			case !yOK:
+				notes = append(notes, "USE −"+k.label())
+			case x != y:
+				notes = append(notes, "USE "+k.label()+" description changed")
+			}
+		}
+	}
+	if !reflect.DeepEqual(normalDescriptions(prev), normalDescriptions(next)) {
+		label := "description changed"
+		if len(prev.LongDescription) == 0 {
+			label = "description added"
+		} else if len(next.LongDescription) == 0 {
+			label = "description removed"
+		}
+		notes = append(notes, label)
+	}
+	if !reflect.DeepEqual(prev.Maintainers, next.Maintainers) {
+		notes = append(notes, "maintainers changed")
+	}
+	if !reflect.DeepEqual(prev.Upstream, next.Upstream) {
+		notes = append(notes, "upstream metadata changed")
+	}
+	if !reflect.DeepEqual(prev.Slots, next.Slots) {
+		notes = append(notes, "slot metadata changed")
+	}
+	if !reflect.DeepEqual(prev.StabilizeAllArches, next.StabilizeAllArches) || !reflect.DeepEqual(prev.StraightToStable, next.StraightToStable) {
+		notes = append(notes, "stabilisation metadata changed")
+	}
+	if len(notes) == 0 {
+		notes = append(notes, "metadata.xml updated (no tracked semantic changes)")
+	}
+	return notes
 }
 
 type distSummaryRecord struct {
@@ -132,14 +271,22 @@ func distSummary(data []byte) (map[string]distSummaryRecord, bool) {
 	return records, true
 }
 
-func manifestSummary(old, newData []byte, oldPresent, newPresent bool) string {
-	if !oldPresent || !newPresent {
-		return "Manifest changed (before/after evidence missing)"
+// Routine DIST additions/removals accompanying version transitions are implicit.
+// Flag missing/invalid evidence or unexpected changes to retained records.
+func manifestNotes(old, newData []byte, oldPresent, newPresent, oldHasVersions, newHasVersions, versionDelta bool) []string {
+	if (!oldPresent && oldHasVersions) || (!newPresent && newHasVersions) {
+		return []string{"Manifest evidence missing"}
 	}
-	prev, oldValid := distSummary(old)
-	next, newValid := distSummary(newData)
+	prev, next := map[string]distSummaryRecord{}, map[string]distSummaryRecord{}
+	oldValid, newValid := true, true
+	if oldPresent {
+		prev, oldValid = distSummary(old)
+	}
+	if newPresent {
+		next, newValid = distSummary(newData)
+	}
 	if !oldValid || !newValid {
-		return "Manifest changed (incomplete DIST record evidence)"
+		return []string{"Manifest DIST record evidence invalid"}
 	}
 	var names []string
 	for name := range prev {
@@ -151,26 +298,27 @@ func manifestSummary(old, newData []byte, oldPresent, newPresent bool) string {
 		}
 	}
 	sort.Strings(names)
-	var changes []string
+	var notes []string
 	for _, name := range names {
 		a, aOK := prev[name]
 		b, bOK := next[name]
 		switch {
 		case !aOK:
-			changes = append(changes, "DIST +"+name)
+			if !versionDelta {
+				notes = append(notes, "Manifest DIST +"+name)
+			}
 		case !bOK:
-			changes = append(changes, "DIST −"+name)
+			if !versionDelta {
+				notes = append(notes, "Manifest DIST −"+name)
+			}
 		default:
 			if a.size != b.size {
-				changes = append(changes, "DIST size changed: "+name)
+				notes = append(notes, "Manifest DIST size changed: "+name)
 			}
 			if !maps.Equal(a.hashes, b.hashes) {
-				changes = append(changes, "DIST checksum records changed: "+name)
+				notes = append(notes, "Manifest DIST checksum records changed: "+name)
 			}
 		}
 	}
-	if len(changes) == 0 {
-		return "Manifest updated (DIST records unchanged)"
-	}
-	return "Manifest: " + strings.Join(changes, ", ")
+	return notes
 }

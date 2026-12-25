@@ -91,6 +91,6 @@ test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/exa
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/files/local.patch")" = 'local patch'
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/metadata.xml")" = '<pkgmetadata><!-- approved --></pkgmetadata>'
 test -s "$GENTOO_TEST_PR_CALL"
-grep -Fx '| app-misc/example-bin | 1.0 | 1.0, 1.1 | 1.0 retained; +1.1; Manifest: DIST +example-1.1.tar.gz; metadata.xml updated |' "$GENTOO_TEST_PR_CALL.body"
-grep -Fx '| app-misc/new-tool | — | 1.0 | +1.0; Manifest changed (before/after evidence missing); metadata.xml added |' "$GENTOO_TEST_PR_CALL.body"
+grep -Fx '| app-misc/example-bin | 1.0, +1.1 | metadata.xml updated (no tracked semantic changes) |' "$GENTOO_TEST_PR_CALL.body"
+grep -Fx '| app-misc/new-tool | +1.0 | metadata.xml added; Manifest DIST record evidence invalid |' "$GENTOO_TEST_PR_CALL.body"
 ! grep -F '| Manifest |' "$GENTOO_TEST_PR_CALL.body"
