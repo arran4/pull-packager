@@ -2,7 +2,11 @@
 Usage: pull-packager <subcommand>
 
 Subcommands:
-{{ $maxSize := 14 }}{{ if .Recursive }}{{ $maxSize = 18 }}{{ end }}
+{{ $maxSize := 14 }}{{ if .Recursive }}{{ $maxSize = 24 }}{{ end }}
+    {{formatHelpRow $maxSize "bootstrap" "Initialize a standalone packaging repository."}}
+{{- if .Recursive}}
+    {{formatHelpRow $maxSize "bootstrap gentoo-overlay" "Preview or initialize a standalone Gentoo overlay."}}
+{{- end}}
     {{formatHelpRow $maxSize "hydrate" ""}}
 {{- if .Recursive}}
     {{formatHelpRow $maxSize "hydrate config" "Write an embedded configuration example to stdout."}}
@@ -17,4 +21,8 @@ Subcommands:
     {{formatHelpRow $maxSize "skill install" "Install the bundled agent skill."}}
 {{- end}}
     {{formatHelpRow $maxSize "summarize" "Render a package change summary."}}
+    {{formatHelpRow $maxSize "unpack" "Preview or unpack a local recipe bundle."}}
+{{- if .Recursive}}
+    {{formatHelpRow $maxSize "unpack gentoo-overlay" "Preview or add a local Gentoo recipe bundle."}}
+{{- end}}
     {{formatHelpRow $maxSize "verify-release" "Verify a complete draft using declared build invocations."}}

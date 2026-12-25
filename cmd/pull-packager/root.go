@@ -153,6 +153,12 @@ func NewRootWithOptions(name, version, commit, date string, opts RootOptions) (*
 	c.FlagSet.Usage = c.Usage
 
 	{
+		subCmd := NewLazyCommand(func() Cmd { return c.NewBootstrap() })
+		c.Commands["bootstrap"] = subCmd
+
+	}
+
+	{
 		subCmd := NewLazyCommand(func() Cmd { return c.NewHydrate() })
 		c.Commands["hydrate"] = subCmd
 
@@ -182,6 +188,11 @@ func NewRootWithOptions(name, version, commit, date string, opts RootOptions) (*
 
 	}
 
+	{
+		subCmd := NewLazyCommand(func() Cmd { return c.NewUnpack() })
+		c.Commands["unpack"] = subCmd
+
+	}
 	{
 		subCmd := NewLazyCommand(func() Cmd { return c.NewVerifyRelease() })
 		c.Commands["verify-release"] = subCmd

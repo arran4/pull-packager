@@ -60,7 +60,7 @@ func VerifyRelease(config, tag, evidence, candidate string, indexed bool) error 
 	if candidate != "" {
 		staged = os.DirFS(candidate)
 	}
-	return verifyRelease(context.Background(), githubSupplier{}, os.DirFS(evidence), staged, os.Getenv("GITHUB_REPOSITORY"), config, tag, os.Getenv("PULL_PACKAGER_SOURCE_COMMIT"), indexed)
+	return verifyRelease(context.Background(), githubSupplier{}, os.DirFS(evidence), staged, os.Getenv("GITHUB_REPOSITORY"), config, tag, os.Getenv("PULL_PACKAGER_SOURCE_REF"), indexed)
 }
 
 func readVerificationFile(f fs.FS, p string) ([]byte, error) {
@@ -135,7 +135,7 @@ func verifyReleaseDigest(ctx context.Context, s Supplier, repo string, rel Relea
 	return nil
 }
 
-func verifyRelease(ctx context.Context, s Supplier, evidence, staged fs.FS, repo, config, tag, commit string, indexed bool) error {
+func verifyRelease(ctx context.Context, s Supplier, evidence, staged fs.FS, repo, config, tag, sourceRef string, indexed bool) error {
 	if tag == "" {
 		return fmt.Errorf("release tag required")
 	}
@@ -146,17 +146,18 @@ func verifyRelease(ctx context.Context, s Supplier, evidence, staged fs.FS, repo
 	if !rel.Draft || rel.Tag != tag {
 		return fmt.Errorf("verification requires the exact draft release")
 	}
-	resolver, ok := s.(ReleaseTagCommitSupplier)
+	resolver, ok := s.(ReleaseSourceRefSupplier)
 	if !ok {
 		return fmt.Errorf("supplier cannot resolve immutable release commit")
 	}
-	if commit == "" {
-		commit, err = resolver.ReleaseTagCommit(ctx, repo, tag)
+	if sourceRef == "" {
+		sourceRef, err = resolver.ReleaseTagCommit(ctx, repo, tag)
 		if err != nil {
-			return fmt.Errorf("specify verified source commit: %w", err)
+			return fmt.Errorf("specify a source ref for the draft: %w", err)
 		}
 	}
-	if _, err = releaseSourceRef(ctx, s, repo, rel, commit); err != nil {
+	commit, err := releaseSourceRef(ctx, s, repo, rel, sourceRef)
+	if err != nil {
 		return err
 	}
 	files, err := sourceConfig(ctx, s, nil, repo, commit, config, true)

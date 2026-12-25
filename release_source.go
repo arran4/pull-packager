@@ -12,22 +12,31 @@ import (
 
 var fullCommitSHA = regexp.MustCompile("^[0-9a-f]{40}$")
 
-// ReleaseTagCommitSupplier resolves a tag to an immutable commit. An absent
-// tag returns fs.ErrNotExist; API failures must never be treated as absence.
-type ReleaseTagCommitSupplier interface {
+// ReleaseSourceRefSupplier resolves the explicitly selected source and the
+// release tag to immutable commits. An absent tag returns fs.ErrNotExist;
+// API failures must never be treated as absence.
+type ReleaseSourceRefSupplier interface {
+	ResolveSourceRef(ctx context.Context, repository, ref string) (string, error)
 	ReleaseTagCommit(ctx context.Context, repository, tag string) (string, error)
 }
 
-func releaseSourceRef(ctx context.Context, supplier Supplier, repo string, rel ReleaseInfo, commit string) (string, error) {
-	if commit == "" {
+func releaseSourceRef(ctx context.Context, supplier Supplier, repo string, rel ReleaseInfo, ref string) (string, error) {
+	if ref == "" {
 		return rel.Tag, nil
 	}
-	if !rel.Draft || !fullCommitSHA.MatchString(commit) {
-		return "", fmt.Errorf("source commit requires a draft release and a full lowercase commit SHA")
+	if !rel.Draft {
+		return "", fmt.Errorf("source-ref requires a draft release")
 	}
-	resolver, ok := supplier.(ReleaseTagCommitSupplier)
+	resolver, ok := supplier.(ReleaseSourceRefSupplier)
 	if !ok {
-		return "", fmt.Errorf("supplier cannot verify draft source commit")
+		return "", fmt.Errorf("supplier cannot resolve draft source ref")
+	}
+	commit, err := resolver.ResolveSourceRef(ctx, repo, ref)
+	if err != nil {
+		return "", fmt.Errorf("resolve source ref: %w", err)
+	}
+	if !fullCommitSHA.MatchString(commit) {
+		return "", fmt.Errorf("source ref did not resolve to a full commit SHA")
 	}
 	tagged, err := resolver.ReleaseTagCommit(ctx, repo, rel.Tag)
 	switch {

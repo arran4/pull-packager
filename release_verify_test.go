@@ -27,6 +27,16 @@ func (s verifyFixture) Release(context.Context, string, string) (ReleaseInfo, er
 	}
 	return rel, nil
 }
+func (s verifyFixture) ResolveSourceRef(_ context.Context, _, ref string) (string, error) {
+	switch ref {
+	case verifySHA, verifyTag, "main":
+		return verifySHA, nil
+	case "different-branch":
+		return strings.Repeat("2", 40), nil
+	default:
+		return "", fs.ErrNotExist
+	}
+}
 func (s verifyFixture) ReleaseTagCommit(context.Context, string, string) (string, error) {
 	return verifySHA, nil
 }
@@ -130,6 +140,30 @@ func TestVerifySplitRelease(t *testing.T) {
 				tc.mutate(&s, e, c)
 			}
 			err := verifyRelease(context.Background(), s, e, c, "owner/phonenumber", "config.txtar", verifyTag, verifySHA, tc.indexed)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("got %v, want error=%v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestVerifyReleaseSourceRef(t *testing.T) {
+	for _, tc := range []struct {
+		ref     string
+		wantErr bool
+	}{
+		{"", false},
+		{"main", false},
+		{verifyTag, false},
+		{verifySHA, false},
+		{"different-branch", true},
+		{"missing", true},
+	} {
+		t.Run(tc.ref, func(t *testing.T) {
+			s, e, c := newVerifyFixture(t, true)
+			delete(s.assets, indexName)
+			delete(s.assets, "phonenumber-cask.rb")
+			err := verifyRelease(context.Background(), s, e, c, "owner/phonenumber", "config.txtar", verifyTag, tc.ref, false)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("got %v, want error=%v", err, tc.wantErr)
 			}
