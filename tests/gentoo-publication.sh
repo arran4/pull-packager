@@ -35,7 +35,7 @@ pkg=app-misc/example-bin
 mkdir -p "$pkg/files" "$OUTPUT/$pkg"
 printf 'local patch\n' > "$pkg/files/local.patch"
 printf 'old ebuild\n' > "$pkg/example-bin-1.0.ebuild"
-printf 'DIST example-1.0.tar.gz 12 SHA256 aaaa\n' > "$pkg/Manifest"
+printf 'DIST example-1.0.tar.gz 12 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' > "$pkg/Manifest"
 policy="metadata/pull-packager/$pkg"
 mkdir -p "$policy"
 printf '<pkgmetadata><!-- human --></pkgmetadata>\n' > "$pkg/metadata.xml"
@@ -49,7 +49,7 @@ export VERIFIED_BASE
 VERIFIED_BASE=$(git rev-parse HEAD)
 cp -R "$pkg/." "$OUTPUT/$pkg/"
 printf 'new ebuild\n' > "$OUTPUT/$pkg/example-bin-1.1.ebuild"
-printf 'DIST example-1.1.tar.gz 12 SHA256 bbbb\n' >> "$OUTPUT/$pkg/Manifest"
+printf 'DIST example-1.1.tar.gz 12 SHA256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' >> "$OUTPUT/$pkg/Manifest"
 
 reject() {
   if "$@" bash "$repo/publish.sh"; then
