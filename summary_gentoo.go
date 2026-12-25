@@ -3,14 +3,14 @@ package pullpackager
 
 import (
 	"bytes"
-	"encoding/hex"
 	"errors"
 	"io/fs"
 	"maps"
 	"path"
 	"sort"
-	"strconv"
 	"strings"
+
+	"github.com/arran4/g2"
 )
 
 // Gentoo publication supplies complete before/after package snapshots. Direct
@@ -107,43 +107,27 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 }
 
 type distSummaryRecord struct {
-	size   uint64
+	size   int64
 	hashes map[string]string
 }
 
 // Interpret records, not distfile contents. Reject missing or ambiguous record
 // evidence rather than reporting a checksum change from an invalid Manifest.
 func distSummary(data []byte) (map[string]distSummaryRecord, bool) {
+	manifest, err := g2.ParseManifestContent(string(data))
+	if err != nil || len(g2.ValidateManifest(manifest, nil)) != 0 {
+		return nil, false
+	}
 	records := map[string]distSummaryRecord{}
-	for _, line := range strings.Split(string(data), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+	for _, entry := range manifest.Entries {
+		if entry.Type != "DIST" {
 			continue
 		}
-		if fields[0] != "DIST" {
-			continue
+		record := distSummaryRecord{size: entry.Size, hashes: map[string]string{}}
+		for _, hash := range entry.Hashes {
+			record.hashes[hash.Type] = strings.ToLower(hash.Value)
 		}
-		if len(fields) < 5 || len(fields)%2 == 0 {
-			return nil, false
-		}
-		size, err := strconv.ParseUint(fields[2], 10, 64)
-		if err != nil {
-			return nil, false
-		}
-		if _, duplicate := records[fields[1]]; duplicate {
-			return nil, false
-		}
-		record := distSummaryRecord{size: size, hashes: map[string]string{}}
-		for i := 3; i < len(fields); i += 2 {
-			if _, err := hex.DecodeString(fields[i+1]); err != nil {
-				return nil, false
-			}
-			if _, duplicate := record.hashes[fields[i]]; duplicate {
-				return nil, false
-			}
-			record.hashes[fields[i]] = strings.ToLower(fields[i+1])
-		}
-		records[fields[1]] = record
+		records[entry.Filename] = record
 	}
 	return records, true
 }
