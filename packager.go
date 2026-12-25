@@ -42,12 +42,13 @@ type Asset struct {
 	GentooArch string `json:"-"`
 }
 type ReleaseInfo struct {
-	Tag         string  `json:"tagName"`
-	Draft       bool    `json:"isDraft"`
-	Prerelease  bool    `json:"isPrerelease"`
-	Assets      []Asset `json:"assets"`
-	CreatedAt   string  `json:"createdAt"`
-	PublishedAt string  `json:"publishedAt"`
+	Tag             string  `json:"tagName"`
+	Draft           bool    `json:"isDraft"`
+	Prerelease      bool    `json:"isPrerelease"`
+	Assets          []Asset `json:"assets"`
+	CreatedAt       string  `json:"createdAt"`
+	PublishedAt     string  `json:"publishedAt"`
+	TargetCommitish string  `json:"targetCommitish"`
 }
 
 //go:embed defaults/*
@@ -139,6 +140,10 @@ func load(fsys fs.FS, filename string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseConfigArchive(raw)
+}
+
+func parseConfigArchive(raw []byte) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	for _, f := range txtar.Parse(raw).Files {
 		if !fs.ValidPath(f.Name) || f.Name == "." || strings.Contains(f.Name, "\\") {
@@ -360,7 +365,7 @@ func openOutput(output string) (*os.Root, error) {
 //	upload: --upload
 //	targets: --targets Comma-separated target selection; empty uses configuration or automatic defaults
 func Release(config, tag, output string, upload bool, targets string) error {
-	return release(context.Background(), githubSupplier{}, os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets)
+	return release(context.Background(), githubSupplier{}, os.DirFS("."), os.Getenv("GITHUB_REPOSITORY"), config, tag, output, upload, targets, os.Getenv("PULL_PACKAGER_SOURCE_REF"))
 }
 
 // releaseDate uses the published release timestamp, or its creation timestamp
@@ -374,15 +379,7 @@ func releaseDate(rel ReleaseInfo) string {
 	return ""
 }
 
-func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, tag, output string, upload bool, targets string) error {
-	files, err := load(fsys, config)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	c, err := readConfig(files)
-	if err != nil {
-		return err
-	}
+func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, tag, output string, upload bool, targets string, requestedSourceRef ...string) error {
 	if tag == "" {
 		tag = os.Getenv("GITHUB_REF_NAME")
 	}
@@ -393,7 +390,26 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	if err != nil {
 		return err
 	}
-	hints, err := readGoReleaserHints(ctx, supplier, fsys, repo, rel.Tag)
+	if rel.Tag != tag {
+		return fmt.Errorf("supplier returned a different release tag")
+	}
+	requestedRef := ""
+	if len(requestedSourceRef) > 0 {
+		requestedRef = requestedSourceRef[0]
+	}
+	sourceRef, err := releaseSourceRef(ctx, supplier, repo, rel, requestedRef)
+	if err != nil {
+		return err
+	}
+	files, err := sourceConfig(ctx, supplier, fsys, repo, sourceRef, config, requestedRef != "")
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	c, err := readConfig(files)
+	if err != nil {
+		return err
+	}
+	hints, err := readGoReleaserHints(ctx, supplier, fsys, repo, sourceRef)
 	if err != nil {
 		return err
 	}
@@ -413,7 +429,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		c.Description = c.Name
 	}
 	if c.License == "" {
-		c.License, err = resolveLicense(ctx, supplier, repo, rel.Tag)
+		c.License, err = resolveLicense(ctx, supplier, repo, sourceRef)
 		if err != nil {
 			return err
 		}
@@ -729,7 +745,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			// Default Arch recipes carry the original tagged license text as indexed
 			// local sources. Full template overrides retain control of their sources.
 			if target == "arch" && cfg.Type == "binary" && selectedTemplate == "" && files[target+".tmpl"] == nil && files[part.Template] == nil {
-				licenses, err := archLicenseFiles(ctx, supplier, repo, rel.Tag, cfg.LicenseFiles)
+				licenses, err := archLicenseFiles(ctx, supplier, repo, sourceRef, cfg.LicenseFiles)
 				if err != nil {
 					return fmt.Errorf("arch: %w", err)
 				}

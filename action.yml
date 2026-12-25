@@ -16,6 +16,9 @@ inputs:
   tag:
     description: Existing release tag (release mode)
     default: ''
+  source-ref:
+    description: Optional draft source branch, tag or SHA; must resolve to the release tag or immutable draft target
+    default: ''
   output:
     description: New candidate directory
     default: candidate
@@ -115,6 +118,7 @@ runs:
         TARGETS: ${{ inputs.targets }}
         CONFIG: ${{ inputs.config }}
         TAG: ${{ inputs.tag }}
+        PULL_PACKAGER_SOURCE_REF: ${{ inputs.source-ref }}
         OUTPUT: ${{ inputs.output }}
         UPLOAD: ${{ inputs.upload }}
       run: |

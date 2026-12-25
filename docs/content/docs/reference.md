@@ -121,6 +121,7 @@ Use in the application's release workflow after its binaries have been attached 
 | --- | --- | --- |
 | `config` | `.pull-packaging.txtar` | Producer TXTAR configuration |
 | `tag` | Current ref name | Existing producer release tag; pass explicitly when the workflow ref is not the release tag |
+| `source-ref` | Empty | Optional branch, tag or SHA for a draft; must resolve to its Git tag or immutable draft target |
 | `targets` | Empty | Optional comma-separated producer target variants; otherwise use configuration or automatic selection |
 | `output` | `candidate` | New output directory |
 | `upload` | `false` | Attach generated producer assets to an existing draft release |
