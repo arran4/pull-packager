@@ -193,6 +193,7 @@ func NewRootWithOptions(name, version, commit, date string, opts RootOptions) (*
 		c.Commands["unpack"] = subCmd
 
 	}
+
 	{
 		subCmd := NewLazyCommand(func() Cmd { return c.NewVerifyRelease() })
 		c.Commands["verify-release"] = subCmd
