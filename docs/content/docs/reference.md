@@ -379,3 +379,30 @@ update a package with established overlay ownership; they cannot claim a new
 package in source-only mode. Mismatched or conflicting claims fail closed.
 An explicit `gentoo-packages.txt` is still supported for legacy rollout. A
 candidate with provenance must match the producer and index even in map mode.
+
+### Gentoo retirement transport (not enabled for ordinary receiver runs)
+
+An independent verifier can authenticate a staged retirement candidate using
+the trusted receiver configuration, exact base and source release, without
+altering the overlay:
+
+```sh
+pull-packager gentoo-retirement --mode verify --config .pull-packaging.txtar \
+    --candidate /path/to/staged-candidate --verified-base "$VERIFIED_BASE"
+```
+
+The candidate must contain a matching `retirement-plans/<category>/<package>.json`
+sidecar. The command checks the exact indexed producer release recipe, selected
+revision, allowed producer-owned retirements, retained package files, incoming
+cache digest and independently reconstructed Manifest, and emits only the
+NUL-delimited verified deletion paths. The caller must independently bind
+`VERIFIED_BASE` to the checked-out default-branch commit. Native Portage package
+and cache validation on the same candidate remains mandatory; an ebuild MD5
+alone does not establish cache correctness.
+
+The guarded publication script supports only an explicitly verified artifact
+and its exact base; it recomputes the static deletion plan without fetching
+assets or evaluating ebuilds with write credentials. Sidecars are not copied
+into the overlay. This is a transport prerequisite, not an activation step:
+ordinary producer and receiver configuration rejects positive retention
+policies until the staging and native verification path are connected.

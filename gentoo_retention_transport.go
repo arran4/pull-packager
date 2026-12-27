@@ -24,9 +24,11 @@ var gentooRetirementBasePattern = regexp.MustCompile("^[0-9a-f]{40}$")
 // gentooRetirementPlan is a sidecar, not a file to copy into the overlay.
 // The publisher must verify the checkout identity independently, and the
 // native verifier must also check the final Manifest/cache and package build.
-// No publication code consumes this contract until those gates are connected.
+// Normal receiver publication refuses retirement until all gates are connected.
 type gentooRetirementPlan struct {
 	Version             int                        `json:"version"`
+	SourceTag           string                     `json:"source-tag,omitempty"`
+	SourceFile          File                       `json:"source-file,omitempty"`
 	Base                string                     `json:"base"`
 	Producer            string                     `json:"producer"`
 	Package             string                     `json:"package"`

@@ -982,7 +982,11 @@ func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, ou
 
 // receiverIndex loads the index of a stable release that advertises one.
 func receiverIndex(ctx context.Context, supplier Supplier, repo string) (ReleaseInfo, Index, error) {
-	rel, err := supplier.Release(ctx, repo, "")
+	return receiverIndexAt(ctx, supplier, repo, "")
+}
+
+func receiverIndexAt(ctx context.Context, supplier Supplier, repo, tag string) (ReleaseInfo, Index, error) {
+	rel, err := supplier.Release(ctx, repo, tag)
 	var idx Index
 	if err != nil || rel.Draft || rel.Prerelease {
 		return rel, idx, err
