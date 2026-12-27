@@ -110,7 +110,8 @@ func applyTargetOverlays(c *Config, files map[string][]byte) error {
 		}
 		fields := map[string]json.RawMessage{}
 		if raw, ok := common.Targets[existing]; ok {
-			if err := json.Unmarshal(raw, &fields); err != nil {
+			fields, err = decodeTargetFields(raw)
+			if err != nil {
 				return err
 			}
 		}

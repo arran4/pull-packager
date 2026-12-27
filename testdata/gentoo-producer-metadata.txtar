@@ -26,3 +26,28 @@ manifest-hashes = SHA512 BLAKE2B
 		<remote-id type="github">owner/app</remote-id>
 	</upstream>
 </pkgmetadata>
+-- producer/config-inline.json --
+{"name":"app","license":"MIT","gentoo-metadata":{"maintainers":[{"type":"person","email":"first-party@example.invalid","name":"A & B"}]},"targets":{"ebuild-source":{"category":"app-misc"}}}
+-- producer/config-without-metadata.json --
+{"name":"app","license":"MIT","targets":{"ebuild-source":{"category":"app-misc"}}}
+-- producer/gentoo-metadata.json --
+{"maintainers":[{"type":"person","email":"first-party@example.invalid","name":"A & B"}]}
+-- receiver/config-inline.json --
+{"version":999,"targets":false,"gentoo-metadata":{"fallbacks":[{"repository":"owner/app","maintainers":[{"type":"project","email":"legacy@example.invalid"}]},{"repository":"owner/app","package":"app-misc/app-bin","maintainers":[]}]}}
+-- expected/fallback.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="project">
+		<email>legacy@example.invalid</email>
+	</maintainer>
+	<upstream>
+		<remote-id type="github">owner/app</remote-id>
+	</upstream>
+</pkgmetadata>
+-- producer/config-inline-unmaintained.json --
+{"name":"app","license":"MIT","gentoo-metadata":{"maintainers":[]},"targets":{"ebuild-source":{"category":"app-misc"}}}
+-- producer/gentoo-metadata-unmaintained.json --
+{"maintainers":[]}
+-- producer/config-inline-unspecified.json --
+{"name":"app","license":"MIT","gentoo-metadata":{"maintainers":null},"targets":{"ebuild-source":{"category":"app-misc"}}}

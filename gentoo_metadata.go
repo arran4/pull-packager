@@ -3,11 +3,9 @@ package pullpackager
 
 import (
 	"bytes"
-	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/mail"
 	"os"
@@ -28,25 +26,12 @@ type GentooMaintainer struct {
 // Reject unknown contact fields instead of silently discarding declared intent.
 func (m *GentooMaintainer) UnmarshalJSON(data []byte) error {
 	type maintainer GentooMaintainer
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	return decoder.Decode((*maintainer)(m))
+	return decodeGentooMetadataObject(data, (*maintainer)(m))
 }
 
-type gentooMetadataPolicy struct {
-	// Legacy configuration may omit this field or explicitly declare no
-	// contacts. Nonempty unscoped defaults require migration before adoption.
-	Maintainers []GentooMaintainer       `json:"maintainers,omitempty"`
-	Fallbacks   []gentooMetadataFallback `json:"fallbacks,omitempty"`
-}
+type gentooMetadataPolicy = GentooMetadataConfig
 
-type gentooMetadataFallback struct {
-	Repository  string              `json:"repository"`
-	Package     string              `json:"package,omitempty"`
-	Maintainers *[]GentooMaintainer `json:"maintainers"`
-}
-
-func (policy gentooMetadataPolicy) fallback(pkg, repo string) []GentooMaintainer {
+func (policy GentooMetadataConfig) fallback(pkg, repo string) []GentooMaintainer {
 	var repository []GentooMaintainer
 	for _, f := range policy.Fallbacks {
 		if !strings.EqualFold(f.Repository, repo) {
@@ -62,39 +47,18 @@ func (policy gentooMetadataPolicy) fallback(pkg, repo string) []GentooMaintainer
 	return repository
 }
 
-func parseGentooMetadataPolicy(config map[string][]byte) (gentooMetadataPolicy, error) {
-	var policy gentooMetadataPolicy
-	raw, exists := config["gentoo-metadata.json"]
-	if !exists {
-		return policy, nil
+func parseGentooMetadataPolicy(files map[string][]byte) (gentooMetadataPolicy, error) {
+	config, err := readGentooMetadataConfig(files)
+	if err != nil {
+		return gentooMetadataPolicy{}, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&policy); err != nil {
-		return policy, fmt.Errorf("gentoo-metadata.json: %w", err)
+	if err := config.validateReceiver(); err != nil {
+		return gentooMetadataPolicy{}, fmt.Errorf("gentoo-metadata: %w", err)
 	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		return policy, fmt.Errorf("gentoo-metadata.json: trailing data")
+	if config == nil {
+		return gentooMetadataPolicy{}, nil
 	}
-	if len(policy.Maintainers) != 0 {
-		return policy, fmt.Errorf("gentoo-metadata.json: unscoped maintainers are no longer supported; migrate to explicit repository/package fallbacks")
-	}
-	seen := map[string]bool{}
-	for _, f := range policy.Fallbacks {
-		category, pn, ok := strings.Cut(f.Package, "/")
-		if !repoPattern.MatchString(f.Repository) || f.Package != "" && (!ok || !validGentooIdentity(category, pn)) || f.Maintainers == nil {
-			return policy, fmt.Errorf("gentoo-metadata.json: fallback requires a valid repository, optional category/package, and explicit maintainers")
-		}
-		key := strings.ToLower(f.Repository) + " " + f.Package
-		if seen[key] {
-			return policy, fmt.Errorf("gentoo-metadata.json: duplicate fallback scope %s", key)
-		}
-		seen[key] = true
-		if err := validateGentooMaintainers(*f.Maintainers); err != nil {
-			return policy, fmt.Errorf("gentoo-metadata.json: %w", err)
-		}
-	}
-	return policy, nil
+	return *config, nil
 }
 
 func validateGentooMaintainers(maintainers []GentooMaintainer) error {

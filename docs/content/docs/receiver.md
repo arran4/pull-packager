@@ -110,6 +110,22 @@ a scoped fallback in its TXTAR:
 ]}
 ```
 
+The same configuration object may be embedded in the main TXTAR configuration
+instead:
+
+```text
+-- config.json --
+{"gentoo-metadata":{"fallbacks":[
+  {"repository":"example/tool","package":"app-misc/tool",
+   "maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
+]}}
+```
+
+Either location is valid. If both are given, their decoded declarations must
+agree; conflicting declarations fail. This is the same typed metadata object
+used by producers, but receivers may only declare scoped fallbacks, never
+global package contacts. Existing standalone configurations remain supported.
+
 Omit `package` for an intentional fallback covering that producer
 repository; a more specific package entry takes precedence. An explicit
 empty maintainer list is valid. Neither fallback replaces producer metadata

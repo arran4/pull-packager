@@ -63,10 +63,12 @@ type Config struct {
 	Targets     map[string]Target `json:"targets"`
 	autoTargets bool
 
-	GentooMaintainers *[]GentooMaintainer `json:"gentoo-maintainers,omitempty"`
+	GentooMetadata    *GentooMetadataConfig `json:"gentoo-metadata,omitempty"`
+	GentooMaintainers *[]GentooMaintainer   `json:"gentoo-maintainers,omitempty"`
 }
 type Target struct {
-	GentooMaintainers *[]GentooMaintainer `json:"gentoo-maintainers,omitempty"`
+	GentooMetadata    *GentooMetadataConfig `json:"gentoo-metadata,omitempty"`
+	GentooMaintainers *[]GentooMaintainer   `json:"gentoo-maintainers,omitempty"`
 
 	Dependencies        []string           `json:"dependencies,omitempty"`
 	EAPI                string             `json:"eapi,omitempty"`
@@ -1044,10 +1046,12 @@ func readConfig(files map[string][]byte) (Config, error) {
 	if err := applyTargetOverlays(&c, files); err != nil {
 		return c, err
 	}
-	if c.GentooMaintainers != nil {
-		if err := validateGentooMaintainers(*c.GentooMaintainers); err != nil {
-			return c, fmt.Errorf("gentoo-maintainers: %w", err)
-		}
+	c.GentooMetadata, err = readGentooMetadataConfig(files)
+	if err != nil {
+		return c, err
+	}
+	if err := c.GentooMetadata.validateProducer(); err != nil {
+		return c, fmt.Errorf("gentoo-metadata: %w", err)
 	}
 	seen := map[string]bool{}
 	for key, cfg := range c.Targets {
@@ -1055,13 +1059,11 @@ func readConfig(files map[string][]byte) (Config, error) {
 		if err != nil {
 			return c, err
 		}
-		if cfg.GentooMaintainers != nil {
-			if target != "ebuild" {
-				return c, fmt.Errorf("%s: gentoo-maintainers requires an ebuild target", key)
-			}
-			if err := validateGentooMaintainers(*cfg.GentooMaintainers); err != nil {
-				return c, fmt.Errorf("%s gentoo-maintainers: %w", key, err)
-			}
+		if cfg.GentooMetadata != nil && cfg.GentooMetadata.Maintainers != nil && target != "ebuild" {
+			return c, fmt.Errorf("%s: gentoo-metadata maintainers requires an ebuild target", key)
+		}
+		if err := cfg.GentooMetadata.validateProducer(); err != nil {
+			return c, fmt.Errorf("%s gentoo-metadata: %w", key, err)
 		}
 		id := target + "-" + kind
 		if seen[id] {
