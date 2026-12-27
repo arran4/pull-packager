@@ -113,3 +113,38 @@ test -s "$GENTOO_TEST_PR_CALL"
 grep -Fx '| app-misc/example-bin | 1.0, +1.1 | metadata.xml updated (no tracked semantic changes) |' "$GENTOO_TEST_PR_CALL.body"
 grep -Fx '| app-misc/new-tool | +1.0 | metadata.xml added; Manifest DIST record evidence invalid |' "$GENTOO_TEST_PR_CALL.body"
 ! grep -F '| Manifest |' "$GENTOO_TEST_PR_CALL.body"
+
+# Retire only a verified producer-owned prior recipe and its exact cache.
+# Synthetic fixture and bare remote: no real overlay or release is touched.
+mkdir -p "$test_dir/retirement"
+PULL_PACKAGER_RETIREMENT_FIXTURE_DIR="$test_dir/retirement" \
+  go -C "$repo" test -run '^TestGentooRetirementWire$' -count=1 .
+cd "$test_dir/retirement/overlay"
+git init -qb main
+git add .
+git -c user.name=test -c user.email=test@example.invalid commit -qm base
+git init -q --bare "$test_dir/retirement.git"
+git remote add origin "$test_dir/retirement.git"
+git push -q origin main
+VERIFIED_BASE=$(git rev-parse HEAD)
+export GENTOO_TEST_PR_CALL="$test_dir/retirement-pr" OUTPUT="$test_dir/retirement/candidate"
+PULL_PACKAGER_RETIREMENT_FIXTURE_DIR="$test_dir/retirement" PULL_PACKAGER_RETIREMENT_BASE_SHA="$VERIFIED_BASE" \
+  go -C "$repo" test -run '^TestGentooRetirementWire$' -count=1 .
+test -z "$(git status --porcelain)"
+reject env
+export PULL_PACKAGER_RETIREMENT_CONFIG=.pull-packaging.txtar PULL_PACKAGER_RETIREMENT_VERIFIED=true
+sidecar="$OUTPUT/retirement-plans/app-misc/foo.json"
+cp "$sidecar" "$test_dir/plan-original.json"
+sed -i "s/$VERIFIED_BASE/0000000000000000000000000000000000000000/" "$sidecar"
+reject env
+cp "$test_dir/plan-original.json" "$sidecar"
+bash "$repo/publish.sh"
+review=refs/heads/pull-packager/ebuild
+remote="$test_dir/retirement.git"
+test "$(git --git-dir="$remote" rev-parse main)" = "$VERIFIED_BASE"
+test -z "$(git --git-dir="$remote" ls-tree "$review" -- app-misc/foo/foo-1.0.ebuild metadata/md5-cache/app-misc/foo-1.0 retirement-plans)"
+test "$(git --git-dir="$remote" show "$review:app-misc/foo/foo-0.9.ebuild")" = "$(git show "$VERIFIED_BASE:app-misc/foo/foo-0.9.ebuild")"
+test "$(git --git-dir="$remote" show "$review:app-misc/foo/foo-2.0.ebuild")" = "$(cat "$OUTPUT/app-misc/foo/foo-2.0.ebuild")"
+test "$(git --git-dir="$remote" show "$review:app-misc/foo/Manifest")" = "$(cat "$OUTPUT/app-misc/foo/Manifest")"
+test "$(git --git-dir="$remote" show "$review:metadata/md5-cache/app-misc/foo-2.0")" = "$(cat "$OUTPUT/metadata/md5-cache/app-misc/foo-2.0")"
+test -s "$GENTOO_TEST_PR_CALL"

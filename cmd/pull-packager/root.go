@@ -159,6 +159,12 @@ func NewRootWithOptions(name, version, commit, date string, opts RootOptions) (*
 	}
 
 	{
+		subCmd := NewLazyCommand(func() Cmd { return c.NewGentooRetirement() })
+		c.Commands["gentoo-retirement"] = subCmd
+
+	}
+
+	{
 		subCmd := NewLazyCommand(func() Cmd { return c.NewHydrate() })
 		c.Commands["hydrate"] = subCmd
 

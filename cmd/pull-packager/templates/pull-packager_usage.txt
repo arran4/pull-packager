@@ -2,11 +2,12 @@
 Usage: pull-packager <subcommand>
 
 Subcommands:
-{{ $maxSize := 14 }}{{ if .Recursive }}{{ $maxSize = 24 }}{{ end }}
+{{ $maxSize := 17 }}{{ if .Recursive }}{{ $maxSize = 24 }}{{ end }}
     {{formatHelpRow $maxSize "bootstrap" "Initialize a standalone packaging repository."}}
 {{- if .Recursive}}
     {{formatHelpRow $maxSize "bootstrap gentoo-overlay" "Preview or initialize a standalone Gentoo overlay."}}
 {{- end}}
+    {{formatHelpRow $maxSize "gentoo-retirement" "Verify a staged retirement sidecar and print exact deletion paths (NUL-separated)."}}
     {{formatHelpRow $maxSize "hydrate" ""}}
 {{- if .Recursive}}
     {{formatHelpRow $maxSize "hydrate config" "Write an embedded configuration example to stdout."}}

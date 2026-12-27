@@ -45,10 +45,32 @@ root=$(git rev-parse --show-toplevel)
 [[ "$candidate" != "$root" ]]
 cd "$root"
 gentoo_updates=()
+gentoo_removals=()
 if [[ "$TARGET" == ebuild ]]; then
   remote_base=$(git ls-remote --exit-code origin "refs/heads/$base" | cut -f1)
   [[ "$remote_base" == "$VERIFIED_BASE" ]] ||
     { echo 'Overlay default branch advanced since Gentoo verification' >&2; exit 1; }
+  # Retirement transport is deliberately opt-in and not exposed by the
+  # Action or ordinary producer/receiver yet. Only an independently verified
+  # artifact can reach the writer, using the exact base and receiver config.
+  if [[ -e "$candidate/retirement-plans" ]]; then
+    [[ "${PULL_PACKAGER_RETIREMENT_VERIFIED:-}" == true && -n "${PULL_PACKAGER_RETIREMENT_CONFIG:-}" ]] ||
+      { echo "Gentoo retirement requires explicit independent verification" >&2; exit 1; }
+    retirement_list=$(mktemp)
+    if ! "${PULL_PACKAGER_BIN:-$RUNNER_TEMP/pull-packager}" gentoo-retirement --mode writer-plan \
+        --config "$PULL_PACKAGER_RETIREMENT_CONFIG" --candidate "$candidate" --verified-base "$VERIFIED_BASE" > "$retirement_list"; then
+      rm -f -- "$retirement_list"
+      exit 1
+    fi
+    mapfile -d '' -t gentoo_removals < "$retirement_list"
+    rm -f -- "$retirement_list"
+    (( ${#gentoo_removals[@]} > 0 )) || exit 1
+    for p in "${gentoo_removals[@]}"; do
+      mode=$(git ls-tree "$VERIFIED_BASE" -- "$p")
+      [[ "$mode" == 100644\ blob\ * || "$mode" == 100755\ blob\ * ]] ||
+        { echo "Retirement target not a tracked regular file: $p" >&2; exit 1; }
+    done
+  fi
   managed_cache=false
   if [[ -f metadata/layout.conf ]] && awk '
     /^[[:space:]]*cache-formats[[:space:]]*=/ {
@@ -61,6 +83,10 @@ if [[ "$TARGET" == ebuild ]]; then
   fi
   while IFS= read -r -d '' source; do
     p=${source#"$candidate/"}
+    if [[ "$p" == retirement-plans/* ]]; then
+      (( ${#gentoo_removals[@]} > 0 )) || exit 1
+      continue
+    fi
     check="$p"
     while [[ "$check" != "." ]]; do
       [[ ! -L "$check" ]] || { echo "Destination symlink: $check" >&2; exit 1; }
@@ -131,6 +157,8 @@ if [[ "$TARGET" == ebuild ]]; then
       { echo "Destination is a directory: $p" >&2; exit 1; }
     gentoo_updates+=("$p")
   done < <(find "$candidate" -type f -print0)
+  # All addition and removal paths have been preflighted before mutation.
+  for p in "${gentoo_removals[@]}"; do git rm -- "$p"; done
   for p in "${gentoo_updates[@]}"; do
     mkdir -p "$(dirname "$p")"
     cp -- "$candidate/$p" "$p"
