@@ -19,6 +19,7 @@ type gentooReceiverCandidate struct {
 	repo, tag     string
 	validationErr error
 	file          File
+	metadata      *File
 }
 
 func pullGentoo(ctx context.Context, supplier Supplier, base fs.FS, sources []string, output string, fetcher g2.ManifestFetcher, owners map[string]string, metadataPolicy gentooMetadataPolicy) error {
@@ -40,6 +41,11 @@ func pullGentooWithPortage(ctx context.Context, supplier Supplier, base fs.FS, s
 	var packages []string
 	for _, repo := range sources {
 		rel, idx, err := receiverIndex(ctx, supplier, repo)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", repo, err))
+			continue
+		}
+		metadata, err := gentooMetadataFiles(idx)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", repo, err))
 			continue
@@ -67,13 +73,20 @@ func pullGentooWithPortage(ctx context.Context, supplier Supplier, base fs.FS, s
 				packages = append(packages, pkg)
 			}
 			var validationErr error
+			var companion *File
+			if m, ok := metadata[pkg]; ok {
+				companion = &m
+				if _, err := chooseAsset(rel.Assets, m.Asset); err != nil {
+					validationErr = fmt.Errorf("missing declared metadata asset %s: %w", m.Asset, err)
+				}
+			}
 			if g2.ParseEbuildVariables(path.Base(file.Path))["PV"] != strings.TrimPrefix(rel.Tag, "v") || !namePattern.MatchString(file.Asset) {
 				validationErr = fmt.Errorf("invalid ebuild candidate %q (%s)", file.Path, rel.Tag)
-			} else {
+			} else if validationErr == nil {
 				_, validationErr = chooseAsset(rel.Assets, file.Asset)
 			}
 			candidates[pkg] = append(candidates[pkg], gentooReceiverCandidate{
-				repo: repo, tag: rel.Tag, file: file, validationErr: validationErr,
+				repo: repo, tag: rel.Tag, file: file, metadata: companion, validationErr: validationErr,
 			})
 		}
 	}
@@ -176,6 +189,23 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 		}
 	}
 
+	var producerMetadata []byte
+	if candidate.metadata != nil {
+		if owner == "" {
+			return fmt.Errorf("producer metadata requires matching recipe provenance")
+		}
+		buf := &boundedArchiveBuffer{max: 1024 * 1024}
+		if err := supplier.Download(ctx, candidate.repo, candidate.tag, candidate.metadata.Asset, buf); err != nil {
+			return err
+		}
+		producerMetadata = buf.buffer.Bytes()
+		if digest(producerMetadata) != candidate.metadata.SHA256 {
+			return fmt.Errorf("checksum mismatch: %s", candidate.metadata.Asset)
+		}
+		if err := validateProducerGentooMetadata(producerMetadata, candidate.repo); err != nil {
+			return fmt.Errorf("producer metadata: %w", err)
+		}
+	}
 	scratch, err := os.MkdirTemp(output.Name(), ".gentoo-")
 	if err != nil {
 		return err
@@ -190,7 +220,7 @@ func stageGentooPackage(ctx context.Context, supplier Supplier, base fs.FS, outp
 	if err := copyGentooPackage(base, snapshot, pkg); err != nil {
 		return err
 	}
-	metadataChanged, err := stageGentooMetadata(base, snapshot, pkg, candidate.repo, metadataPolicy)
+	metadataChanged, err := stageGentooMetadata(base, snapshot, pkg, candidate.repo, metadataPolicy, producerMetadata)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,28 @@
+Producer declaration and exact native metadata fixture, with a separate receiver policy.
+-- producer/config.json --
+{"name":"app","license":"MIT","gentoo-maintainers":[{"type":"person","email":"first-party@example.invalid","name":"A & B"}],"targets":{"ebuild-source":{"category":"app-misc"}}}
+-- producer/ebuild-source/ebuild.tmpl --
+EAPI=8
+DESCRIPTION='Example'
+HOMEPAGE='https://example.invalid'
+SRC_URI="{{.Target.SourceURL}} -> ${P}.tar.gz"
+LICENSE='MIT'
+SLOT=0
+KEYWORDS='~amd64'
+-- receiver/gentoo-metadata.json --
+{"fallbacks":[{"repository":"owner/app","maintainers":[{"type":"project","email":"legacy@example.invalid"}]},{"repository":"owner/app","package":"app-misc/app-bin","maintainers":[]}]}
+-- base/metadata/layout.conf --
+thin-manifests = false
+manifest-hashes = SHA512 BLAKE2B
+-- expected/metadata.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>first-party@example.invalid</email>
+		<name>A &amp; B</name>
+	</maintainer>
+	<upstream>
+		<remote-id type="github">owner/app</remote-id>
+	</upstream>
+</pkgmetadata>

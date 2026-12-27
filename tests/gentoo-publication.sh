@@ -110,6 +110,11 @@ test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/exa
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/files/local.patch")" = 'local patch'
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/metadata.xml")" = '<pkgmetadata><!-- approved --></pkgmetadata>'
 test -s "$GENTOO_TEST_PR_CALL"
-grep -Fx '| app-misc/example-bin | 1.0, +1.1 | metadata.xml updated (no tracked semantic changes) |' "$GENTOO_TEST_PR_CALL.body"
-grep -Fx '| app-misc/new-tool | +1.0 | metadata.xml added; Manifest DIST record evidence invalid |' "$GENTOO_TEST_PR_CALL.body"
-! grep -F '| Manifest |' "$GENTOO_TEST_PR_CALL.body"
+diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
+# Package updates
+
+| Package | Versions | Manifest | Metadata | Notes |
+| --- | --- | --- | --- | --- |
+| app-misc/example-bin | 1.0, +1.1 | Modified | Modified; metadata.xml updated (no tracked semantic changes) | — |
+| app-misc/new-tool | +1.0 | Added; Manifest DIST record evidence invalid | Added | — |
+SUMMARY

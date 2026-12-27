@@ -50,6 +50,15 @@ func TestGentooRetirementPlanIndependentVerification(t *testing.T) {
 		{"missing required incoming cache", func(base, _ fstest.MapFS, _ *gentooRetirementPlan) {
 			base["metadata/layout.conf"] = &fstest.MapFile{Data: []byte("cache-formats = md5-dict\n")}
 		}, true},
+		{"existing metadata preserved", func(base, candidate fstest.MapFS, _ *gentooRetirementPlan) {
+			xml := []byte("<pkgmetadata><!-- human --></pkgmetadata>")
+			base[pkg+"/metadata.xml"] = &fstest.MapFile{Data: xml, Mode: 0644}
+			candidate[pkg+"/metadata.xml"] = &fstest.MapFile{Data: xml, Mode: 0644}
+		}, false},
+		{"unauthorized metadata replacement", func(base, candidate fstest.MapFS, _ *gentooRetirementPlan) {
+			base[pkg+"/metadata.xml"] = &fstest.MapFile{Data: []byte("<pkgmetadata><!-- human --></pkgmetadata>"), Mode: 0644}
+			candidate[pkg+"/metadata.xml"] = &fstest.MapFile{Data: []byte("<pkgmetadata><maintainer type=\"person\"><email>producer@example.invalid</email></maintainer></pkgmetadata>"), Mode: 0644}
+		}, true},
 		{"approved metadata replacement", func(base, candidate fstest.MapFS, _ *gentooRetirementPlan) {
 			before := []byte("<pkgmetadata><!-- previous --></pkgmetadata>")
 			after := []byte("<pkgmetadata><upstream><remote-id type=\"github\">owner/repo</remote-id></upstream></pkgmetadata>")

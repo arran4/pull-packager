@@ -55,6 +55,30 @@ Application packaging configuration.
 
 Dependencies are additive, not a translation layer. Nix wraps the executable so the named tools are available in PATH. Gentoo uses category/package atoms, e.g. `dev-util/github-cli`; versioned or conditional expressions use `runtime-dependencies`. Flatpak runtime dependencies belong in the manifest. See [native runtime dependencies](../reference/#native-runtime-dependencies).
 
+### Gentoo package maintainers
+
+Declare actual package-maintainer contacts in the producer's TXTAR common
+configuration (applies to Gentoo targets), or override them in an
+ebuild target/profile configuration:
+
+```text
+-- config.json --
+{"name":"tool","gentoo-maintainers":[
+  {"type":"person","email":"maintainer@example.invalid","name":"Example Maintainer"}
+]}
+-- ebuild-binary-config.json --
+{"category":"app-misc"}
+```
+
+Contact types are `person` or `project`; do not use a repository owner as an
+implicit maintainer. The target field takes precedence over the common field.
+An omitted or null field inherits the common declaration or leaves producer
+metadata absent; an explicit `[]` means no maintainer, so the producer
+generates native `maintainer-needed` XML. The native XML companion asset is
+checksum-indexed with the ebuild and includes the actual producer repository
+as its upstream remote ID. Receivers verify and place it; an older receiver
+may ignore the companion and should be upgraded before relying on it.
+
 **Did you know?** A target-specific TXTAR configuration member can opt in to a target and override common settings without duplicating all metadata. See the [configuration reference](../reference/) for precedence and reset semantics.
 
 

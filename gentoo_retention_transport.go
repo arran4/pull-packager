@@ -91,9 +91,11 @@ func verifyGentooRetirementPlan(base, candidate fs.FS, scratch *os.Root, baseSHA
 	if err := copyGentooPackage(base, scratch, pkg); err != nil {
 		return err
 	}
-	// Existing metadata may be replaced only through the normal receiver-owned
-	// exact before/after policy, independently reconstructed from the base.
-	if _, err := stageGentooMetadata(base, scratch, pkg, producer, gentooMetadataPolicy{}); err != nil {
+	// Retirement necessarily starts with an existing package. The producer
+	// declaration and scoped fallback are for new packages; existing XML
+	// remains unchanged unless the trusted base authorizes the exact
+	// receiver-owned before/after replacement.
+	if _, err := stageGentooMetadata(base, scratch, pkg, producer, gentooMetadataPolicy{}, nil); err != nil {
 		return err
 	}
 	filename := path.Join(pkg, incoming)
