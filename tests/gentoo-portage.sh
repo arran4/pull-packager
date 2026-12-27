@@ -111,9 +111,9 @@ CMAKE
   CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/gentoo-native-cache.test" .
   cache_test_mount=(--mount "type=bind,src=$RUNNER_TEMP/gentoo-native-cache.test,dst=/tmp/gentoo-native-cache.test,readonly")
 fi
-# Use the same pinned images as the existing Gentoo smoke overlay.
-stage3=gentoo/stage3@sha256:b49a69efcf22e141a2cc5e6a08fe75d651463d8ecec0ec055c2da4b97056ec89
-portage=gentoo/portage@sha256:ba123797c5c0f8b5c3de0af4cddbaf5878e9d277161dbdb45e740c7d449f7058
+# Official dated Gentoo image tags matching the verified native smoke environment.
+stage3=gentoo/stage3:amd64-openrc-20261123
+portage=gentoo/portage:20261129
 container="pull-packager-portage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 trap 'docker rm -v "$container" >/dev/null 2>&1 || true' EXIT
 docker create --name "$container" -v /var/db/repos/gentoo "$portage" /bin/true >/dev/null
