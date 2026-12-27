@@ -18,6 +18,7 @@ import (
 type PackageChange struct {
 	Package, Before, After, Change string
 	Versions, Notes                string
+	Manifest, Metadata, OtherNotes string
 	Gentoo                         bool
 }
 
@@ -117,7 +118,7 @@ func changes(before, after fs.FS) ([]PackageChange, error) {
 		result = append(result, change)
 	}
 	for _, pkg := range gentoo {
-		if pkg.Versions != "" || pkg.Notes != "" {
+		if pkg.Versions != "" || pkg.Notes != "" || pkg.Manifest != "" || pkg.Metadata != "" {
 			result = append(result, pkg)
 		}
 	}
