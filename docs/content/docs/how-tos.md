@@ -36,7 +36,7 @@ jobs:
           upload: 'true'
 ~~~
 
-The tag must exist and contain the application's `.pull-packaging.txtar`. The draft must already contain the original archives. After successful generation, review the uploaded definitions and completion index, and publish the draft through your existing release pipeline or the release UI. Do not use a separate workflow to rebuild or overwrite an already published release.
+For the workflow above, the tag must exist and contain the application's `.pull-packaging.txtar`. If the draft has no Git tag yet, explicitly select the build source using `source-ref` (CLI environment: `PULL_PACKAGER_SOURCE_REF`). A branch, tag or commit SHA is accepted; use `refs/heads/<name>` or `refs/tags/<name>` to disambiguate identical names. The selected ref is resolved once to a fixed commit. If the release tag exists, its commit must match; otherwise the draft must explicitly target the same commit SHA, not a movable branch. There is no automatic fallback to the current branch. Configuration and source metadata are read from that fixed commit, while release assets retain the release tag. Prefer a release tag or the build SHA if the branch might advance. The draft must already contain the original archives. After successful generation, review the uploaded definitions and completion index, and publish the draft through your existing release pipeline or the release UI. Do not use a separate workflow to rebuild or overwrite an already published release.
 
 **Did you know?** You can omit `upload` (the default is false) and use read-only permissions to render definitions locally in the job before attaching them. Set `output` to choose a staging directory.
 

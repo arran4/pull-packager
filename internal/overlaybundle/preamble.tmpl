@@ -14,7 +14,10 @@ If signed, verify the index against an identity obtained independently of the ar
 {{if eq .Format "tar.gz"}}Inspect with tar -tzf gentoo-overlay.tar.gz. Extract only to a fresh staging directory after validation.
 {{else}}Inspect the TXTAR as text. A compatible TXTAR reader reconstructs each member
 at its printed overlay-relative path. GNU tar does not read TXTAR.
-{{end}}Compare staged files with the destination before adding them. Preserve different
+{{end}}Preview with a Pull Packager build containing the unpack command:
+  pull-packager unpack gentoo-overlay --bundle gentoo-overlay.{{.Format}} --format {{.Format}} --output /path/to/overlay
+Review the complete preview, then repeat with --apply to add files.
+Preserve different
 existing bytes, repository identity, configuration, and existing package metadata.
 For standalone use explicitly create repository identity and masters separately;
 use Portage to generate and verify Manifest and metadata before installation.

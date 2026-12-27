@@ -49,19 +49,23 @@ type gentooRetentionItem struct {
 }
 
 func gentooRetentionBucket(v g2.GentooVersion) int {
-	for _, suffix := range v.Suffixes {
-		switch suffix.Name {
-		case "alpha":
-			return 0
-		case "beta":
-			return 1
-		case "pre":
-			return 2
-		case "rc":
-			return 3
-		}
+	// Match the original GoReleaser and shared publisher contract: the
+	// final PMS suffix determines the prerelease bucket; _p is stable.
+	if len(v.Suffixes) == 0 {
+		return 4
 	}
-	return 4
+	switch v.Suffixes[len(v.Suffixes)-1].Name {
+	case "alpha":
+		return 0
+	case "beta":
+		return 1
+	case "pre":
+		return 2
+	case "rc":
+		return 3
+	default:
+		return 4
+	}
 }
 
 // planGentooRetention is a pure selection operation: no filesystem changes or

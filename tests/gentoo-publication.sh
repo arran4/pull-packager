@@ -14,7 +14,13 @@ set -euo pipefail
 case "$1 $2" in
   'repo view') echo main ;;
   'pr list') : ;;
-  'pr create') printf '%s\n' "$@" > "$GENTOO_TEST_PR_CALL" ;;
+  'pr create')
+    printf '%s\n' "$@" > "$GENTOO_TEST_PR_CALL"
+    while [[ "$#" -gt 0 ]]; do
+      if [[ "$1" == --body-file ]]; then cp -- "$2" "$GENTOO_TEST_PR_CALL.body"; break; fi
+      shift
+    done
+    ;;
   *) exit 1 ;;
 esac
 GH
@@ -30,6 +36,7 @@ mkdir -p "$pkg/files" "$OUTPUT/$pkg" metadata
 printf 'cache-formats = md5-dict\n' > metadata/layout.conf
 printf 'local patch\n' > "$pkg/files/local.patch"
 printf 'old ebuild\n' > "$pkg/example-bin-1.0.ebuild"
+printf 'DIST example-1.0.tar.gz 12 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' > "$pkg/Manifest"
 policy="metadata/pull-packager/$pkg"
 mkdir -p "$policy"
 printf '<pkgmetadata><!-- human --></pkgmetadata>\n' > "$pkg/metadata.xml"
@@ -43,7 +50,6 @@ export VERIFIED_BASE
 VERIFIED_BASE=$(git rev-parse HEAD)
 cp -R "$pkg/." "$OUTPUT/$pkg/"
 printf 'new ebuild\n' > "$OUTPUT/$pkg/example-bin-1.1.ebuild"
-printf 'new manifest\n' > "$OUTPUT/$pkg/Manifest"
 mkdir -p "$OUTPUT/metadata/md5-cache/app-misc"
 # The actual canonical bytes are tested against native egencache in the
 # receiver test. Here only the publication's path and checksum gate is exercised.
@@ -53,6 +59,7 @@ cache_fixture() {
   printf 'DEFINED_PHASES=-\n_md5_=%s\n' "${md5%% *}" > "$OUTPUT/metadata/md5-cache/app-misc/$name"
 }
 cache_fixture "$OUTPUT/$pkg/example-bin-1.1.ebuild" example-bin-1.1
+printf 'DIST example-1.1.tar.gz 12 SHA256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' >> "$OUTPUT/$pkg/Manifest"
 
 reject() {
   if "$@" bash "$repo/publish.sh"; then
@@ -103,3 +110,6 @@ test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/exa
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/files/local.patch")" = 'local patch'
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/metadata.xml")" = '<pkgmetadata><!-- approved --></pkgmetadata>'
 test -s "$GENTOO_TEST_PR_CALL"
+grep -Fx '| app-misc/example-bin | 1.0, +1.1 | metadata.xml updated (no tracked semantic changes) |' "$GENTOO_TEST_PR_CALL.body"
+grep -Fx '| app-misc/new-tool | +1.0 | metadata.xml added; Manifest DIST record evidence invalid |' "$GENTOO_TEST_PR_CALL.body"
+! grep -F '| Manifest |' "$GENTOO_TEST_PR_CALL.body"
