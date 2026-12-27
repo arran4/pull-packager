@@ -144,6 +144,64 @@ func TestGentooPublication1266Summary(t *testing.T) {
 	}
 }
 
+func TestGentooCacheSummary(t *testing.T) {
+	old := fstest.MapFS{
+		"app-misc/foo/foo-1.0.ebuild":                  {Data: []byte("old")},
+		"app-misc/foo/foo-1.1.ebuild":                  {Data: []byte("retained")},
+		"metadata/md5-cache/app-misc/foo-1.0":          {Data: []byte("old")},
+		"metadata/md5-cache/app-misc/foo-1.1":          {Data: []byte("previous")},
+		"app-misc/cache-only/cache-only-2.3-r1.ebuild": {Data: []byte("same")},
+		"dev-util/foo/foo-1.1.ebuild":                  {Data: []byte("same")},
+		"metadata/md5-cache/dev-util/foo-1.1":          {Data: []byte("same")},
+	}
+	next := fstest.MapFS{
+		"app-misc/foo/foo-1.1.ebuild":                   {Data: []byte("retained")},
+		"app-misc/foo/foo-1.2.ebuild":                   {Data: []byte("new")},
+		"metadata/md5-cache/app-misc/foo-1.1":           {Data: []byte("corrected")},
+		"metadata/md5-cache/app-misc/foo-1.2":           {Data: []byte("new")},
+		"app-misc/cache-only/cache-only-2.3-r1.ebuild":  {Data: []byte("same")},
+		"metadata/md5-cache/app-misc/cache-only-2.3-r1": {Data: []byte("repaired")},
+		"dev-util/foo/foo-1.1.ebuild":                   {Data: []byte("same")},
+		"metadata/md5-cache/dev-util/foo-1.1":           {Data: []byte("same")},
+	}
+	body, err := defaults.ReadFile("defaults/summary.tmpl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := renderSummary(&buf, old, next, string(body)); err != nil {
+		t.Fatal(err)
+	}
+	want := `# Package updates
+
+| Package | Versions | Manifest | Metadata | Notes |
+| --- | --- | --- | --- | --- |
+| app-misc/cache-only | 2.3-r1 | Manifest evidence missing | — | md5-cache 2.3-r1 added |
+| app-misc/foo | −1.0, 1.1, +1.2 | Manifest evidence missing | — | md5-cache 1.1 modified |
+`
+	if got := buf.String(); got != want {
+		t.Fatalf("summary mismatch:\n%s\nwant:\n%s", got, want)
+	}
+	buf.Reset()
+	if err := renderSummary(&buf, next, old, string(body)); err != nil {
+		t.Fatal(err)
+	}
+	want = `# Package updates
+
+| Package | Versions | Manifest | Metadata | Notes |
+| --- | --- | --- | --- | --- |
+| app-misc/cache-only | 2.3-r1 | Manifest evidence missing | — | md5-cache 2.3-r1 removed |
+| app-misc/foo | +1.0, 1.1, −1.2 | Manifest evidence missing | — | md5-cache 1.1 modified |
+`
+	if got := buf.String(); got != want {
+		t.Fatalf("reverse summary mismatch:\n%s\nwant:\n%s", got, want)
+	}
+	next["metadata/md5-cache/app-misc/unknown-1.0"] = &fstest.MapFile{Data: []byte("orphan")}
+	if err := renderSummary(&buf, old, next, string(body)); err == nil || err.Error() != "Gentoo cache summary has no exact recipe: metadata/md5-cache/app-misc/unknown-1.0" {
+		t.Fatalf("unexpected orphan-cache diagnostic: %v", err)
+	}
+}
+
 func TestManifestNotes(t *testing.T) {
 	valid := "DIST file 8 SHA256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	for _, tc := range []struct {
