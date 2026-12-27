@@ -135,6 +135,38 @@ Use in the application's release workflow after its binaries have been attached 
 
 Use `contents: read` for generation without uploading; use `contents: write` for draft uploads. Publish the draft only after index upload succeeds.
 
+### Producer verification (verify-release)
+
+Optional read-only gate for GoReleaser builds contributing to one draft. Set `mode: verify-release`, `tag`, `config`, optional `source-ref` (a branch, tag or SHA resolving to the intended immutable commit), and `evidence` (default `evidence`). With `indexed: 'true'`, set `output` to the locally generated expected candidate directory. The CLI command is `pull-packager verify-release --tag TAG --evidence DIRECTORY`; use `--indexed --candidate DIRECTORY` for the indexed gate. This does not upload or publish a release.
+
+The producer TXTAR may contain `release-verification.json` declaring invocations:
+
+~~~json
+{
+  "invocations": [
+    {
+      "id": "linux",
+      "config": ".goreleaser-linux.yml",
+      "project": "example",
+      "checksum": "checksums.txt",
+      "runner-os": "linux",
+      "required-assets": ["example_{version}_linux_amd64.tar.gz"]
+    },
+    {
+      "id": "windows",
+      "config": ".goreleaser-windows.yml",
+      "project": "examplewin",
+      "checksum": "checksums-win.txt",
+      "runner-os": "windows",
+      "required-assets": ["examplewin_{version}_windows_amd64.zip"]
+    }
+  ],
+  "index-targets": ["cask"]
+}
+~~~
+
+Each invocation's evidence directory (`evidence/linux`, `evidence/windows`) contains GoReleaser's `metadata.json`, `artifacts.json`, and its original checksum file. The declared configuration, metadata tag/commit/version/runner and checksum manifests must match the intended draft; all checksum-covered assets are hashed directly from the release. Required asset names support the literal `{version}` substitution. Supply every intended platform entry. The gate rejects release files without verified invocation or index ownership. Evidence contains no binaries, and can be passed between jobs with short retention (for example one day). Indexed verification compares the remote index to the expected generated candidate and verifies the uploaded file bytes. Keep the candidate from the generation job; an old indexed draft without its original evidence/candidate cannot be verified by this gate.
+
 ### Consumer Action (pull and publish)
 
 Use in the receiving package repository. See [receiver setup](../receiver/) and [repository hydration](../repository/).

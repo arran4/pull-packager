@@ -2,7 +2,7 @@
 Usage: pull-packager <subcommand>
 
 Subcommands:
-{{ $maxSize := 9 }}{{ if .Recursive }}{{ $maxSize = 24 }}{{ end }}
+{{ $maxSize := 14 }}{{ if .Recursive }}{{ $maxSize = 24 }}{{ end }}
     {{formatHelpRow $maxSize "bootstrap" "Initialize a standalone packaging repository."}}
 {{- if .Recursive}}
     {{formatHelpRow $maxSize "bootstrap gentoo-overlay" "Preview or initialize a standalone Gentoo overlay."}}
@@ -25,3 +25,4 @@ Subcommands:
 {{- if .Recursive}}
     {{formatHelpRow $maxSize "unpack gentoo-overlay" "Preview or add a local Gentoo recipe bundle."}}
 {{- end}}
+    {{formatHelpRow $maxSize "verify-release" "Verify a complete draft using declared build invocations."}}
