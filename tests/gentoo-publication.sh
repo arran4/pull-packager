@@ -118,3 +118,20 @@ diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
 | app-misc/example-bin | 1.0, +1.1 | Modified | Modified; metadata.xml updated (no tracked semantic changes) | — |
 | app-misc/new-tool | +1.0 | Added; Manifest DIST record evidence invalid | Added | — |
 SUMMARY
+
+
+# An existing recipe whose cache alone is repaired should still resolve to
+# the tracked package and display the retained version, not a cache filename.
+git switch main
+export OUTPUT="$test_dir/cache-only" PR_BRANCH=pull-packager/cache-repair
+mkdir -p "$OUTPUT/$pkg" "$OUTPUT/metadata/md5-cache/app-misc"
+cp -R "$pkg/." "$OUTPUT/$pkg/"
+cache_fixture "$OUTPUT/$pkg/example-bin-1.0.ebuild" example-bin-1.0
+bash "$repo/publish.sh"
+diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
+# Package updates
+
+| Package | Versions | Manifest | Metadata | Notes |
+| --- | --- | --- | --- | --- |
+| app-misc/example-bin | 1.0 | — | — | md5-cache 1.0 added |
+SUMMARY

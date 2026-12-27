@@ -4,6 +4,7 @@ package pullpackager
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path"
@@ -28,9 +29,17 @@ func summaryPackagePath(name string) string {
 	return parts[0] + "/" + parts[1]
 }
 
+func gentooCacheSummaryPath(name string) bool {
+	return strings.HasPrefix(name, "metadata/md5-cache/")
+}
+
 func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChange, error) {
 	packages := map[string]PackageChange{}
+	cacheRecipes := map[string]string{}
 	for _, name := range names {
+		if gentooCacheSummaryPath(name) {
+			continue
+		}
 		pkg := summaryPackagePath(name)
 		if pkg == "" {
 			continue
@@ -40,6 +49,19 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 			(!strings.Contains(rel, "/") && strings.HasPrefix(rel, path.Base(pkg)+"-") && strings.HasSuffix(rel, ".ebuild")) {
 			packages[pkg] = PackageChange{Package: pkg, Gentoo: true}
 		}
+		if !strings.Contains(rel, "/") && strings.HasPrefix(rel, path.Base(pkg)+"-") && strings.HasSuffix(rel, ".ebuild") {
+			cache := path.Join("metadata/md5-cache", path.Dir(pkg), strings.TrimSuffix(rel, ".ebuild"))
+			if previous, exists := cacheRecipes[cache]; exists && previous != name {
+				return nil, fmt.Errorf("ambiguous Gentoo cache recipe %s", cache)
+			}
+			cacheRecipes[cache] = name
+		}
+	}
+	// Associate a cache only with an exact observed ebuild, not a guessed PF.
+	for _, name := range names {
+		if gentooCacheSummaryPath(name) && cacheRecipes[name] == "" {
+			return nil, fmt.Errorf("Gentoo cache summary has no exact recipe: %s", name)
+		}
 	}
 	for pkg, row := range packages {
 		var oldVersions, newVersions, versions, notes, otherNotes []string
@@ -47,6 +69,41 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 		var oldManifestPresent, newManifestPresent bool
 		changed, versionDelta := false, false
 		for _, name := range names {
+			if recipe := cacheRecipes[name]; recipe != "" {
+				if summaryPackagePath(recipe) != pkg {
+					continue
+				}
+				old, oldErr := fs.ReadFile(before, name)
+				next, nextErr := fs.ReadFile(after, name)
+				if oldErr != nil && !errors.Is(oldErr, fs.ErrNotExist) {
+					return nil, oldErr
+				}
+				if nextErr != nil && !errors.Is(nextErr, fs.ErrNotExist) {
+					return nil, nextErr
+				}
+				status := summaryFileStatus(old, next, oldErr == nil, nextErr == nil)
+				if status == "" {
+					continue
+				}
+				changed = true
+				// Cache transitions accompanying version additions/removals are
+				// implicit. A retained recipe's cache-only repair is material.
+				_, oldRecipeErr := fs.Stat(before, recipe)
+				_, nextRecipeErr := fs.Stat(after, recipe)
+				if oldRecipeErr != nil && !errors.Is(oldRecipeErr, fs.ErrNotExist) {
+					return nil, oldRecipeErr
+				}
+				if nextRecipeErr != nil && !errors.Is(nextRecipeErr, fs.ErrNotExist) {
+					return nil, nextRecipeErr
+				}
+				if oldRecipeErr == nil && nextRecipeErr == nil {
+					version := strings.TrimSuffix(strings.TrimPrefix(path.Base(recipe), path.Base(pkg)+"-"), ".ebuild")
+					note := "md5-cache " + version + " " + strings.ToLower(status)
+					notes = append(notes, note)
+					otherNotes = append(otherNotes, note)
+				}
+				continue
+			}
 			if summaryPackagePath(name) != pkg {
 				continue
 			}
