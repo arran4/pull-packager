@@ -90,7 +90,7 @@ func changes(before, after fs.FS) ([]PackageChange, error) {
 		return nil, err
 	}
 	for _, name := range names {
-		if _, ok := gentoo[summaryPackagePath(name)]; ok {
+		if _, ok := gentoo[summaryPackagePath(name)]; ok || gentooCacheSummaryPath(name) {
 			continue
 		}
 		old, oldErr := fs.ReadFile(before, name)
