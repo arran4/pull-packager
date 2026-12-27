@@ -114,9 +114,10 @@ empty maintainer list is valid. Neither fallback replaces producer metadata
 owner inferred to be its maintainer. Where no applicable declaration exists,
 legacy first registration generates minimal `maintainer-needed` XML.
 Migrate nonempty old unscoped `maintainers` policies to the explicit
-`fallbacks` format **before upgrading the receiver**; it rejects ambiguous
-legacy global defaults rather than assigning maintainers to unrelated
-packages.
+`fallbacks` format in the **same overlay adoption PR as the receiver pin**.
+Do not deploy either change alone: the older receiver rejects the new
+schema, and the new receiver rejects ambiguous legacy global defaults
+rather than assigning maintainers to unrelated packages.
 
 Existing package metadata is preserved verbatim. A receiver may explicitly
 override new producer metadata or authorize a human-maintained file
