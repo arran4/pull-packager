@@ -17,12 +17,17 @@ func TestGentooMetadataPolicy(t *testing.T) {
 		valid bool
 	}{
 		{`{}`, true},
-		{`{"maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"A & B"}]}`, true},
-		{`{"maintainers":[{"type":"project","email":"project@example.invalid"}]}`, true},
-		{`{"maintainers":[{"type":"unknown","email":"maintainer@example.invalid"}]}`, false},
-		{`{"maintainers":[{"type":"person","email":"name <maintainer@example.invalid>"}]}`, false},
-		{`{"maintainers":[{"type":"person","email":"bad"}]}`, false},
-		{`{"maintainers":[{"type":"person","email":"maintainer@example.invalid"},{"type":"project","email":"MAINTAINER@example.invalid"}]}`, false},
+		{`{"maintainers":[]}`, true},
+		{`{"maintainers":[{"type":"person","email":"legacy@example.invalid"}]}`, false},
+		{`{"fallbacks":[{"repository":"example/tool","maintainers":[]},{"repository":"EXAMPLE/tool","maintainers":[]}]}`, false},
+		{`{"fallbacks":[{"repository":"example/tool"}]}`, false},
+		{`{"fallbacks":[{"repository":"example/tool","package":"../bad","maintainers":[]}]}`, false},
+		{`{"fallbacks":[{"repository":"example/tool","maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"A & B"}]}]}`, true},
+		{`{"fallbacks":[{"repository":"example/tool","maintainers":[{"type":"project","email":"project@example.invalid"}]}]}`, true},
+		{`{"fallbacks":[{"repository":"example/tool","maintainers":[{"type":"unknown","email":"maintainer@example.invalid"}]}]}`, false},
+		{`{"fallbacks":[{"repository":"example/tool","maintainers":[{"type":"person","email":"name <maintainer@example.invalid>"}]}]}`, false},
+		{`{"fallbacks":[{"repository":"example/tool","maintainers":[{"type":"person","email":"bad"}]}]}`, false},
+		{`{"fallbacks":[{"repository":"example/tool","maintainers":[{"type":"person","email":"maintainer@example.invalid"},{"type":"project","email":"MAINTAINER@example.invalid"}]}]}`, false},
 		{`{"maintainers":[]} {}`, false},
 		{`{"made-up":true}`, false},
 	} {
@@ -37,7 +42,7 @@ func TestGentooMetadataPolicy(t *testing.T) {
 
 func TestGentooFirstRegistrationMetadataConfiguredMaintainer(t *testing.T) {
 	const pkg, repo = "app-misc/tool", "example/tool"
-	policy, err := parseGentooMetadataPolicy(map[string][]byte{"gentoo-metadata.json": []byte(`{"maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"A & B"}]}`)})
+	policy, err := parseGentooMetadataPolicy(map[string][]byte{"gentoo-metadata.json": []byte(`{"fallbacks":[{"repository":"example/tool","maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"A & B"}]}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +52,7 @@ func TestGentooFirstRegistrationMetadataConfiguredMaintainer(t *testing.T) {
 	}
 	defer root.Close()
 	base := fstest.MapFS{}
-	if _, err := stageGentooMetadata(base, root, pkg, repo, policy); err != nil {
+	if _, err := stageGentooMetadata(base, root, pkg, repo, policy, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, err := root.ReadFile(pkg + "/metadata.xml")
@@ -69,7 +74,7 @@ func TestGentooFirstRegistrationMetadataConfiguredMaintainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer another.Close()
-	if _, err := stageGentooMetadata(existing, another, pkg, repo, policy); err != nil {
+	if _, err := stageGentooMetadata(existing, another, pkg, repo, policy, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := another.Stat(pkg + "/metadata.xml"); !os.IsNotExist(err) {
@@ -114,7 +119,7 @@ func TestGentooMetadataExplicitOverride(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
-			changed, err := stageGentooMetadata(base, root, pkg, repo, gentooMetadataPolicy{})
+			changed, err := stageGentooMetadata(base, root, pkg, repo, gentooMetadataPolicy{}, nil)
 			if (tc.wantErr == "" && err != nil) || (tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr))) || changed != tc.changes {
 				t.Fatalf("changed = %v, err = %v; want %v and %q", changed, err, tc.changes, tc.wantErr)
 			}

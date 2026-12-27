@@ -170,3 +170,46 @@ func TestVerifyReleaseSourceRef(t *testing.T) {
 		})
 	}
 }
+
+func TestVerifyGentooMetadataCompanion(t *testing.T) {
+	for _, tc := range []struct {
+		name                        string
+		metadata, corrupt, unpaired bool
+	}{
+		{"legacy", false, false, false},
+		{"metadata paired", true, false, false},
+		{"metadata digest mismatch", true, true, false},
+		{"metadata unpaired", true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, e, c := newVerifyFixture(t, false)
+			delete(s.assets, "phonenumber-cask.rb")
+			s.source["config.txtar"] = []byte(strings.ReplaceAll(string(s.source["config.txtar"]), `"cask"`, `"ebuild"`))
+			const repo = "owner/phonenumber"
+			recipe := File{Target: "ebuild", Asset: "phonenumber-bin-1.2.3.ebuild", Path: "media-gfx/phonenumber-bin/phonenumber-bin-1.2.3.ebuild"}
+			s.assets[recipe.Asset] = []byte("fixture ebuild")
+			recipe.SHA256 = digest(s.assets[recipe.Asset])
+			idx := Index{Version: 1, Repository: repo, Tag: verifyTag, Files: []File{recipe}}
+			if tc.metadata {
+				m, body, err := gentooProducerMetadata(recipe, repo, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tc.unpaired {
+					m.Path = "media-gfx/unrelated/metadata.xml"
+				}
+				s.assets[m.Asset] = body
+				if tc.corrupt {
+					s.assets[m.Asset] = []byte("wrong")
+				}
+				idx.Files = append(idx.Files, m)
+			}
+			s.assets[indexName] = verifyJSON(t, idx)
+			c[indexName] = &fstest.MapFile{Data: s.assets[indexName]}
+			err := verifyRelease(context.Background(), s, e, c, repo, "config.txtar", verifyTag, verifySHA, true)
+			if (err != nil) != (tc.corrupt || tc.unpaired) {
+				t.Fatalf("verify: %v", err)
+			}
+		})
+	}
+}

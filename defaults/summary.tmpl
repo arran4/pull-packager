@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 {{range .}}| {{cell .Package}} | {{cell .Before}} | {{cell .After}} | {{cell .Change}} |
 {{end}}{{end}}{{with gentooRows .}}{{if otherRows $}}
-{{end}}| Package | Versions | Notes |
-| --- | --- | --- |
-{{range .}}| {{cell .Package}} | {{cell .Versions}} | {{cell .Notes}} |
+{{end}}| Package | Versions | Manifest | Metadata | Notes |
+| --- | --- | --- | --- | --- |
+{{range .}}| {{cell .Package}} | {{cell .Versions}} | {{cell .Manifest}} | {{cell .Metadata}} | {{cell .OtherNotes}} |
 {{end}}{{end}}

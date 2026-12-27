@@ -110,12 +110,35 @@ test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/exa
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/files/local.patch")" = 'local patch'
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/metadata.xml")" = '<pkgmetadata><!-- approved --></pkgmetadata>'
 test -s "$GENTOO_TEST_PR_CALL"
-grep -Fx '| app-misc/example-bin | 1.0, +1.1 | metadata.xml updated (no tracked semantic changes) |' "$GENTOO_TEST_PR_CALL.body"
-grep -Fx '| app-misc/new-tool | +1.0 | metadata.xml added; Manifest DIST record evidence invalid |' "$GENTOO_TEST_PR_CALL.body"
-! grep -F '| Manifest |' "$GENTOO_TEST_PR_CALL.body"
+diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
+# Package updates
+
+| Package | Versions | Manifest | Metadata | Notes |
+| --- | --- | --- | --- | --- |
+| app-misc/example-bin | 1.0, +1.1 | Modified | Modified; metadata.xml updated (no tracked semantic changes) | — |
+| app-misc/new-tool | +1.0 | Added; Manifest DIST record evidence invalid | Added | — |
+SUMMARY
+
+
+# An existing recipe whose cache alone is repaired should still resolve to
+# the tracked package and display the retained version, not a cache filename.
+git switch main
+export OUTPUT="$test_dir/cache-only" PR_BRANCH=pull-packager/cache-repair
+mkdir -p "$OUTPUT/$pkg" "$OUTPUT/metadata/md5-cache/app-misc"
+cp -R "$pkg/." "$OUTPUT/$pkg/"
+cache_fixture "$OUTPUT/$pkg/example-bin-1.0.ebuild" example-bin-1.0
+bash "$repo/publish.sh"
+diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
+# Package updates
+
+| Package | Versions | Manifest | Metadata | Notes |
+| --- | --- | --- | --- | --- |
+| app-misc/example-bin | 1.0 | — | — | md5-cache 1.0 added |
+SUMMARY
 
 # Retire only a verified producer-owned prior recipe and its exact cache.
 # Synthetic fixture and bare remote: no real overlay or release is touched.
+unset PR_BRANCH
 mkdir -p "$test_dir/retirement"
 PULL_PACKAGER_RETIREMENT_FIXTURE_DIR="$test_dir/retirement" \
   go -C "$repo" test -run '^TestGentooRetirementWire$' -count=1 .
@@ -148,3 +171,10 @@ test "$(git --git-dir="$remote" show "$review:app-misc/foo/foo-2.0.ebuild")" = "
 test "$(git --git-dir="$remote" show "$review:app-misc/foo/Manifest")" = "$(cat "$OUTPUT/app-misc/foo/Manifest")"
 test "$(git --git-dir="$remote" show "$review:metadata/md5-cache/app-misc/foo-2.0")" = "$(cat "$OUTPUT/metadata/md5-cache/app-misc/foo-2.0")"
 test -s "$GENTOO_TEST_PR_CALL"
+diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
+# Package updates
+
+| Package | Versions | Manifest | Metadata | Notes |
+| --- | --- | --- | --- | --- |
+| app-misc/foo | 0.9, −1.0, +2.0 | Modified | — | — |
+SUMMARY

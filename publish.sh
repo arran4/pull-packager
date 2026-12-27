@@ -201,8 +201,25 @@ if [[ "$TARGET" == ebuild ]]; then
   # existing Manifest records are available as evidence.
   declare -A summary_packages=()
   while IFS= read -r -d '' file; do
-    [[ "$file" =~ ^([^/]+/[^/]+)/.+$ ]] || exit 1
-    summary_packages["${BASH_REMATCH[1]}"]=1
+    if [[ "$file" =~ ^metadata/md5-cache/([^/]+)/([^/]+)$ ]]; then
+      category=${BASH_REMATCH[1]}
+      pf=${BASH_REMATCH[2]}
+      # Cache-only repairs and retired cache entries belong to the exact
+      # tracked ebuild in HEAD or the staged tree, not metadata/md5-cache.
+      declare -A cache_packages=()
+      while IFS= read -r -d '' recipe; do
+        [[ "$recipe" == "$category/"*"/$pf.ebuild" ]] || continue
+        package=${recipe%/*}
+        [[ "${package#"$category/"}" != */* && "$pf" == "${package##*/}-"* ]] || continue
+        cache_packages["$package"]=1
+      done < <(git ls-tree -r --name-only -z HEAD -- "$category"; git ls-files -z -- "$category")
+      [[ ${#cache_packages[@]} == 1 ]] ||
+        { echo "Gentoo cache summary has no unique tracked recipe: $file" >&2; exit 1; }
+      for pkg in "${!cache_packages[@]}"; do summary_packages["$pkg"]=1; done
+    else
+      [[ "$file" =~ ^([^/]+/[^/]+)/.+$ ]] || exit 1
+      summary_packages["${BASH_REMATCH[1]}"]=1
+    fi
   done < "$summary_dir/paths"
   for pkg in "${!summary_packages[@]}"; do
     git ls-tree -r --name-only -z HEAD -- "$pkg" >> "$summary_dir/paths"

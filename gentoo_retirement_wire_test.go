@@ -96,7 +96,7 @@ func TestGentooRetirementWire(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := stageGentooMetadata(base, scratch, pkg, repo, gentooMetadataPolicy{}); err != nil {
+	if _, err := stageGentooMetadata(base, scratch, pkg, repo, gentooMetadataPolicy{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	fixture := newReceiverFixture(t, repo, "2.0", map[string][]byte{pkg: newBody})

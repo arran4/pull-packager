@@ -4,6 +4,7 @@ package pullpackager
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path"
@@ -28,9 +29,17 @@ func summaryPackagePath(name string) string {
 	return parts[0] + "/" + parts[1]
 }
 
+func gentooCacheSummaryPath(name string) bool {
+	return strings.HasPrefix(name, "metadata/md5-cache/")
+}
+
 func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChange, error) {
 	packages := map[string]PackageChange{}
+	cacheRecipes := map[string]string{}
 	for _, name := range names {
+		if gentooCacheSummaryPath(name) {
+			continue
+		}
 		pkg := summaryPackagePath(name)
 		if pkg == "" {
 			continue
@@ -40,13 +49,61 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 			(!strings.Contains(rel, "/") && strings.HasPrefix(rel, path.Base(pkg)+"-") && strings.HasSuffix(rel, ".ebuild")) {
 			packages[pkg] = PackageChange{Package: pkg, Gentoo: true}
 		}
+		if !strings.Contains(rel, "/") && strings.HasPrefix(rel, path.Base(pkg)+"-") && strings.HasSuffix(rel, ".ebuild") {
+			cache := path.Join("metadata/md5-cache", path.Dir(pkg), strings.TrimSuffix(rel, ".ebuild"))
+			if previous, exists := cacheRecipes[cache]; exists && previous != name {
+				return nil, fmt.Errorf("ambiguous Gentoo cache recipe %s", cache)
+			}
+			cacheRecipes[cache] = name
+		}
+	}
+	// Associate a cache only with an exact observed ebuild, not a guessed PF.
+	for _, name := range names {
+		if gentooCacheSummaryPath(name) && cacheRecipes[name] == "" {
+			return nil, fmt.Errorf("Gentoo cache summary has no exact recipe: %s", name)
+		}
 	}
 	for pkg, row := range packages {
-		var oldVersions, newVersions, versions, notes []string
+		var oldVersions, newVersions, versions, notes, otherNotes []string
 		var oldManifest, newManifest []byte
 		var oldManifestPresent, newManifestPresent bool
 		changed, versionDelta := false, false
 		for _, name := range names {
+			if recipe := cacheRecipes[name]; recipe != "" {
+				if summaryPackagePath(recipe) != pkg {
+					continue
+				}
+				old, oldErr := fs.ReadFile(before, name)
+				next, nextErr := fs.ReadFile(after, name)
+				if oldErr != nil && !errors.Is(oldErr, fs.ErrNotExist) {
+					return nil, oldErr
+				}
+				if nextErr != nil && !errors.Is(nextErr, fs.ErrNotExist) {
+					return nil, nextErr
+				}
+				status := summaryFileStatus(old, next, oldErr == nil, nextErr == nil)
+				if status == "" {
+					continue
+				}
+				changed = true
+				// Cache transitions accompanying version additions/removals are
+				// implicit. A retained recipe's cache-only repair is material.
+				_, oldRecipeErr := fs.Stat(before, recipe)
+				_, nextRecipeErr := fs.Stat(after, recipe)
+				if oldRecipeErr != nil && !errors.Is(oldRecipeErr, fs.ErrNotExist) {
+					return nil, oldRecipeErr
+				}
+				if nextRecipeErr != nil && !errors.Is(nextRecipeErr, fs.ErrNotExist) {
+					return nil, nextRecipeErr
+				}
+				if oldRecipeErr == nil && nextRecipeErr == nil {
+					version := strings.TrimSuffix(strings.TrimPrefix(path.Base(recipe), path.Base(pkg)+"-"), ".ebuild")
+					note := "md5-cache " + version + " " + strings.ToLower(status)
+					notes = append(notes, note)
+					otherNotes = append(otherNotes, note)
+				}
+				continue
+			}
 			if summaryPackagePath(name) != pkg {
 				continue
 			}
@@ -81,14 +138,22 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 				default:
 					versions = append(versions, version)
 					if !same {
-						notes = append(notes, "ebuild "+version+" edited")
+						note := "ebuild " + version + " edited"
+						notes = append(notes, note)
+						otherNotes = append(otherNotes, note)
 					}
 				}
 			case rel == "Manifest":
 				oldManifest, newManifest = old, newData
 				oldManifestPresent, newManifestPresent = oldErr == nil, newErr == nil
 			case rel == "metadata.xml" && !same:
-				notes = append(notes, metadataNotes(old, newData, oldErr == nil, newErr == nil)...)
+				details := metadataNotes(old, newData, oldErr == nil, newErr == nil)
+				notes = append(notes, details...)
+				// The status already records addition/removal; retain only the semantic detail here.
+				if oldErr != nil || newErr != nil {
+					details = details[1:]
+				}
+				row.Metadata = summaryFileCell(summaryFileStatus(old, newData, oldErr == nil, newErr == nil), details)
 			case !same:
 				action := " updated"
 				if oldErr != nil {
@@ -97,10 +162,14 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 					action = " removed"
 				}
 				notes = append(notes, rel+action)
+				otherNotes = append(otherNotes, rel+action)
 			}
 		}
 		if changed {
-			notes = append(notes, manifestNotes(oldManifest, newManifest, oldManifestPresent, newManifestPresent, len(oldVersions) > 0, len(newVersions) > 0, versionDelta)...)
+			details := manifestNotes(oldManifest, newManifest, oldManifestPresent, newManifestPresent, len(oldVersions) > 0, len(newVersions) > 0, versionDelta)
+			notes = append(notes, details...)
+			row.Manifest = summaryFileCell(summaryFileStatus(oldManifest, newManifest, oldManifestPresent, newManifestPresent), details)
+			row.OtherNotes = strings.Join(otherNotes, "; ")
 			row.Before = strings.Join(oldVersions, ", ")
 			row.After = strings.Join(newVersions, ", ")
 			row.Versions = strings.Join(versions, ", ")
@@ -110,6 +179,30 @@ func gentooSummary(before, after fs.FS, names []string) (map[string]PackageChang
 		packages[pkg] = row
 	}
 	return packages, nil
+}
+
+// summaryFileStatus describes observed file presence/content, separately from semantic diagnostics.
+func summaryFileStatus(old, next []byte, oldPresent, nextPresent bool) string {
+	switch {
+	case !oldPresent && nextPresent:
+		return "Added"
+	case oldPresent && !nextPresent:
+		return "Removed"
+	case oldPresent && nextPresent && !bytes.Equal(old, next):
+		return "Modified"
+	default:
+		return ""
+	}
+}
+
+func summaryFileCell(status string, details []string) string {
+	if status == "" {
+		return strings.Join(details, "; ")
+	}
+	if len(details) == 0 {
+		return status
+	}
+	return status + "; " + strings.Join(details, "; ")
 }
 
 type useKey struct{ name, lang, restrict string }
