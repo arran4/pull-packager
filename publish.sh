@@ -49,17 +49,55 @@ if [[ "$TARGET" == ebuild ]]; then
   remote_base=$(git ls-remote --exit-code origin "refs/heads/$base" | cut -f1)
   [[ "$remote_base" == "$VERIFIED_BASE" ]] ||
     { echo 'Overlay default branch advanced since Gentoo verification' >&2; exit 1; }
+  managed_cache=false
+  if [[ -f metadata/layout.conf ]] && awk '
+    /^[[:space:]]*cache-formats[[:space:]]*=/ {
+      sub(/^[^=]*=/, "")
+      for (i=1; i<=NF; i++) if ($i=="md5-dict") found=1
+      exit
+    }
+    END { exit !found }' metadata/layout.conf; then
+    managed_cache=true
+  fi
   while IFS= read -r -d '' source; do
     p=${source#"$candidate/"}
-    [[ "$p" =~ ^([A-Za-z0-9][A-Za-z0-9_.+-]*)/([A-Za-z0-9][A-Za-z0-9_.+-]*)/(.+)$ ]] ||
-      { echo "Invalid Gentoo package path: $p" >&2; exit 1; }
-    package=${BASH_REMATCH[2]}
-    filename=${BASH_REMATCH[3]}
     check="$p"
     while [[ "$check" != "." ]]; do
       [[ ! -L "$check" ]] || { echo "Destination symlink: $check" >&2; exit 1; }
       check=$(dirname "$check")
     done
+    # Cache sidecars must belong to an exact staged ebuild. This write job
+    # checks path, byte integrity and policy only; native evaluation belongs
+    # to the independently verified credential-free candidate.
+    if [[ "$p" == metadata/md5-cache/* ]]; then
+      [[ "$managed_cache" == true && "$p" =~ ^metadata/md5-cache/([A-Za-z0-9][A-Za-z0-9_.+-]*)/([A-Za-z0-9][A-Za-z0-9_.+-]*)$ ]] ||
+        { echo "Disallowed Gentoo cache path: $p" >&2; exit 1; }
+      category=${BASH_REMATCH[1]}
+      pf=${BASH_REMATCH[2]}
+      recipes=("$candidate/$category/"*/"$pf.ebuild")
+      [[ ${#recipes[@]} == 1 && -f "${recipes[0]}" && -f "${recipes[0]%/*}/Manifest" ]] ||
+        { echo "Gentoo cache has no exact staged package: $p" >&2; exit 1; }
+      recipe_dir=${recipes[0]%/*}
+      [[ "$pf" == "${recipe_dir##*/}-"* ]] ||
+        { echo "Gentoo cache package mismatch: $p" >&2; exit 1; }
+      md5=$(md5sum "${recipes[0]}")
+      md5=${md5%% *}
+      awk -v md5="$md5" '
+        /^_md5_=/ { checksums++; if ($0 != "_md5_=" md5) bad=1 }
+        /^DEFINED_PHASES=/ { phases++; if (length($0)==15) bad=1 }
+        END { exit bad || checksums != 1 || phases != 1 }' "$source" ||
+        { echo "Gentoo cache does not match staged ebuild: $p" >&2; exit 1; }
+      [[ ! -d "$p" ]] ||
+        { echo "Destination is a directory: $p" >&2; exit 1; }
+      if [[ -f "$p" ]] && cmp -s -- "$source" "$p"; then continue; fi
+      gentoo_updates+=("$p")
+      continue
+    fi
+    [[ "$p" =~ ^([A-Za-z0-9][A-Za-z0-9_.+-]*)/([A-Za-z0-9][A-Za-z0-9_.+-]*)/(.+)$ ]] ||
+      { echo "Invalid Gentoo package path: $p" >&2; exit 1; }
+    category=${BASH_REMATCH[1]}
+    package=${BASH_REMATCH[2]}
+    filename=${BASH_REMATCH[3]}
     if [[ -f "$p" ]] && cmp -s -- "$source" "$p"; then continue; fi
     if [[ "$filename" == metadata.xml ]]; then
       # Existing metadata is human-owned unless the verified base explicitly
@@ -84,6 +122,10 @@ if [[ "$TARGET" == ebuild ]]; then
     elif [[ "$filename" != Manifest ]]; then
       [[ ! -e "$p" && "$filename" == "$package-"* && "$filename" =~ ^[A-Za-z0-9_.+-]+\.ebuild$ ]] ||
         { echo "Disallowed Gentoo package change: $p" >&2; exit 1; }
+      if [[ "$managed_cache" == true && ! -f "$candidate/metadata/md5-cache/$category/${filename%.ebuild}" ]]; then
+        echo "Gentoo ebuild requires a staged cache entry: $p" >&2
+        exit 1
+      fi
     fi
     [[ ! -d "$p" ]] ||
       { echo "Destination is a directory: $p" >&2; exit 1; }

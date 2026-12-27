@@ -6,10 +6,14 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/arran4/g2"
 )
@@ -122,4 +126,114 @@ func TestGentooPortagePilot(t *testing.T) {
 	}
 	stage(sourceProducer, f, data)
 	stage(sourceProducer, f, []byte(strings.Replace(string(data), "-DCMAKE_INSTALL_PREFIX=/usr", "-DCMAKE_INSTALL_PREFIX=/usr -DSMOKE_REVISION=ON", 1)))
+}
+
+// TestGentooReceiverNativeCache compares the receiver's G2-generated cache
+// against an independent egencache invocation on the same retained recipe.
+func TestGentooReceiverNativeCache(t *testing.T) {
+	master := os.Getenv("PULL_PACKAGER_GENTOO_NATIVE_MASTER")
+	if master == "" {
+		t.Skip("requires isolated native Portage and Gentoo master")
+	}
+	master, err := filepath.Abs(master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pkg, producer = "app-misc/cache-smoke", "owner/cache-smoke"
+	const cache = "metadata/md5-cache/app-misc/cache-smoke-1.0"
+	base := fstest.MapFS{
+		"metadata/layout.conf":    {Data: []byte("masters = gentoo\ncache-formats = md5-dict\nthin-manifests = true\n")},
+		"profiles/repo_name":      {Data: []byte("receiver-cache-smoke\n")},
+		"profiles/eapi":           {Data: []byte("8\n")},
+		"profiles/categories":     {Data: []byte("app-misc\n")},
+		"profiles/use.desc":       {Data: []byte("# Local flags only\n")},
+		"profiles/use.local.desc": {Data: []byte(pkg + ":getty - Getty support\n" + pkg + ":systemd - Systemd support\n")},
+	}
+	recipe := []byte("EAPI=8\nDESCRIPTION='Cache smoke'\nHOMEPAGE='https://example.invalid'\nLICENSE=MIT\nSLOT=0\nIUSE='getty systemd'\nKEYWORDS='~amd64'\nSRC_URI='https://example.invalid/cache-smoke-1.0.tar.gz'\nsrc_install() { :; }\n")
+	fetcher := receiverFetcher(func(rawURL string, hashes []string) (*g2.Checksums, error) {
+		record, err := hashGentooLocalFile(strings.NewReader(rawURL), "DIST", path.Base(rawURL), hashes)
+		if err != nil {
+			return nil, err
+		}
+		cs := &g2.Checksums{Size: record.Size, Hashes: map[string]string{}}
+		for _, h := range record.Hashes {
+			cs.Hashes[h.Type] = h.Value
+		}
+		return cs, nil
+	})
+	root, err := os.MkdirTemp("", "pull-packager-native-cache-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	if err := os.Chmod(root, 0755); err != nil {
+		t.Fatal(err)
+	}
+	conf := filepath.Join(root, "repos.conf")
+	repos := "[DEFAULT]\nmain-repo = gentoo\n[gentoo]\nlocation = " + master + "\n"
+	if err := os.WriteFile(conf, []byte(repos), 0644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(root, "candidate")
+	input := newReceiverFixture(t, producer, "1.0", map[string][]byte{pkg: recipe})
+	if err := pullGentooWithPortage(context.Background(), input, base, []string{producer}, out, fetcher, nil, gentooMetadataPolicy{}, nil, conf); err != nil {
+		t.Fatal(err)
+	}
+	candidate := os.DirFS(out)
+	expected := mustReadReceiverFile(t, candidate, cache)
+	copyReceiverFixture(t, base, candidate)
+	repo := filepath.Join(root, "repo")
+	for name, file := range base {
+		target := filepath.Join(repo, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if name == cache {
+			continue
+		}
+		if err := os.WriteFile(target, file.Data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repos += "[receiver-cache-smoke]\nlocation = " + repo + "\n"
+	args := []string{"--repositories-configuration", repos, "--repo=receiver-cache-smoke", "--update", pkg}
+	if configRoot := os.Getenv("PORTAGE_CONFIGROOT"); configRoot != "" {
+		args = append([]string{"--config-root", configRoot}, args...)
+	}
+	cmd := exec.Command("egencache", args...)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("native egencache: %v: %s", err, b)
+	}
+	actual := mustReadReceiverFile(t, os.DirFS(repo), cache)
+	if actual != expected {
+		t.Fatalf("G2 cache differs from native egencache:\nG2:\n%s\nPortage:\n%s", expected, actual)
+	}
+	if !strings.Contains(actual, "DEFINED_PHASES=install\n") || !strings.Contains(actual, "IUSE=getty systemd\n") {
+		t.Fatalf("missing native cache fields: %s", actual)
+	}
+	// This opt-in test runs only in the disposable Gentoo CI container;
+	// euse changes package.use and must never run on the caller's machine.
+	if os.Getenv("PULL_PACKAGER_GENTOO_REQUIRE_EUSE") == "1" {
+		t.Setenv("PORTAGE_REPOSITORIES", repos)
+		cmd := exec.Command("euse", "-E", "-p", pkg, "getty", "systemd")
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("euse: %v: %s", err, b)
+		}
+		t.Setenv("ACCEPT_KEYWORDS", "~amd64")
+		t.Setenv("ACCEPT_LICENSE", "MIT")
+		cmd = exec.Command("emerge", "--pretend", "--verbose", "--color=n", "--oneshot", "--nodeps", "="+pkg+"-1.0::receiver-cache-smoke")
+		plan, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("Portage plan: %v: %s", err, plan)
+		}
+		match := regexp.MustCompile(`USE="([^"]*)"`).FindStringSubmatch(string(plan))
+		if len(match) != 2 || !slices.Contains(strings.Fields(match[1]), "getty") || !slices.Contains(strings.Fields(match[1]), "systemd") {
+			t.Fatalf("euse did not enable both local flags: %s", plan)
+		}
+	}
+	replay := filepath.Join(root, "replay")
+	if err := pullGentooWithPortage(context.Background(), input, base, []string{producer}, replay, fetcher, nil, gentooMetadataPolicy{}, nil, conf); err != nil {
+		t.Fatal(err)
+	}
+	assertNoReceiverFiles(t, os.DirFS(replay))
 }
