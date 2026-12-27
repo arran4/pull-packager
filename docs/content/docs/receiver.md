@@ -94,6 +94,9 @@ A previously absent package directory receives the producer's native
 `metadata.xml` when its indexed ebuild has a companion metadata asset. The
 receiver verifies the asset checksum, package association, upstream
 identity and declared maintainer contacts before placing the original bytes.
+Producer XML may declare only the official Gentoo metadata DTD; internal
+entities, arbitrary external DTDs and processing instructions are rejected.
+Validation never retrieves external DTDs.
 The verified GitHub remote ID identifies upstream, not the maintainer.
 
 For older releases that omit metadata, an overlay may explicitly configure

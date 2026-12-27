@@ -136,6 +136,18 @@ func TestGentooProducerMetadataTXTAR(t *testing.T) {
 				original := f.assets[m.Asset]
 				f.assets[m.Asset] = append(bytes.Clone(original), ' ')
 				stage(fstest.MapFS{}, f, true)
+				f.assets[m.Asset] = []byte(strings.ReplaceAll(string(original), "www.gentoo.org", "untrusted.example.invalid"))
+				bad := m
+				bad.SHA256 = digest(f.assets[m.Asset])
+				badIndex := idx
+				badIndex.Files = append([]File(nil), idx.Files...)
+				for i := range badIndex.Files {
+					if badIndex.Files[i].Asset == m.Asset {
+						badIndex.Files[i] = bad
+					}
+				}
+				f.assets[indexName] = verifyJSON(t, badIndex)
+				stage(fstest.MapFS{}, f, true)
 				f.assets[m.Asset] = original
 				f.assets[indexName] = verifyJSON(t, Index{Version: idx.Version, Repository: idx.Repository, Tag: idx.Tag, Files: append(idx.Files, m)})
 				stage(fstest.MapFS{}, f, true)
@@ -174,13 +186,24 @@ func TestGentooProducerMetadataValidation(t *testing.T) {
 		strings.ReplaceAll(string(body), "<!-- maintainer-needed -->", ""),
 		strings.ReplaceAll(string(body), "<!-- maintainer-needed -->", "<longdescription>maintainer-needed</longdescription>"),
 		string(body) + "<pkgmetadata/>",
+		string(body) + "unexpected trailing text",
+		strings.ReplaceAll(string(body), "www.gentoo.org", "untrusted.example.invalid"),
+		strings.ReplaceAll(string(body), `SYSTEM "https://www.gentoo.org/dtd/metadata.dtd"`, `[<!ENTITY external SYSTEM "https://untrusted.example.invalid/secret">]`),
+		strings.ReplaceAll(string(body), `SYSTEM "https://www.gentoo.org/dtd/metadata.dtd"`, `SYSTEM "https://www.gentoo.org/dtd/metadata.dtd" [<!ENTITY internal "content">]`),
+		strings.ReplaceAll(string(body), "<pkgmetadata>", `<pkgmetadata><?xml-stylesheet href="https://untrusted.example.invalid/sheet"?>`),
 	} {
 		if err := validateProducerGentooMetadata([]byte(broken), repo); err == nil {
 			t.Fatalf("accepted %s", broken)
 		}
 	}
-	if err := validateProducerGentooMetadata(body, repo); err != nil {
-		t.Fatal(err)
+	for _, valid := range []string{
+		string(body),
+		strings.ReplaceAll(string(body), `"https://www.gentoo.org/dtd/metadata.dtd"`, `'http://www.gentoo.org/dtd/metadata.dtd'`),
+		strings.ReplaceAll(string(body), `<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">`+"\n", ""),
+	} {
+		if err := validateProducerGentooMetadata([]byte(valid), repo); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

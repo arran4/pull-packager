@@ -100,7 +100,8 @@ func validateProducerGentooMetadata(data []byte, repo string) error {
 	// G2 v0.0.110 preserves comments on output but its parser does not expose
 	// XML comments. Check actual XML tokens, not an arbitrary string match.
 	d := xml.NewDecoder(bytes.NewReader(data))
-	depth, needed, roots := 0, 0, 0
+	depth, needed, roots, directives := 0, 0, 0, 0
+	declaredXML := false
 	for {
 		token, err := d.Token()
 		if err == io.EOF {
@@ -110,6 +111,25 @@ func validateProducerGentooMetadata(data []byte, repo string) error {
 			return err
 		}
 		switch t := token.(type) {
+		case xml.Directive:
+			// Never pass producer-controlled external identifiers, internal
+			// subsets or entity declarations on to native validators.
+			fields := strings.Fields(string(t))
+			if depth != 0 || roots != 0 || directives != 0 || len(fields) != 4 ||
+				fields[0] != "DOCTYPE" || fields[1] != "pkgmetadata" || fields[2] != "SYSTEM" ||
+				!officialGentooDTD(fields[3]) {
+				return fmt.Errorf("invalid producer metadata document type")
+			}
+			directives++
+		case xml.ProcInst:
+			if t.Target != "xml" || declaredXML || roots != 0 || directives != 0 {
+				return fmt.Errorf("unexpected producer metadata processing instruction")
+			}
+			declaredXML = true
+		case xml.CharData:
+			if depth == 0 && strings.TrimSpace(string(t)) != "" {
+				return fmt.Errorf("unexpected producer metadata text outside root")
+			}
 		case xml.StartElement:
 			if depth == 0 {
 				roots++
@@ -127,4 +147,15 @@ func validateProducerGentooMetadata(data []byte, repo string) error {
 		return fmt.Errorf("producer metadata requires either contacts or one explicit maintainer-needed comment")
 	}
 	return nil
+}
+
+// Only the native public Gentoo metadata schema may be declared; validation
+// parses XML locally, never retrieving even this external DTD.
+func officialGentooDTD(value string) bool {
+	for _, url := range []string{"http://www.gentoo.org/dtd/metadata.dtd", "https://www.gentoo.org/dtd/metadata.dtd"} {
+		if value == string('"')+url+string('"') || value == "'"+url+"'" {
+			return true
+		}
+	}
+	return false
 }
