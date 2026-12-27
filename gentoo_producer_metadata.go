@@ -15,8 +15,14 @@ import (
 const gentooMetadataTarget = "gentoo-metadata"
 
 func effectiveGentooMaintainers(c Config, t Target) *[]GentooMaintainer {
+	if t.GentooMetadata != nil && t.GentooMetadata.Maintainers != nil {
+		return t.GentooMetadata.Maintainers
+	}
 	if t.GentooMaintainers != nil {
 		return t.GentooMaintainers
+	}
+	if c.GentooMetadata != nil && c.GentooMetadata.Maintainers != nil {
+		return c.GentooMetadata.Maintainers
 	}
 	return c.GentooMaintainers
 }

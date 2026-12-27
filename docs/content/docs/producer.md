@@ -63,12 +63,28 @@ ebuild target/profile configuration:
 
 ```text
 -- config.json --
-{"name":"tool","gentoo-maintainers":[
+{"name":"tool","gentoo-metadata":{"maintainers":[
   {"type":"person","email":"maintainer@example.invalid","name":"Example Maintainer"}
-]}
+]}}
 -- ebuild-binary-config.json --
 {"category":"app-misc"}
 ```
+
+The same object may instead live directly in the dedicated TXTAR member:
+
+```text
+-- gentoo-metadata.json --
+{"maintainers":[
+  {"type":"person","email":"maintainer@example.invalid","name":"Example Maintainer"}
+]}
+```
+
+Either location supplies the common declaration. If both are present, their
+decoded declarations must agree; conflicting declarations fail. The previous
+`gentoo-maintainers` list remains a compatible alias. A target, target group or
+profile may specify the same nested `gentoo-metadata` object (or legacy alias);
+the normal target configuration override order applies regardless of spelling.
+Receiver fallbacks are not valid producer settings.
 
 Contact types are `person` or `project`; do not use a repository owner as an
 implicit maintainer. The target field takes precedence over the common field.

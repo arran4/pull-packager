@@ -20,8 +20,11 @@ func applyTargetGroups(c *Config, common map[string]json.RawMessage, groups []ta
 		if len(group.Targets) == 0 {
 			return fmt.Errorf("target-groups[%d]: targets required", i)
 		}
-		var defaults map[string]json.RawMessage
-		if err := json.Unmarshal(group.Defaults, &defaults); err != nil || defaults == nil {
+		defaults, err := decodeTargetFields(group.Defaults)
+		if err != nil {
+			return fmt.Errorf("target-groups[%d]: %w", i, err)
+		}
+		if defaults == nil {
 			return fmt.Errorf("target-groups[%d]: defaults must be an object", i)
 		}
 		var check Target
@@ -58,8 +61,8 @@ func applyTargetGroups(c *Config, common map[string]json.RawMessage, groups []ta
 				fields[k] = v
 			}
 			if raw, ok := common[existing]; ok {
-				var overrides map[string]json.RawMessage
-				if err := json.Unmarshal(raw, &overrides); err != nil {
+				overrides, err := decodeTargetFields(raw)
+				if err != nil {
 					return err
 				}
 				for k, v := range overrides {

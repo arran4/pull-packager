@@ -17,8 +17,11 @@ func loadTargetProfiles(inline map[string]json.RawMessage, files map[string][]by
 		if _, ok := profiles[name]; ok {
 			return fmt.Errorf("duplicate profile %q", name)
 		}
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		fields, err := decodeTargetFields(raw)
+		if err != nil {
+			return fmt.Errorf("profile %q: %w", name, err)
+		}
+		if fields == nil {
 			return fmt.Errorf("profile %q must be an object", name)
 		}
 		if _, ok := fields["type"]; ok {
@@ -50,8 +53,8 @@ func loadTargetProfiles(inline map[string]json.RawMessage, files map[string][]by
 }
 
 func profileFields(raw []byte, profiles map[string]map[string]json.RawMessage) (map[string]json.RawMessage, string, error) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
+	fields, err := decodeTargetFields(raw)
+	if err != nil {
 		return nil, "", err
 	}
 	var name string
@@ -73,7 +76,7 @@ func resolveProfile(raw []byte, profiles map[string]map[string]json.RawMessage) 
 		return nil, err
 	}
 	if name == "" {
-		return raw, nil
+		return json.Marshal(fields)
 	}
 	merged := map[string]json.RawMessage{}
 	for k, v := range profiles[name] {
