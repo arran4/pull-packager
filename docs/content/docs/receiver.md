@@ -90,21 +90,37 @@ app-misc/pull-packager-bin arran4/pull-packager
 
 ### Package metadata on first registration
 
-A previously absent package directory receives `metadata.xml` with the
-trusted release repository as its GitHub upstream identifier. By default it
-contains the Gentoo `maintainer-needed` comment: a producer is not
-automatically assigned overlay maintainership.
+A previously absent package directory receives the producer's native
+`metadata.xml` when its indexed ebuild has a companion metadata asset. The
+receiver verifies the asset checksum, package association, upstream
+identity and declared maintainer contacts before placing the original bytes.
+The verified GitHub remote ID identifies upstream, not the maintainer.
 
-To declare the overlay's actual maintainers, use a receiver-level TXTAR member:
+For older releases that omit metadata, an overlay may explicitly configure
+a scoped fallback in its TXTAR:
 
 ```text
 -- gentoo-metadata.json --
-{"maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
+{"fallbacks":[
+  {"repository":"example/tool","package":"app-misc/tool",
+   "maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
+]}
 ```
 
-Replace the example with the actual maintainer's chosen contact information.
-The maintainer setting supplies defaults only. Existing package metadata is
-preserved unless the receiving overlay explicitly provides replacement files.
+Omit `package` for an intentional fallback covering that producer
+repository; a more specific package entry takes precedence. An explicit
+empty maintainer list is valid. Neither fallback replaces producer metadata
+(including an explicit producer `maintainer-needed`), nor is a repository
+owner inferred to be its maintainer. Where no applicable declaration exists,
+legacy first registration generates minimal `maintainer-needed` XML.
+Migrate nonempty old unscoped `maintainers` policies to the explicit
+`fallbacks` format **before upgrading the receiver**; it rejects ambiguous
+legacy global defaults rather than assigning maintainers to unrelated
+packages.
+
+Existing package metadata is preserved verbatim. A receiver may explicitly
+override new producer metadata or authorize a human-maintained file
+replacement by supplying reviewed local XML.
 For package `app-misc/tool`, commit these files in the overlay:
 
 - `metadata/pull-packager/app-misc/tool/after.xml`: the complete desired

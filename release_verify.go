@@ -293,6 +293,9 @@ func verifyRelease(ctx context.Context, s Supplier, evidence, staged fs.FS, repo
 	if len(idx.Files) == 0 || len(expected.Files) != len(idx.Files) {
 		return fmt.Errorf("index file count mismatch")
 	}
+	if _, err := gentooMetadataFiles(idx); err != nil {
+		return err
+	}
 	targets, paths := map[string]bool{}, map[string]bool{}
 	for i, f := range idx.Files {
 		if f != expected.Files[i] || owners[f.Asset] != "" || paths[f.Path] || f.Asset == indexName || !namePattern.MatchString(f.Asset) || !permitted(f.Target, f.Path) {
@@ -300,7 +303,11 @@ func verifyRelease(ctx context.Context, s Supplier, evidence, staged fs.FS, repo
 		}
 		owners[f.Asset] = "index"
 		paths[f.Path] = true
-		targets[f.Target] = true
+		if f.Target == gentooMetadataTarget {
+			targets["ebuild"] = true
+		} else {
+			targets[f.Target] = true
+		}
 		if err = verifyReleaseDigest(ctx, s, repo, rel, f.Asset, f.SHA256); err != nil {
 			return err
 		}

@@ -62,8 +62,12 @@ type Config struct {
 	License     string            `json:"license"`
 	Targets     map[string]Target `json:"targets"`
 	autoTargets bool
+
+	GentooMaintainers *[]GentooMaintainer `json:"gentoo-maintainers,omitempty"`
 }
 type Target struct {
+	GentooMaintainers *[]GentooMaintainer `json:"gentoo-maintainers,omitempty"`
+
 	Dependencies        []string           `json:"dependencies,omitempty"`
 	EAPI                string             `json:"eapi,omitempty"`
 	Slot                string             `json:"slot,omitempty"`
@@ -540,6 +544,23 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			}
 			used[f.Asset] = true
 			index.Files = append(index.Files, f)
+			if maintainers := effectiveGentooMaintainers(c, cfg); maintainers != nil {
+				mf, body, err := gentooProducerMetadata(f, repo, *maintainers)
+				if err != nil {
+					return err
+				}
+				if used[mf.Asset] {
+					return fmt.Errorf("duplicate output asset %s", mf.Asset)
+				}
+				if _, err := chooseAsset(rel.Assets, mf.Asset); err == nil {
+					return fmt.Errorf("release asset already exists: %s", mf.Asset)
+				}
+				if err := writeOutput(root, mf.Asset, body); err != nil {
+					return err
+				}
+				used[mf.Asset] = true
+				index.Files = append(index.Files, mf)
+			}
 			continue
 		}
 		if kind == "source" {
@@ -824,6 +845,9 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 }
 
 func permitted(target, p string) bool {
+	if target == gentooMetadataTarget {
+		return permittedGentooMetadata(p)
+	}
 	if target == "ebuild" {
 		return permittedEbuild(p)
 	}
@@ -845,6 +869,9 @@ func Pull(config, target, output string) error {
 	return pull(context.Background(), githubSupplier{}, os.DirFS("."), config, target, output)
 }
 func pull(ctx context.Context, supplier Supplier, fsys fs.FS, config, target, output string) error {
+	if target == gentooMetadataTarget {
+		return fmt.Errorf("Gentoo metadata is an ebuild companion, not an independent receiver target")
+	}
 	files, err := load(fsys, config)
 	if err != nil {
 		return err
@@ -1017,11 +1044,24 @@ func readConfig(files map[string][]byte) (Config, error) {
 	if err := applyTargetOverlays(&c, files); err != nil {
 		return c, err
 	}
+	if c.GentooMaintainers != nil {
+		if err := validateGentooMaintainers(*c.GentooMaintainers); err != nil {
+			return c, fmt.Errorf("gentoo-maintainers: %w", err)
+		}
+	}
 	seen := map[string]bool{}
 	for key, cfg := range c.Targets {
 		target, kind, err := targetVariant(key, cfg.Type)
 		if err != nil {
 			return c, err
+		}
+		if cfg.GentooMaintainers != nil {
+			if target != "ebuild" {
+				return c, fmt.Errorf("%s: gentoo-maintainers requires an ebuild target", key)
+			}
+			if err := validateGentooMaintainers(*cfg.GentooMaintainers); err != nil {
+				return c, fmt.Errorf("%s gentoo-maintainers: %w", key, err)
+			}
 		}
 		id := target + "-" + kind
 		if seen[id] {
