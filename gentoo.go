@@ -227,6 +227,9 @@ func safeSourceURL(s string) bool {
 
 func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel ReleaseInfo, metadata Config, cfg Target, files map[string][]byte, hashes map[string]string) (File, []byte, error) {
 	fail := func(err error) (File, []byte, error) { return File{}, nil, err }
+	if err := validateGentooProducerRetention(cfg); err != nil {
+		return fail(err)
+	}
 	if cfg.Category == "" {
 		return fail(fmt.Errorf("Gentoo requires an explicit valid category"))
 	}
