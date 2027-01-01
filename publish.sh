@@ -212,6 +212,20 @@ notes="$summary_dir/notes.md"
 args=(summarize --before "$summary_dir/before" --after "$summary_dir/after" --output "$notes")
 if [[ -n "${SUMMARY_TEMPLATE:-}" ]]; then args+=(--template-file "$SUMMARY_TEMPLATE"); fi
 "${PULL_PACKAGER_BIN:-$RUNNER_TEMP/pull-packager}" "${args[@]}"
+receiver_lineage=""
+if [[ "$TARGET" == ebuild ]]; then
+  # Keep the release-indexed ebuild bytes intact; the verified consumer
+  # base and the publishing workflow belong to the review history.
+  receiver_lineage="Verified overlay base: $VERIFIED_BASE"
+  if [[ "${GITHUB_REPOSITORY:-}" =~ ^[-A-Za-z0-9_.]+/[-A-Za-z0-9_.]+$ ]]; then
+    receiver_lineage+=$'\n'"Receiver repository: https://github.com/$GITHUB_REPOSITORY"
+  fi
+  if [[ "${GITHUB_WORKFLOW_SHA:-}" =~ ^[0-9a-f]{40}$ &&
+        "${GITHUB_WORKFLOW_REF:-}" =~ ^([-A-Za-z0-9_.]+/[-A-Za-z0-9_.]+/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml)@[^[:cntrl:]]+$ ]]; then
+    receiver_lineage+=$'\n'"Receiver workflow: ${BASH_REMATCH[1]}@$GITHUB_WORKFLOW_SHA"
+  fi
+  printf '\n## Receiver lineage\n\n```text\n%s\n```\n' "$receiver_lineage" >> "$notes"
+fi
 if [[ "${VERIFICATION_RESULT:-success}" == failure ]]; then
   [[ "$PUBLICATION_MODE" == create-pr ]] || { echo "Failed verification requires PR publication" >&2; exit 1; }
   printf '\n**Verification failed. Do not merge until the failures are resolved.**\n' >> "$notes"
@@ -230,7 +244,11 @@ if [[ "$PUBLICATION_MODE" == create-pr ]]; then
     [[ -n "$known" ]] || { echo "Refusing to replace unrelated branch $branch" >&2; exit 1; }
   fi
   git switch -C "$branch"
-  git commit -m "Update $TARGET packages"
+  if [[ -n "$receiver_lineage" ]]; then
+    git commit -m "Update $TARGET packages" -m "$receiver_lineage"
+  else
+    git commit -m "Update $TARGET packages"
+  fi
   git push --force-with-lease="refs/heads/$branch:$remote_sha" origin "HEAD:refs/heads/$branch"
   if [[ -n "$existing" ]]; then
     gh pr edit "$existing" --title "Update $TARGET packages" --body-file "$notes"

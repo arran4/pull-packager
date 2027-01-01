@@ -371,6 +371,23 @@ writes this comment even for a custom template; the template must not emit it.
 The receiver reads it as data and checks it against the verified release index,
 the package path, and the source repository selected by the receiver.
 
+The additional human-readable lineage block names Pull Packager's repository,
+its actual build release version and/or known VCS revision (a dirty checkout is
+explicitly marked), the shared Gentoo renderer's module/version or the selected
+custom template, the producer's release tag, the validated source commit when
+an explicit source-ref is used, and the producer workflow path and commit when
+provided by GitHub Actions. Unavailable build identity is reported rather than
+guessed. The workflow commit is not the release source commit. No timestamps,
+run IDs, tokens or local paths are included. Custom templates must not emit
+the reserved lineage block themselves.
+
+The recipient overlay and workflow are normally unknown when the producer
+generates the recipe. Pull Packager intentionally does not rewrite the indexed
+ebuild after download: its exact bytes underpin the release checksum,
+Manifest and md5-cache verification. The verified overlay base and, when
+available, the receiving repository and publication workflow path/commit are
+recorded in the resulting review PR and Git commit message instead.
+
 For source-only configuration, list trusted repositories in `sources.txt`.
 New packages require a self-describing ebuild. Existing packages also require a
 matching GitHub upstream in `metadata.xml` or a previously accepted ebuild
