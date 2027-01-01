@@ -37,6 +37,8 @@ func TestHydrateRepository_Execute(t *testing.T) {
 	args = append(args, "test")
 	args = append(args, "--schedule")
 	args = append(args, "test")
+	args = append(args, "--arch-signing")
+	args = append(args, "test")
 
 	err := cmd.Execute(args)
 	if err != nil {
@@ -67,6 +69,9 @@ func TestHydrateRepository_Execute(t *testing.T) {
 	}
 	if cmd.schedule != "test" {
 		t.Errorf("Expected schedule to be 'test', got '%v'", cmd.schedule)
+	}
+	if cmd.archSigning != "test" {
+		t.Errorf("Expected archSigning to be 'test', got '%v'", cmd.archSigning)
 	}
 }
 

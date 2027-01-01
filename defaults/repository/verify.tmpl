@@ -6,10 +6,10 @@ on:
         type: boolean
         default: false
   workflow_dispatch:
-  push:
+[[%if ne .Target "arch"%]]  push:
     paths: ['[[%.Layout%]]/**', 'Formula/**', '.github/workflows/verify.yml']
-  pull_request:
-    paths: ['[[%.Layout%]]/**', 'Formula/**', '.github/workflows/verify.yml']
+[[%end%]]  pull_request:
+    paths: ['[[%.Layout%]]/**', 'Formula/**', '.github/workflows/verify.yml'[[%if eq .Target "arch"%]], 'scripts/arch-repository.sh', '.github/workflows/arch-repository.yml'[[%end%]]]
 permissions:
   contents: read
 jobs:
@@ -24,12 +24,29 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+[[%if eq .Target "arch"%]]          fetch-depth: 0
+[[%end%]]      - uses: actions/download-artifact@v4
         if: inputs.candidate
         with:
           name: candidate
           path: candidate
-      - name: Select package tree
+[[%if eq .Target "arch"%]]      - name: Select changed Arch recipes
+        shell: bash
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          # Direct PR and manual events do not have workflow_call inputs.
+          CANDIDATE=${CANDIDATE:-false}
+          if [[ "$CANDIDATE" != true && "$EVENT_NAME" == pull_request && -z "$BASE_SHA" ]]; then
+            echo "Missing pull request base SHA" >&2
+            exit 1
+          fi
+          bash scripts/arch-repository.sh select "$RUNNER_TEMP/arch-recipes" "$CANDIDATE" "$BASE_SHA"
+          echo "PACKAGE_ROOT=$RUNNER_TEMP/arch-recipes" >> "$GITHUB_ENV"
+[[%else%]]      - name: Select package tree
         shell: bash
         env:
           CANDIDATE: ${{ inputs.candidate }}
@@ -39,26 +56,8 @@ jobs:
           else
             echo "PACKAGE_ROOT=." >> "$GITHUB_ENV"
           fi
-[[%if eq .Target "arch"%]]      - run: |
-          set -euo pipefail
-          docker run --rm -v "$PWD/$PACKAGE_ROOT/packages:/recipes:ro" archlinux:base-devel bash -euc '
-            pacman -Syu --noconfirm --needed sudo
-            useradd -m builder
-            install -d -m 0750 /etc/sudoers.d
-            echo "builder ALL=(root) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/90-package-builder
-            chmod 0440 /etc/sudoers.d/90-package-builder
-            visudo -cf /etc/sudoers.d/90-package-builder
-            for recipe in /recipes/*/PKGBUILD; do
-              [[ -f "$recipe" ]] || continue
-              work=$(mktemp -d)
-              cp -r "$(dirname "$recipe")/." "$work/"
-              chown -R builder:builder "$work"
-              cd "$work"
-              runuser -u builder -- makepkg --printsrcinfo
-              runuser -u builder -- makepkg --syncdeps --noconfirm
-              pacman -U --noconfirm --needed ./*.pkg.tar.zst
-            done
-          '
+[[%end%]][[%if eq .Target "arch"%]]      - name: Native Arch recipe and package verification
+        run: bash scripts/arch-repository.sh build "$PACKAGE_ROOT" "$RUNNER_TEMP/arch-built"
 [[%else if eq .Target "homebrew"%]]      - uses: Homebrew/actions/setup-homebrew@main
       - env:
           TAP: [[%quote .Tap%]]

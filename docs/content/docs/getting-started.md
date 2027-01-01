@@ -58,6 +58,14 @@ To automate reviewed updates, use `publish-mode: create-pr` from the default bra
 
 When you are ready to adopt it, [configure a producer](../producer/) to generate definitions for your own application, or [hydrate a new receiver repository](../repository/) to get starter retrieval and verification workflows. For compatible binary archives the producer integration is a small configuration plus an Action step; nonstandard archives and native publishing infrastructure can need extra configuration.
 
+### Arch receiver: optional native repository and signing
+
+~~~sh
+pull-packager hydrate repository --target arch --repository owner/arch-packages --sources owner/application --output arch-packages
+~~~
+
+The default receiver can stage a native x86_64 repository without any secrets. For signed staging, uncomment the protected environment and signing variables in the generated workflow, or add `--arch-signing required` during hydration. Follow the [Arch signing setup](../arch-signing/) for copyable commands to generate a passphrase, GPG primary fingerprint and dedicated signing subkey; back up or select an existing identity in Bitwarden; configure the restricted GitHub environment; install secrets with gh; and dispatch verification. Public binary hosting is a separate step.
+
 ### Flatpak receiver with AetherPak
 
 Flatpak is an explicit producer opt-in. Use the receiver workflow printed by:

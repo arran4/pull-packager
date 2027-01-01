@@ -5,11 +5,12 @@ Generate a package receiver repository.
 
 
 Flags:
-    {{formatFlagRow 22 25 "--target string" "(required)" ""}}
-    {{formatFlagRow 22 25 "--repository string" "(required)" ""}}
-    {{formatFlagRow 22 25 "--output string" "(required)" ""}}
-    {{formatFlagRow 22 25 "--version string" "(default: \"latest\")" ""}}
-    {{formatFlagRow 22 25 "--sources string" "" ""}}
-    {{formatFlagRow 22 25 "--publication string" "(default: \"stage\")" ""}}
-    {{formatFlagRow 22 25 "--schedule string" "(default: \"0 19 * * *\")" ""}}
-    {{formatFlagRow 22 25 "-h, --help" "" "Print this help message"}}
+    {{formatFlagRow 23 25 "--target string" "(required)" ""}}
+    {{formatFlagRow 23 25 "--repository string" "(required)" ""}}
+    {{formatFlagRow 23 25 "--output string" "(required)" ""}}
+    {{formatFlagRow 23 25 "--version string" "(default: \"latest\")" ""}}
+    {{formatFlagRow 23 25 "--sources string" "" ""}}
+    {{formatFlagRow 23 25 "--publication string" "(default: \"stage\")" ""}}
+    {{formatFlagRow 23 25 "--schedule string" "(default: \"0 19 * * *\")" ""}}
+    {{formatFlagRow 23 25 "--arch-signing string" "(default: \"disabled\")" ""}}
+    {{formatFlagRow 23 25 "-h, --help" "" "Print this help message"}}

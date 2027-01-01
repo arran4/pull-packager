@@ -21,6 +21,8 @@ type RepositoryTemplate struct {
 	Sources                                            []string
 
 	CatalogueAction string
+	ArchSigning     string
+	HydratorVersion string
 }
 
 var repositoryTemplates = map[string]RepositoryTemplate{
@@ -37,6 +39,15 @@ var repositoryTemplates = map[string]RepositoryTemplate{
 var actionVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$`)
 
 func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
+	if data.ArchSigning == "" {
+		data.ArchSigning = "disabled"
+	}
+	if data.ArchSigning != "disabled" && (data.Target != "arch" || data.ArchSigning != "required") {
+		return nil, fmt.Errorf("arch-signing must be disabled or required (Arch only)")
+	}
+	if data.HydratorVersion == "" {
+		data.HydratorVersion = currentHydratorVersion()
+	}
 	profile, ok := repositoryTemplates[data.Target]
 	if !ok {
 		return nil, fmt.Errorf("unsupported repository target %q", data.Target)
@@ -110,6 +121,17 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		names["gentoo-verify.tmpl"] = names["verify.tmpl"]
 		delete(names, "verify.tmpl")
 	}
+	if data.Target == "arch" {
+		if !regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]*$").MatchString(data.Bucket) {
+			return nil, fmt.Errorf("invalid Arch repository name")
+		}
+		script, err := defaults.ReadFile("defaults/repository/arch-repository.sh")
+		if err != nil {
+			return nil, err
+		}
+		files["scripts/arch-repository.sh"] = script
+		names["arch-repository.tmpl"] = ".github/workflows/arch-repository.yml"
+	}
 	if data.Target == "flatpak" {
 		owner, name, _ := strings.Cut(data.Repository, "/")
 		data.CatalogueURL = "https://" + owner + ".github.io/" + name + "/"
@@ -163,6 +185,9 @@ func repositoryFiles(data RepositoryTemplate) (map[string][]byte, error) {
 		files[".github/workflows/pull.yml"] = []byte(workflow)
 		delete(files, ".github/workflows/verify.yml")
 	}
+	for name, body := range files {
+		files[name] = stampHydratedFile(name, body, data.HydratorVersion)
+	}
 	return files, nil
 }
 
@@ -198,14 +223,15 @@ func writeRepository(output string, files map[string][]byte) error {
 //	sources: --sources
 //	publication: --publication (default: "stage")
 //	schedule: --schedule (default: "0 19 * * *")
-func HydrateRepository(target, repository, output, version, sources, publication, schedule string) error {
+//	archSigning: --arch-signing (default: "disabled")
+func HydrateRepository(target, repository, output, version, sources, publication, schedule, archSigning string) error {
 	var sourceList []string
 	for _, source := range strings.Split(sources, ",") {
 		if source = strings.TrimSpace(source); source != "" {
 			sourceList = append(sourceList, source)
 		}
 	}
-	files, err := repositoryFiles(RepositoryTemplate{Target: target, Repository: repository, Version: version, Publication: publication, Schedule: schedule, Sources: sourceList})
+	files, err := repositoryFiles(RepositoryTemplate{Target: target, Repository: repository, Version: version, Publication: publication, Schedule: schedule, Sources: sourceList, ArchSigning: archSigning})
 	if err != nil {
 		return err
 	}

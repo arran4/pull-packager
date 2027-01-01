@@ -1,0 +1,81 @@
+name: Stage Arch binary repository
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arch-repository-stage
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and lint reviewed x86_64 recipes
+        run: bash scripts/arch-repository.sh build packages "$RUNNER_TEMP/arch-built"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-built
+          path: ${{ runner.temp }}/arch-built/*.pkg.tar.zst
+          if-no-files-found: error
+  index:
+    needs: build
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    # Enable signing by uncommenting this and the four ARCH_SIGNING_* lines below.
+    [[%if ne .ArchSigning "required"%]]# [[%end%]]environment: arch-signing
+    outputs:
+      fingerprint: ${{ steps.index.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: arch-built
+          path: ${{ runner.temp }}/arch-built
+      - id: index
+        name: Generate indexes and optionally sign
+        env:
+          [[%if ne .ArchSigning "required"%]]# [[%end%]]ARCH_SIGNING_MODE: required
+          [[%if ne .ArchSigning "required"%]]# [[%end%]]ARCH_SIGNING_KEY: ${{ secrets.ARCH_SIGNING_KEY }}
+          [[%if ne .ArchSigning "required"%]]# [[%end%]]ARCH_SIGNING_PASSPHRASE: ${{ secrets.ARCH_SIGNING_PASSPHRASE }}
+          [[%if ne .ArchSigning "required"%]]# [[%end%]]ARCH_SIGNING_FINGERPRINT: ${{ vars.ARCH_SIGNING_FINGERPRINT }}
+          REPO_NAME: [[%quote .Bucket%]]
+        run: |
+          set -euo pipefail
+          bash scripts/arch-repository.sh index "$RUNNER_TEMP/arch-built" "$RUNNER_TEMP/arch-index" "$REPO_NAME"
+          fingerprint=unsigned
+          if [[ -f "$RUNNER_TEMP/arch-index/signing-key.fingerprint" ]]; then
+            fingerprint=$(cat "$RUNNER_TEMP/arch-index/signing-key.fingerprint")
+          fi
+          printf 'fingerprint=%s\n' "$fingerprint" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-index-candidate
+          path: ${{ runner.temp }}/arch-index/
+          if-no-files-found: error
+  verify:
+    needs: index
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: arch-index-candidate
+          path: ${{ runner.temp }}/arch-index
+      - name: Verify native repository installation
+        env:
+          REPO_NAME: [[%quote .Bucket%]]
+          EXPECTED_FINGERPRINT: ${{ needs.index.outputs.fingerprint }}
+        run: bash scripts/arch-repository.sh verify "$RUNNER_TEMP/arch-index" "$REPO_NAME" "$EXPECTED_FINGERPRINT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-repository-x86_64
+          path: ${{ runner.temp }}/arch-index/
+          if-no-files-found: error
