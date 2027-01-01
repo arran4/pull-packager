@@ -183,3 +183,34 @@ The original built-in packaging templates and repository scaffolds under `defaul
 ## Arch binary licence files
 
 Default Arch binary recipes fetch the original licence text at the release tag, index its bytes with SHA-256 and install it in `/usr/share/licenses/$pkgname/`. Standard root filenames such as `LICENSE` and `COPYING` are detected automatically. Set `license-files` in the Arch target configuration to an explicit list of root filenames if multiple files or unusual names are needed. Missing or invalid files stop generation; a full custom recipe may manage its own sources instead. The binary template disables makepkg strip/debug processing to preserve the upstream binary and any supplied debug information. Source recipes have a different build policy.
+
+### Opt-in maintainer discovery
+
+If the package already declares a maintainer in a checked-in nFPM block or
+Debian source control file, use a producer policy instead of repeating the
+contact. Select literal matching packaging declarations only:
+
+```txtar
+-- config.json --
+{"name":"tool","gentoo-metadata":{"maintainer-discovery":{"sources":["nfpm","debian-control"],"type":"person"}},"targets":{"ebuild-binary":{"category":"app-misc"}}}
+```
+
+The source package defaults to the selected target name (or producer name if
+not overridden); specify `"package":"upstream-tool"` when the native package
+name differs. The explicit type is `person` or `project`, not inferred.
+nFPM uses the literal matching package name (a sole unnamed nFPM may use its
+literal project name); Debian uses the exact `Source:` paragraph in
+`debian/control`. Both must declare a literal `Name <email>`. No templating,
+packager-specific nFPM overrides, binary/source name guessing, Git authors or
+API contact guessing. Suppliers read declarations at the release source ref;
+local injected source fixtures are used only by suppliers without source-file
+access.
+
+Explicit target/common maintainers, including an empty list, always win.
+Discovery is opt-in; a target may override the policy or disable it with
+`"maintainer-discovery":{"sources":[],"type":"person"}`. When selected sources
+agree, one validated contact is emitted into the existing checksummed metadata
+companion. Missing, conflicting, templated or automated/noreply declarations
+fail with a source-specific diagnostic rather than inventing a contact. The
+generation log identifies the selected source and ref. Receiver scopes and
+existing human-maintained XML are unaffected.

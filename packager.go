@@ -531,6 +531,10 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		metadata := targetMetadata(c, cfg)
 		if target == "ebuild" {
+			maintainers, err := discoverGentooMaintainers(ctx, supplier, fsys, repo, sourceRef, c, cfg, hints)
+			if err != nil {
+				return err
+			}
 			f, data, err := gentooRecipe(ctx, supplier, repo, targetRel, metadata, cfg, files, hashes)
 			if err != nil {
 				return err
@@ -546,7 +550,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			}
 			used[f.Asset] = true
 			index.Files = append(index.Files, f)
-			if maintainers := effectiveGentooMaintainers(c, cfg); maintainers != nil {
+			if maintainers != nil {
 				mf, body, err := gentooProducerMetadata(f, repo, *maintainers)
 				if err != nil {
 					return err
@@ -1059,7 +1063,7 @@ func readConfig(files map[string][]byte) (Config, error) {
 		if err != nil {
 			return c, err
 		}
-		if cfg.GentooMetadata != nil && cfg.GentooMetadata.Maintainers != nil && target != "ebuild" {
+		if cfg.GentooMetadata != nil && (cfg.GentooMetadata.Maintainers != nil || cfg.GentooMetadata.MaintainerDiscovery != nil) && target != "ebuild" {
 			return c, fmt.Errorf("%s: gentoo-metadata maintainers requires an ebuild target", key)
 		}
 		if err := cfg.GentooMetadata.validateProducer(); err != nil {

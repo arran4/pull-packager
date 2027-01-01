@@ -15,8 +15,9 @@ import (
 // A nil list means unspecified; a nonnil empty maintainer list means
 // explicitly unmaintained.
 type GentooMetadataConfig struct {
-	Maintainers *[]GentooMaintainer      `json:"maintainers,omitempty"`
-	Fallbacks   []GentooMetadataFallback `json:"fallbacks,omitempty"`
+	Maintainers         *[]GentooMaintainer        `json:"maintainers,omitempty"`
+	MaintainerDiscovery *GentooMaintainerDiscovery `json:"maintainer-discovery,omitempty"`
+	Fallbacks           []GentooMetadataFallback   `json:"fallbacks,omitempty"`
 }
 
 // GentooMetadataFallback applies only to a trusted producer repository,
@@ -179,14 +180,19 @@ func (c *GentooMetadataConfig) validateProducer() error {
 		return fmt.Errorf("gentoo-metadata fallbacks are receiver-only")
 	}
 	if c.Maintainers != nil {
-		return validateGentooMaintainers(*c.Maintainers)
+		if err := validateGentooMaintainers(*c.Maintainers); err != nil {
+			return err
+		}
 	}
-	return nil
+	return c.MaintainerDiscovery.validate()
 }
 
 func (c *GentooMetadataConfig) validateReceiver() error {
 	if c == nil {
 		return nil
+	}
+	if c.MaintainerDiscovery != nil {
+		return fmt.Errorf("maintainer-discovery is producer-only")
 	}
 	// Legacy standalone or inline empty contacts are harmless, but a
 	// receiver must never claim maintainership globally.
