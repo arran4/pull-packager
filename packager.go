@@ -415,9 +415,15 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	if err != nil {
 		return err
 	}
-	hints, err := readGoReleaserHints(ctx, supplier, fsys, repo, sourceRef)
-	if err != nil {
-		return err
+	var hints goReleaserHints
+	// Where an explicitly named, source-only release uses independently
+	// selected GoReleaser maintainer files, general binary/archive hints
+	// are unnecessary. Never use that selection for other release assets.
+	if !usesOnlySourceMaintainerHints(c, targets) {
+		hints, err = readGoReleaserHints(ctx, supplier, fsys, repo, sourceRef)
+		if err != nil {
+			return err
+		}
 	}
 	if c.Name == "" {
 		c.Name = hints.Project
@@ -535,7 +541,11 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			if err != nil {
 				return err
 			}
-			f, data, err := gentooRecipe(ctx, supplier, repo, targetRel, metadata, cfg, files, hashes)
+			verifiedSource := ""
+			if requestedRef != "" {
+				verifiedSource = sourceRef
+			}
+			f, data, err := gentooRecipe(ctx, supplier, repo, targetRel, metadata, cfg, files, hashes, verifiedSource)
 			if err != nil {
 				return err
 			}

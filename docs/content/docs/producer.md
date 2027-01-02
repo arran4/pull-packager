@@ -126,12 +126,12 @@ A producer can choose an ordered list of maintainer sources, using
 | Source | Meaning |
 | --- | --- |
 | `manual` | The effective explicit TXTAR `maintainers` list, including an intentional empty list. |
-| `nfpm` | The literal maintainer of the exact matching GoReleaser nFPM package. |
+| `goreleaser` | The literal maintainer of the exact matching GoReleaser nFPM package, from independently selected source files. |
 | `debian-control` | The literal maintainer of the exact matching `Source:` paragraph in `debian/control`. |
 
 **Default: manual first.** When `manual` is not mentioned in the list, it is
 implicitly prepended. With the following dedicated TXTAR member, the manually
-specified contact wins if available, then nFPM, then Debian:
+specified contact wins if available, then GoReleaser, then Debian:
 
 ~~~text
 -- gentoo-metadata.json --
@@ -145,7 +145,7 @@ specified contact wins if available, then nFPM, then Debian:
   ],
   "maintainer-discovery": {
     "sources": [
-      "nfpm",
+      "goreleaser",
       "debian-control"
     ],
     "type": "person"
@@ -170,11 +170,18 @@ The same object may be used inline in `config.json`.
     ],
     "maintainer-discovery": {
       "sources": [
-        "nfpm",
+        "goreleaser",
         "debian-control",
         "manual"
       ],
-      "type": "person"
+      "type": "person",
+      "goreleaser": {
+        "files": [
+          ".goreleaser.yaml",
+          "packaging/release.yml"
+        ],
+        "package": "tool"
+      }
     }
   },
   "targets": {
@@ -197,7 +204,7 @@ configuration precedence.
   "gentoo-metadata": {
     "maintainer-discovery": {
       "sources": [
-        "nfpm",
+        "goreleaser",
         "manual"
       ],
       "type": "project"
@@ -217,7 +224,7 @@ configuration precedence.
         "maintainer-discovery": {
           "sources": [
             "manual",
-            "nfpm"
+            "goreleaser"
           ],
           "type": "project"
         }
@@ -240,10 +247,27 @@ is absent is an error: specify a contact or disable discovery. Unknown or
 repeated source names are errors. A manual-only order does not require a
 discovery `type`, since every manually declared contact already has its own.
 
-For nFPM and Debian, give discovery an explicit `type` of `person` or `project`;
+The ordered list consists only of source names. The explicit manual contact
+values belong in the separate `maintainers` list. GoReleaser-specific
+configuration is likewise a separate `goreleaser` object: omit `files` to
+discover one of the four standard root filenames (`.goreleaser.yaml`,
+`.goreleaser.yml`, `goreleaser.yaml`, `goreleaser.yml`), or provide a
+nonempty list of exact relative YAML paths. Only ordinary repository files
+at the release commit are read; no URL, symlink, absolute or traversal path.
+Multiple explicitly selected files may contain the same literal contact;
+conflicting contacts or malformed selected documents fail. Genuinely missing
+files are absent. More than one standard file requires explicit selection.
+These options never change unrelated binary/asset archive inference: releases
+requiring the ordinary GoReleaser binary hints still need an unambiguous
+standard configuration. The historical `nfpm` source spelling is supported
+for compatibility with the former single-file hint selection; its explicit
+`goreleaser` settings use the same independent reader.
+
+For GoReleaser and Debian, give discovery an explicit `type` of `person` or `project`;
 it is not inferred. The source package defaults to the selected target name
 (or common producer name); set `package` in the policy if the native source
-name differs. nFPM uses an exact literal matching package name (a sole
+name differs, or put the GoReleaser-specific package selector under
+`goreleaser.package` without changing Debian selection. nFPM uses an exact literal matching package name (a sole
 unnamed nFPM may use its literal project name); Debian must match an exact
 `Source:` paragraph, not an unrelated binary `Package:` paragraph.
 A discovered contact must be a literal `Name <email>`. Malformed, ambiguous,

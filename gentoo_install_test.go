@@ -16,7 +16,7 @@ func TestGentooAdditionalInstallItems(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 			return nil, err
 		}
-		_, data, err := gentooRecipe(context.Background(), supplier, "owner/app", supplier.rel, Config{Name: "app", License: "MIT"}, cfg, nil, map[string]string{})
+		_, data, err := gentooRecipe(context.Background(), supplier, "owner/app", supplier.rel, Config{Name: "app", License: "MIT"}, cfg, nil, map[string]string{}, "")
 		return data, err
 	}
 	got, err := recipe(`{"type":"binary","category":"app-misc","archive-wrapper":"wrapped","dodir":["/var/lib/app"],"dosym":[{"src":"/usr/bin/app","dst":"/usr/bin/app-alias"}],"doins":[{"src":"README.md","dst":"/etc/app/readme","use":["extras"]}],"systemd":[{"src":"app.1","dst":"/usr/lib/systemd/system/app.service"}],"doexe":[{"src":"unselected","dst":"/usr/libexec/app-helper"}],"doconfd":[{"src":"README.md","dst":"/etc/conf.d/app"}],"doenvd":[{"src":"README.md","dst":"/etc/env.d/50app"}],"doheader":[{"src":"README.md","dst":"/usr/include/app.h"}],"doinitd":[{"src":"README.md","dst":"/etc/init.d/app"}]}`)

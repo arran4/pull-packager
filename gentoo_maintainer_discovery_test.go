@@ -325,3 +325,125 @@ func TestMaintainerOrderMalformedDoesNotPublishIndex(t *testing.T) {
 		t.Fatalf("producer index exists on failed resolution: %v", err)
 	}
 }
+
+func TestGoReleaserIndependentMaintainerFiles(t *testing.T) {
+	const first = "project_name: tool\nnfpms:\n- package_name: selected\n  maintainer: Alice <alice@example.invalid>\n"
+	const other = "project_name: tool\nnfpms:\n- package_name: selected\n  maintainer: Bob <bob@example.invalid>\n"
+	const empty = "project_name: tool\n"
+	const manual = "manual@example.invalid"
+	fixture, err := load(os.DirFS("."), "testdata/gentoo-producer-metadata.txtar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, sources, files, first, second, want, wantErr string
+	}{
+		{"explicit same contacts", `["goreleaser","manual"]`, `["packaging/release.yaml","packaging/other.yml"]`, first, first, "alice@example.invalid", ""},
+		{"different contacts fail", `["goreleaser","manual"]`, `["packaging/release.yaml","packaging/other.yml"]`, first, other, "", "conflicting"},
+		{"selected file missing", `["goreleaser","manual"]`, `["packaging/absent.yaml"]`, first, other, manual, ""},
+		{"first valid stops lower source", `["manual","goreleaser"]`, `["packaging/release.yaml"]`, "not: [valid", other, manual, ""},
+		{"malformed selected cannot fall through", `["goreleaser","manual"]`, `["packaging/release.yaml"]`, "not: [valid", other, "", "parse GoReleaser"},
+		{"matching package absent", `["goreleaser","manual"]`, `["packaging/release.yaml"]`, empty, other, manual, ""},
+		{"implicit manual first", `["goreleaser"]`, `["packaging/release.yaml"]`, first, other, manual, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := "-- config.json --\n" + `{
+  "name": "tool",
+  "license": "MIT",
+  "gentoo-metadata": {
+    "maintainers": [
+      {"type":"person","name":"Manual","email":"manual@example.invalid"}
+    ],
+    "maintainer-discovery": {
+      "sources": ` + tc.sources + `,
+      "type": "person",
+      "goreleaser": {
+        "files": ` + tc.files + `,
+        "package": "selected"
+      }
+    }
+  },
+  "targets": {"ebuild-source":{"category":"app-misc"}}
+}
+` + "-- ebuild-source/ebuild.tmpl --\n" + string(fixture["producer/ebuild-source/ebuild.tmpl"])
+			fsys := fstest.MapFS{
+				"config":                 {Data: []byte(config)},
+				"packaging/release.yaml": {Data: []byte(tc.first)},
+				"packaging/other.yml":    {Data: []byte(tc.second)},
+				// Two ordinary defaults must not intercept this explicit source-only selection.
+				".goreleaser.yaml": {Data: []byte(first)},
+				".goreleaser.yml":  {Data: []byte(other)},
+			}
+			out := filepath.Join(t.TempDir(), "out")
+			err := release(context.Background(), fixtureGentooSupplier(t, ReleaseInfo{Tag: "v1.2.3"}, "tool", ""), fsys, "owner/tool", "config", "v1.2.3", out, false, "")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("got %v want %s", err, tc.wantErr)
+				}
+				if _, err := os.Stat(filepath.Join(out, indexName)); !os.IsNotExist(err) {
+					t.Fatal("failed source generated a completed index")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(out, indexName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var idx Index
+			if err = json.Unmarshal(data, &idx); err != nil {
+				t.Fatal(err)
+			}
+			files, err := gentooMetadataFiles(idx)
+			if err != nil || len(files) != 1 {
+				t.Fatalf("metadata files %v %v", files, err)
+			}
+			for _, f := range files {
+				data, err := os.ReadFile(filepath.Join(out, f.Asset))
+				if err != nil || digest(data) != f.SHA256 || !strings.Contains(string(data), tc.want) {
+					t.Fatalf("wrong indexed sidecar: %s %v", data, err)
+				}
+			}
+		})
+	}
+	for _, bad := range []string{"../release.yml", "https://example.invalid/release.yml", "packaging/../release.yml", "/release.yml", "packaging\\release.yml", "packaging/%2e%2e/release.yml", "release.txt"} {
+		d := GentooMaintainerDiscovery{Sources: []string{"goreleaser"}, Type: "person", GoReleaser: &GentooGoReleaserDiscovery{Files: []string{bad}}}
+		if d.validate() == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	for _, tc := range []GentooMaintainerDiscovery{
+		{Sources: []string{"goreleaser", "nfpm"}, Type: "person"},
+		{Sources: []string{"goreleaser"}, Type: "person", GoReleaser: &GentooGoReleaserDiscovery{Files: []string{}}},
+		{Sources: []string{"goreleaser"}, Type: "person", GoReleaser: &GentooGoReleaserDiscovery{Files: []string{"a.yml", "a.yml"}}},
+		{Sources: []string{"manual"}, GoReleaser: &GentooGoReleaserDiscovery{}},
+	} {
+		if tc.validate() == nil {
+			t.Fatalf("accepted %+v", tc)
+		}
+	}
+}
+
+func TestGoReleaserDefaultMaintainerFile(t *testing.T) {
+	fsys := fstest.MapFS{".goreleaser.yml": {Data: []byte("project_name: app\nnfpms:\n- maintainer: Alice <alice@example.invalid>\n")}}
+	rows, err := discoverGoReleaserContacts(context.Background(), testSupplier{}, fsys, "owner/app", "v1.2.3", "app", nil)
+	if err != nil || len(rows) != 1 || !strings.Contains(rows[0].raw, "alice@example.invalid") {
+		t.Fatal(rows, err)
+	}
+	fsys[".goreleaser.yaml"] = fsys[".goreleaser.yml"]
+	if _, err = discoverGoReleaserContacts(context.Background(), testSupplier{}, fsys, "owner/app", "v1.2.3", "app", nil); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err = os.WriteFile(filepath.Join(root, "actual.yml"), []byte("project_name: app"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink("actual.yml", filepath.Join(root, ".goreleaser.yml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = discoverGoReleaserContacts(context.Background(), testSupplier{}, os.DirFS(root), "owner/app", "v1.2.3", "app", nil); err == nil || !strings.Contains(err.Error(), "regular") {
+		t.Fatal(err)
+	}
+}

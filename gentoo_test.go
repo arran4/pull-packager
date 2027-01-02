@@ -170,7 +170,7 @@ func TestGentooBinaryArchitecturesAndConfiguration(t *testing.T) {
 	metadata := Config{Name: "app", License: "MIT"}
 	recipe := func(cfg Target, rel ReleaseInfo) ([]byte, error) {
 		supplier := fixtureGentooSupplier(t, rel, "app", "")
-		_, data, err := gentooRecipe(context.Background(), supplier, "owner/app", supplier.rel, metadata, cfg, nil, map[string]string{})
+		_, data, err := gentooRecipe(context.Background(), supplier, "owner/app", supplier.rel, metadata, cfg, nil, map[string]string{}, "")
 		return data, err
 	}
 	data, err := recipe(target, rel)
@@ -296,7 +296,7 @@ func TestSharedGentooArchiveSelection(t *testing.T) {
 	cfg := Target{Type: "binary", Category: "app-misc", ArchiveWrapper: "wrapped"}
 	metadata := Config{Name: "app", License: "MIT"}
 	recipe := func(cfg Target, rel ReleaseInfo) ([]byte, error) {
-		_, data, err := gentooRecipe(context.Background(), s, "owner/app", rel, metadata, cfg, nil, map[string]string{})
+		_, data, err := gentooRecipe(context.Background(), s, "owner/app", rel, metadata, cfg, nil, map[string]string{}, "")
 		return data, err
 	}
 	got, err := recipe(cfg, s.rel)

@@ -29,6 +29,9 @@ go build -o "$test_dir/bin/pull-packager" "$repo/cmd/pull-packager"
 export PATH="$test_dir/bin:$PATH" PULL_PACKAGER_BIN="$test_dir/bin/pull-packager"
 export GENTOO_TEST_PR_CALL="$test_dir/pr"
 export GITHUB_REF=refs/heads/main TARGET=ebuild OUTPUT="$test_dir/candidate"
+export GITHUB_REPOSITORY=example/overlay
+export GITHUB_WORKFLOW_REF=example/overlay/.github/workflows/pull.yml@refs/heads/main
+export GITHUB_WORKFLOW_SHA=1111111111111111111111111111111111111111
 export PUBLICATION_MODE=create-pr PULL_PACKAGER_MODE=publish VERIFICATION_RESULT=success
 cd "$test_dir/overlay"
 pkg=app-misc/example-bin
@@ -110,7 +113,7 @@ test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/exa
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/files/local.patch")" = 'local patch'
 test "$(git --git-dir="$test_dir/remote.git" show "pull-packager/ebuild:$pkg/metadata.xml")" = '<pkgmetadata><!-- approved --></pkgmetadata>'
 test -s "$GENTOO_TEST_PR_CALL"
-diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
+{ cat <<'SUMMARY'
 # Package updates
 
 | Package | Versions | Manifest | Metadata | Notes |
@@ -118,6 +121,10 @@ diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
 | app-misc/example-bin | 1.0, +1.1 | Modified | Modified; metadata.xml updated (no tracked semantic changes) | — |
 | app-misc/new-tool | +1.0 | Added; Manifest DIST record evidence invalid | Added | — |
 SUMMARY
+  printf '\n## Receiver lineage\n\n```text\nVerified overlay base: %s\nReceiver repository: https://github.com/example/overlay\nReceiver workflow: example/overlay/.github/workflows/pull.yml@%s\n```\n' "$VERIFIED_BASE" "$GITHUB_WORKFLOW_SHA"
+} | diff -u - "$GENTOO_TEST_PR_CALL.body"
+git --git-dir="$test_dir/remote.git" log -1 --format=%B pull-packager/ebuild | grep -Fx "Receiver workflow: example/overlay/.github/workflows/pull.yml@$GITHUB_WORKFLOW_SHA"
+git --git-dir="$test_dir/remote.git" log -1 --format=%B pull-packager/ebuild | grep -Fx "Verified overlay base: $VERIFIED_BASE"
 
 
 # An existing recipe whose cache alone is repaired should still resolve to
@@ -127,11 +134,13 @@ export OUTPUT="$test_dir/cache-only" PR_BRANCH=pull-packager/cache-repair
 mkdir -p "$OUTPUT/$pkg" "$OUTPUT/metadata/md5-cache/app-misc"
 cp -R "$pkg/." "$OUTPUT/$pkg/"
 cache_fixture "$OUTPUT/$pkg/example-bin-1.0.ebuild" example-bin-1.0
-bash "$repo/publish.sh"
-diff -u - "$GENTOO_TEST_PR_CALL.body" <<'SUMMARY'
+GITHUB_WORKFLOW_REF=$'bad\nTOKEN=secret' bash "$repo/publish.sh"
+{ cat <<'SUMMARY'
 # Package updates
 
 | Package | Versions | Manifest | Metadata | Notes |
 | --- | --- | --- | --- | --- |
 | app-misc/example-bin | 1.0 | — | — | md5-cache 1.0 added |
 SUMMARY
+  printf '\n## Receiver lineage\n\n```text\nVerified overlay base: %s\nReceiver repository: https://github.com/example/overlay\n```\n' "$VERIFIED_BASE"
+} | diff -u - "$GENTOO_TEST_PR_CALL.body"

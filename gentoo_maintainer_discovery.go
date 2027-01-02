@@ -2,12 +2,16 @@
 package pullpackager
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/mail"
 	"os"
+	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,11 +21,43 @@ import (
 // GentooMaintainerDiscovery is an explicit producer-only selection of existing
 // packaging contacts, not an inference from repository ownership.
 type GentooMaintainerDiscovery struct {
-	Sources []string `json:"sources"`
-	Package string   `json:"package,omitempty"`
-	Type    string   `json:"type"`
+	Sources    []string                   `json:"sources"`
+	Package    string                     `json:"package,omitempty"`
+	Type       string                     `json:"type"`
+	GoReleaser *GentooGoReleaserDiscovery `json:"goreleaser,omitempty"`
 }
 
+// GentooGoReleaserDiscovery selects literal repository files for maintainer
+// discovery only, independently of the source order and artifact selection.
+type GentooGoReleaserDiscovery struct {
+	Files   []string `json:"files,omitempty"`
+	Package string   `json:"package,omitempty"`
+}
+
+func (g *GentooGoReleaserDiscovery) UnmarshalJSON(b []byte) error {
+	type settings GentooGoReleaserDiscovery
+	return decodeGentooMetadataObject(b, (*settings)(g))
+}
+
+var sourcePathSegment = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.-]*$`)
+
+func validDiscoveryPath(name string) bool {
+	if !fs.ValidPath(name) || name == "." || len(name) > 512 {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if !sourcePathSegment.MatchString(part) {
+			return false
+		}
+	}
+	return path.Ext(name) == ".yaml" || path.Ext(name) == ".yml"
+}
+func canonicalMaintainerSource(source string) string {
+	if source == "nfpm" {
+		return "goreleaser"
+	}
+	return source
+}
 func (d *GentooMaintainerDiscovery) UnmarshalJSON(b []byte) error {
 	type policy GentooMaintainerDiscovery
 	return decodeGentooMetadataObject(b, (*policy)(d))
@@ -37,11 +73,27 @@ func (d *GentooMaintainerDiscovery) validate() error {
 	if d.Type != "" && d.Type != "person" && d.Type != "project" {
 		return fmt.Errorf("maintainer-discovery type must be person or project")
 	}
+	if g := d.GoReleaser; g != nil {
+		if g.Package != "" && !namePattern.MatchString(g.Package) {
+			return fmt.Errorf("invalid goreleaser package selector")
+		}
+		if g.Files != nil && len(g.Files) == 0 {
+			return fmt.Errorf("goreleaser files must be a nonempty list when specified")
+		}
+		names := map[string]bool{}
+		for _, file := range g.Files {
+			if !validDiscoveryPath(file) || names[file] {
+				return fmt.Errorf("invalid or repeated goreleaser file %q", file)
+			}
+			names[file] = true
+		}
+	}
 	seen := map[string]bool{}
-	for _, source := range d.Sources {
+	for _, declared := range d.Sources {
+		source := canonicalMaintainerSource(declared)
 		switch source {
 		case "manual":
-		case "nfpm", "debian-control":
+		case "goreleaser", "debian-control":
 			if d.Type != "person" && d.Type != "project" {
 				return fmt.Errorf("maintainer-discovery source %q requires explicit person or project type", source)
 			}
@@ -53,7 +105,27 @@ func (d *GentooMaintainerDiscovery) validate() error {
 		}
 		seen[source] = true
 	}
+	if d.GoReleaser != nil && !seen["goreleaser"] {
+		return fmt.Errorf("goreleaser settings require a goreleaser source")
+	}
 	return nil
+}
+
+func usesOnlySourceMaintainerHints(c Config, targets string) bool {
+	if c.Name == "" || c.autoTargets || strings.TrimSpace(targets) != "" || len(c.Targets) == 0 {
+		return false
+	}
+	for k, t := range c.Targets {
+		target, kind, err := targetVariant(k, t.Type)
+		if err != nil || target != "ebuild" || kind != "source" {
+			return false
+		}
+		d := discoveryPolicy(c, t)
+		if d == nil || (!slices.Contains(d.Sources, "goreleaser") && !(d.GoReleaser != nil && slices.Contains(d.Sources, "nfpm"))) {
+			return false
+		}
+	}
+	return true
 }
 
 func discoveryPolicy(c Config, t Target) *GentooMaintainerDiscovery {
@@ -111,6 +183,101 @@ func discoverNFPM(h goReleaserHints, name string) ([]discoveryContact, error) {
 		out = append(out, discoveryContact{p.Maintainer.Value, "GoReleaser nFPM " + name})
 	}
 	return out, nil
+}
+
+// A supplier which can prove that a source path resolves to an ordinary file,
+// without following repository symlinks.
+type regularDiscoveryFileSupplier interface {
+	ReadRegularSourceFile(context.Context, string, string, string) ([]byte, error)
+}
+
+func readRegularDiscoveryFile(fsys fs.FS, name string) ([]byte, error) {
+	dir := "."
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		entries, err := fs.ReadDir(fsys, dir)
+		if err != nil {
+			return nil, err
+		}
+		found := false
+		for _, entry := range entries {
+			if entry.Name() != part {
+				continue
+			}
+			found = true
+			if i < len(parts)-1 && !entry.IsDir() || i == len(parts)-1 && !entry.Type().IsRegular() {
+				return nil, fmt.Errorf("not a regular source file: %s", name)
+			}
+			break
+		}
+		if !found {
+			return nil, fs.ErrNotExist
+		}
+		dir = path.Join(dir, part)
+	}
+	return fs.ReadFile(fsys, name)
+}
+
+func discoverGoReleaserContacts(ctx context.Context, supplier Supplier, fsys fs.FS, repo, ref, name string, settings *GentooGoReleaserDiscovery) ([]discoveryContact, error) {
+	files := goReleaserFiles
+	explicit := settings != nil && settings.Files != nil
+	if explicit {
+		files = settings.Files
+	}
+	if settings != nil && settings.Package != "" {
+		name = settings.Package
+	}
+	if resolver, ok := supplier.(ReleaseSourceRefSupplier); ok && !fullCommitSHA.MatchString(ref) {
+		commit, err := resolver.ReleaseTagCommit(ctx, repo, ref)
+		if err != nil || !fullCommitSHA.MatchString(commit) {
+			return nil, fmt.Errorf("resolve GoReleaser source tag %s: %v", ref, err)
+		}
+		ref = commit
+	}
+	var rows []discoveryContact
+	found := ""
+	for _, file := range files {
+		var data []byte
+		var err error
+		if reader, ok := supplier.(regularDiscoveryFileSupplier); ok {
+			data, err = reader.ReadRegularSourceFile(ctx, repo, ref, file)
+		} else if reader, ok := supplier.(FileSupplier); ok {
+			data, err = reader.ReadFile(ctx, repo, ref, file)
+		} else {
+			data, err = readRegularDiscoveryFile(fsys, file)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read GoReleaser %s: %w", file, err)
+		}
+		if !explicit && found != "" {
+			return nil, fmt.Errorf("ambiguous default GoReleaser files %s and %s; specify goreleaser.files", found, file)
+		}
+		found = file
+		var hints goReleaserHints
+		dec := yaml.NewDecoder(bytes.NewReader(data))
+		if err := dec.Decode(&hints); err != nil {
+			return nil, fmt.Errorf("parse GoReleaser %s: %w", file, err)
+		}
+		var extra any
+		if err := dec.Decode(&extra); err != io.EOF {
+			return nil, fmt.Errorf("GoReleaser %s must contain one YAML document", file)
+		}
+		if hints.Project != "" && !namePattern.MatchString(hints.Project) {
+			return nil, fmt.Errorf("GoReleaser %s has dynamic project_name", file)
+		}
+		contacts, err := discoverNFPM(hints, name)
+		if err != nil {
+			return nil, fmt.Errorf("GoReleaser %s: %w", file, err)
+		}
+		for _, contact := range contacts {
+			contact.source = file + " " + contact.source
+			rows = append(rows, contact)
+		}
+	}
+	return rows, nil
 }
 
 func discoverDebian(data []byte, name string) ([]discoveryContact, error) {
@@ -230,7 +397,15 @@ func discoverGentooMaintainers(ctx context.Context, supplier Supplier, fsys fs.F
 			}
 			continue
 		case "nfpm":
-			rows, err = discoverNFPM(h, name)
+			// Compatibility with the original single-file hint selection. Explicit
+			// settings use the same safe reader as the canonical source.
+			if d.GoReleaser == nil {
+				rows, err = discoverNFPM(h, name)
+			} else {
+				rows, err = discoverGoReleaserContacts(ctx, supplier, fsys, repo, ref, name, d.GoReleaser)
+			}
+		case "goreleaser":
+			rows, err = discoverGoReleaserContacts(ctx, supplier, fsys, repo, ref, name, d.GoReleaser)
 		case "debian-control":
 			var data []byte
 			if reader, ok := supplier.(FileSupplier); ok {
