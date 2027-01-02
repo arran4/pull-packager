@@ -134,6 +134,44 @@ func TestGentooMetadataConfigFormsTXTAR(t *testing.T) {
 	if !strings.Contains(string(receiverInline[pkg+"/Manifest"]), "MISC metadata.xml ") {
 		t.Fatal("missing metadata in thick Manifest")
 	}
+
+	pluralFiles := map[string][]byte{
+		"config.json":          fixture["receiver/config-inline-packages.json"],
+		"gentoo-metadata.json": fixture["receiver/gentoo-metadata-packages-split.json"],
+	}
+	if got := stage(pluralFiles); !reflect.DeepEqual(receiverInline, got) {
+		t.Fatal("plural scope changed native receiver ebuild, Manifest or XML")
+	}
+	policy, err := parseGentooMetadataPolicy(pluralFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	const second = "app-misc/app-bin"
+	if changed, err := stageGentooMetadata(fstest.MapFS{}, root, second, repo, policy, nil); err != nil || !changed {
+		t.Fatalf("second scoped package: changed=%v, err=%v", changed, err)
+	}
+	if got := mustReadReceiverFile(t, root.FS(), second+"/metadata.xml"); got != string(fixture["expected/fallback.xml"]) {
+		t.Fatalf("second package received wrong metadata: %s", got)
+	}
+	// Neither a list fallback nor a producer companion replaces existing XML.
+	existing := fstest.MapFS{pkg + "/metadata.xml": {Data: []byte("operator owned XML")}}
+	if changed, err := stageGentooMetadata(existing, root, pkg, repo, policy, fixture["expected/metadata.xml"]); err != nil || changed {
+		t.Fatalf("existing XML not preserved: changed=%v, err=%v", changed, err)
+	}
+	if _, err := root.Stat(pkg + "/metadata.xml"); !os.IsNotExist(err) {
+		t.Fatalf("unexpected staged replacement: %v", err)
+	}
+	if changed, err := stageGentooMetadata(fstest.MapFS{}, root, pkg, repo, policy, fixture["expected/metadata.xml"]); err != nil || !changed {
+		t.Fatalf("producer first-registration metadata: changed=%v, err=%v", changed, err)
+	}
+	if got := mustReadReceiverFile(t, root.FS(), pkg+"/metadata.xml"); got != string(fixture["expected/metadata.xml"]) {
+		t.Fatalf("producer metadata was overridden: %s", got)
+	}
 }
 
 func TestGentooMetadataConfigConflictsAndRoles(t *testing.T) {
@@ -230,6 +268,127 @@ func TestGentooMetadataTargetOverrideForms(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Fatalf("effective maintainers = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGentooMetadataPackageScopes(t *testing.T) {
+	const defaults = `{"repository":"owner/tool","maintainers":[{"type":"person","email":"default@example.invalid"}]}`
+	const both = `{"repository":"OWNER/Tool","packages":["app-misc/tool-bin","app-misc/tool"],"maintainers":[{"type":"person","email":"specific@example.invalid"}]}`
+	const empty = `{"repository":"owner/tool","packages":["app-misc/other"],"maintainers":[]}`
+	const splitA = `{"repository":"owner/tool","package":"app-misc/tool","maintainers":[{"type":"person","email":"specific@example.invalid"}]}`
+	const splitB = `{"repository":"owner/tool","package":"app-misc/tool-bin","maintainers":[{"type":"person","email":"specific@example.invalid"}]}`
+	policyJSON := func(entries ...string) string { return `{"fallbacks":[` + strings.Join(entries, ",") + `]}` }
+	for _, entries := range [][]string{{defaults, both, empty}, {empty, both, defaults}, {splitA, empty, defaults, splitB}} {
+		policy, err := parseGentooMetadataPolicy(map[string][]byte{"gentoo-metadata.json": []byte(policyJSON(entries...))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for pkg, want := range map[string]string{"app-misc/tool": "specific@example.invalid", "app-misc/tool-bin": "specific@example.invalid", "app-misc/other": "", "app-misc/unmatched": "default@example.invalid"} {
+			got := policy.fallback(pkg, "owner/tool")
+			if want == "" {
+				if got == nil || len(got) != 0 {
+					t.Fatalf("explicit empty scope lost: %+v", got)
+				}
+			} else if len(got) != 1 || got[0].Email != want {
+				t.Fatalf("%s: %+v, want %s", pkg, got, want)
+			}
+		}
+		if got := policy.fallback("app-misc/tool", "other/tool"); got != nil {
+			t.Fatalf("scope escaped producer: %+v", got)
+		}
+	}
+	// The same semantic scope can be grouped, split, and reordered across the
+	// two TXTAR locations without a conflict.
+	inline := `{"gentoo-metadata":` + policyJSON(defaults, both, empty) + `}`
+	files := map[string][]byte{
+		"config.json":          []byte(inline),
+		"gentoo-metadata.json": []byte(policyJSON(splitB, empty, splitA, defaults)),
+	}
+	if _, err := parseGentooMetadataPolicy(files); err != nil {
+		t.Fatal(err)
+	}
+	files["gentoo-metadata.json"] = []byte(policyJSON(splitA, empty, defaults))
+	if _, err := parseGentooMetadataPolicy(files); err == nil {
+		t.Fatal("missing scope accepted as equal")
+	}
+}
+
+func TestGentooMetadataPackageScopesRejectAmbiguity(t *testing.T) {
+	for _, entry := range []string{
+		`"package":"app-misc/tool","packages":["app-misc/tool"],"maintainers":[]`,
+		`"package":null,"maintainers":[]`,
+		`"package":"","maintainers":[]`,
+		`"packages":null,"maintainers":[]`,
+		`"packages":[],"maintainers":[]`,
+		`"packages":[""],"maintainers":[]`,
+		`"packages":[null],"maintainers":[]`,
+		`"packages":["app-misc/tool","app-misc/tool"],"maintainers":[]`,
+		`"packages":["app-misc/*"],"maintainers":[]`,
+		`"packages":["../tool"],"maintainers":[]`,
+		`"packages":["app-misc/tool"],"maintainers":null`,
+		`"packages":["app-misc/tool"]`,
+		`"Packages":["app-misc/tool"],"packages":["app-misc/tool-bin"],"maintainers":[]`,
+	} {
+		t.Run(entry, func(t *testing.T) {
+			d := `{"fallbacks":[{"repository":"owner/tool",` + entry + `}]}`
+			if _, err := parseGentooMetadataPolicy(map[string][]byte{"gentoo-metadata.json": []byte(d)}); err == nil {
+				t.Fatal("accepted malformed or ambiguous receiver scope")
+			}
+		})
+	}
+	for _, second := range []string{
+		`"package":"app-misc/tool"`,
+		`"packages":["app-misc/tool-bin","app-misc/other"]`,
+	} {
+		d := `{"fallbacks":[{"repository":"owner/tool","packages":["app-misc/tool","app-misc/tool-bin"],"maintainers":[]},{"repository":"OWNER/tool",` + second + `,"maintainers":[]}]}`
+		if _, err := parseGentooMetadataPolicy(map[string][]byte{"gentoo-metadata.json": []byte(d)}); err == nil {
+			t.Fatal("accepted overlapping fallback scopes")
+		}
+	}
+	// The invalid inline list must not disappear by comparing with an
+	// otherwise valid repository-wide declaration.
+	if _, err := parseGentooMetadataPolicy(map[string][]byte{
+		"config.json":          []byte(`{"gentoo-metadata":{"fallbacks":[{"repository":"owner/tool","packages":[""],"maintainers":[]}]}}`),
+		"gentoo-metadata.json": []byte(`{"fallbacks":[{"repository":"owner/tool","maintainers":[]}]}`),
+	}); err == nil {
+		t.Fatal("invalid inline scope hidden by alternate declaration")
+	}
+}
+
+func TestGentooReceiverIndependentRepositoryFallbackXML(t *testing.T) {
+	fixture, err := load(os.DirFS("."), "testdata/gentoo-producer-metadata.txtar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := parseGentooMetadataPolicy(map[string][]byte{"gentoo-metadata.json": fixture["receiver/multi-repository.json"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		repo, pkg, want, unwanted string
+	}{
+		{"example/tool", "app-misc/tool", "tool@example.invalid", "general@example.invalid"},
+		{"example/tool", "app-misc/tool-bin", "tool@example.invalid", "general@example.invalid"},
+		{"example/tool", "app-misc/tool-other", "general@example.invalid", "tool@example.invalid"},
+		{"example/tool", "app-misc/tool-experimental", "<!-- maintainer-needed -->", "general@example.invalid"},
+		{"other/app", "app-misc/tool", "app-team@example.invalid", "tool@example.invalid"},
+		{"other/app", "app-misc/app", "app-team@example.invalid", "general@example.invalid"},
+		{"unknown/app", "app-misc/tool", "<!-- maintainer-needed -->", "tool@example.invalid"},
+	} {
+		t.Run(tc.repo+"/"+tc.pkg, func(t *testing.T) {
+			root, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			if changed, err := stageGentooMetadata(fstest.MapFS{}, root, tc.pkg, tc.repo, policy, nil); err != nil || !changed {
+				t.Fatalf("stage metadata: changed=%v err=%v", changed, err)
+			}
+			got := mustReadReceiverFile(t, root.FS(), tc.pkg+"/metadata.xml")
+			if !strings.Contains(string(got), tc.want) || strings.Contains(string(got), tc.unwanted) || !strings.Contains(string(got), ">"+tc.repo+"</remote-id>") {
+				t.Fatalf("wrong scoped metadata: %s", got)
 			}
 		})
 	}
