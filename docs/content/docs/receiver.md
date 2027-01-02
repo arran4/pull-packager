@@ -104,10 +104,51 @@ a scoped fallback in its TXTAR:
 
 ```text
 -- gentoo-metadata.json --
-{"fallbacks":[
-  {"repository":"example/tool","packages":["app-misc/tool","app-misc/tool-bin"],
-   "maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
-]}
+{
+  "fallbacks": [
+    {
+      "repository": "example/tool",
+      "maintainers": [
+        {
+          "type": "person",
+          "email": "general@example.invalid",
+          "name": "Default Maintainer"
+        }
+      ]
+    },
+    {
+      "repository": "example/tool",
+      "packages": [
+        "app-misc/tool",
+        "app-misc/tool-bin"
+      ],
+      "maintainers": [
+        {
+          "type": "person",
+          "email": "tool@example.invalid",
+          "name": "Tool Maintainer"
+        }
+      ]
+    },
+    {
+      "repository": "example/tool",
+      "packages": [
+        "app-misc/tool-experimental"
+      ],
+      "maintainers": []
+    },
+    {
+      "repository": "other/app",
+      "maintainers": [
+        {
+          "type": "project",
+          "email": "app-team@example.invalid",
+          "name": "App Team"
+        }
+      ]
+    }
+  ]
+}
 ```
 
 The same configuration object may be embedded in the main TXTAR configuration
@@ -115,10 +156,53 @@ instead:
 
 ```text
 -- config.json --
-{"gentoo-metadata":{"fallbacks":[
-  {"repository":"example/tool","packages":["app-misc/tool","app-misc/tool-bin"],
-   "maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
-]}}
+{
+  "gentoo-metadata": {
+    "fallbacks": [
+      {
+        "repository": "example/tool",
+        "maintainers": [
+          {
+            "type": "person",
+            "email": "general@example.invalid",
+            "name": "Default Maintainer"
+          }
+        ]
+      },
+      {
+        "repository": "example/tool",
+        "packages": [
+          "app-misc/tool",
+          "app-misc/tool-bin"
+        ],
+        "maintainers": [
+          {
+            "type": "person",
+            "email": "tool@example.invalid",
+            "name": "Tool Maintainer"
+          }
+        ]
+      },
+      {
+        "repository": "example/tool",
+        "packages": [
+          "app-misc/tool-experimental"
+        ],
+        "maintainers": []
+      },
+      {
+        "repository": "other/app",
+        "maintainers": [
+          {
+            "type": "project",
+            "email": "app-team@example.invalid",
+            "name": "App Team"
+          }
+        ]
+      }
+    ]
+  }
+}
 ```
 
 Either location is valid. If both are given, their decoded declarations must
@@ -129,7 +213,11 @@ global package contacts. Existing standalone configurations remain supported.
 Use `packages` for a nonempty list of exact category/package identities
 sharing one policy. The older singular `package` remains a supported spelling
 for one package. Omit both for an intentional fallback covering that producer
-repository; exact package entries always take precedence. Do not combine the
+repository; exact package entries always take precedence. In the example,
+`example/tool` has a repository-wide default, a different shared package
+contact and an intentionally unmaintained exception. `other/app` has its own
+independent repository-wide contact; no policy from `example/tool` applies to
+it. Receiver entries are contact values, not ordered discovery instructions. Do not combine the
 two selector fields or use null, empty, duplicate, overlapping or invalid
 package scopes. Equivalent lists and singular entries compare by scope,
 regardless of their order or grouping. An explicitly empty `maintainers`

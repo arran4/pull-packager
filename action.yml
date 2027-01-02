@@ -75,9 +75,19 @@ runs:
       if: ${{ inputs.build-from-source == 'true' }}
       shell: bash
       working-directory: ${{ github.action_path }}
+      env:
+        SOURCE_ACTION_REF: ${{ github.action_ref }}
       run: |
         set -euo pipefail
-        go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
+        # Downloaded composite Action source may not contain a .git tree.
+        # Stamp only a numbered ref or an exact SHA, never a branch or run ID.
+        flags=()
+        if [[ "$SOURCE_ACTION_REF" =~ ^[0-9a-f]{40}$ ]]; then
+          flags=(-ldflags "-X github.com/arran4/pull-packager.generatorCommit=$SOURCE_ACTION_REF")
+        elif [[ "$SOURCE_ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+          flags=(-ldflags "-X github.com/arran4/pull-packager.generatorVersion=$SOURCE_ACTION_REF")
+        fi
+        go build "${flags[@]}" -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
     - name: Install released executable
       if: ${{ inputs.build-from-source != 'true' }}
       shell: bash

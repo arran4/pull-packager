@@ -71,6 +71,7 @@ func TestDraftSourceRef(t *testing.T) {
 type draftSourceFixture struct {
 	gentooArchiveFixture
 	commit   string
+	config   []byte
 	reads    []string
 	resolved []string
 }
@@ -93,6 +94,9 @@ func (s *draftSourceFixture) ReadFile(_ context.Context, _, ref, name string) ([
 	}
 	switch name {
 	case "config.txtar":
+		if s.config != nil {
+			return s.config, nil
+		}
 		return []byte("-- config.json --\n{\"name\":\"app\",\"license\":\"MIT\",\"targets\":{\"cask\":{\"type\":\"binary\",\"archive-id\":\"app\"}}}\n"), nil
 	case ".goreleaser.yml":
 		return []byte("project_name: app\nbuilds:\n- id: app\n  binary: app\n  goos: [linux]\n  goarch: [amd64]\narchives:\n- id: app\n  ids: [app]\n"), nil

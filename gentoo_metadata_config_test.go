@@ -356,3 +356,40 @@ func TestGentooMetadataPackageScopesRejectAmbiguity(t *testing.T) {
 		t.Fatal("invalid inline scope hidden by alternate declaration")
 	}
 }
+
+func TestGentooReceiverIndependentRepositoryFallbackXML(t *testing.T) {
+	fixture, err := load(os.DirFS("."), "testdata/gentoo-producer-metadata.txtar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := parseGentooMetadataPolicy(map[string][]byte{"gentoo-metadata.json": fixture["receiver/multi-repository.json"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		repo, pkg, want, unwanted string
+	}{
+		{"example/tool", "app-misc/tool", "tool@example.invalid", "general@example.invalid"},
+		{"example/tool", "app-misc/tool-bin", "tool@example.invalid", "general@example.invalid"},
+		{"example/tool", "app-misc/tool-other", "general@example.invalid", "tool@example.invalid"},
+		{"example/tool", "app-misc/tool-experimental", "<!-- maintainer-needed -->", "general@example.invalid"},
+		{"other/app", "app-misc/tool", "app-team@example.invalid", "tool@example.invalid"},
+		{"other/app", "app-misc/app", "app-team@example.invalid", "general@example.invalid"},
+		{"unknown/app", "app-misc/tool", "<!-- maintainer-needed -->", "tool@example.invalid"},
+	} {
+		t.Run(tc.repo+"/"+tc.pkg, func(t *testing.T) {
+			root, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			if changed, err := stageGentooMetadata(fstest.MapFS{}, root, tc.pkg, tc.repo, policy, nil); err != nil || !changed {
+				t.Fatalf("stage metadata: changed=%v err=%v", changed, err)
+			}
+			got := mustReadReceiverFile(t, root.FS(), tc.pkg+"/metadata.xml")
+			if !strings.Contains(string(got), tc.want) || strings.Contains(string(got), tc.unwanted) || !strings.Contains(string(got), ">"+tc.repo+"</remote-id>") {
+				t.Fatalf("wrong scoped metadata: %s", got)
+			}
+		})
+	}
+}

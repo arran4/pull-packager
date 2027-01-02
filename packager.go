@@ -531,7 +531,11 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		metadata := targetMetadata(c, cfg)
 		if target == "ebuild" {
-			f, data, err := gentooRecipe(ctx, supplier, repo, targetRel, metadata, cfg, files, hashes)
+			verifiedSource := ""
+			if requestedRef != "" {
+				verifiedSource = sourceRef
+			}
+			f, data, err := gentooRecipe(ctx, supplier, repo, targetRel, metadata, cfg, files, hashes, verifiedSource)
 			if err != nil {
 				return err
 			}

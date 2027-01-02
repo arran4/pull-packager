@@ -3,6 +3,9 @@ project_name: pull-packager
 builds:
   - main: ./cmd/pull-packager
     binary: pull-packager
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .Commit }} -X main.date={{ .Date }} -X main.builtBy=goreleaser
+      - -X github.com/arran4/pull-packager.generatorVersion={{ .Version }} -X github.com/arran4/pull-packager.generatorCommit={{ .Commit }}
     env:
       - CGO_ENABLED=0
     goos: [linux, darwin, windows]

@@ -87,7 +87,7 @@ func TestGentooPortagePilot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f, data, err := gentooRecipe(ctx, supplier, releasedProducer, rel, Config{Name: "pull-packager", Description: "Pull Packager", Homepage: "https://arran4.github.io/pull-packager/", License: "AGPL-3.0-only"}, Target{Type: "binary", Category: "app-misc", Asset: "pull-packager_" + version + "_linux_amd64.tar.gz"}, nil, map[string]string{})
+		f, data, err := gentooRecipe(ctx, supplier, releasedProducer, rel, Config{Name: "pull-packager", Description: "Pull Packager", Homepage: "https://arran4.github.io/pull-packager/", License: "AGPL-3.0-only"}, Target{Type: "binary", Category: "app-misc", Asset: "pull-packager_" + version + "_linux_amd64.tar.gz"}, nil, map[string]string{}, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,13 +101,13 @@ func TestGentooPortagePilot(t *testing.T) {
 	}
 	fixture := gentooArchiveFixture{archives: map[string][]byte{}}
 	fixture.addArchive(&binaryAsset, binaryBytes)
-	f, data, err := gentooRecipe(ctx, fixture, binaryProducer, ReleaseInfo{Tag: "v1.0.0", Assets: []Asset{binaryAsset}}, Config{Name: "binary-smoke", Description: "Prebuilt archive fixture", Homepage: "https://example.invalid", License: "MIT"}, Target{Type: "binary", Category: "app-misc"}, nil, map[string]string{})
+	f, data, err := gentooRecipe(ctx, fixture, binaryProducer, ReleaseInfo{Tag: "v1.0.0", Assets: []Asset{binaryAsset}}, Config{Name: "binary-smoke", Description: "Prebuilt archive fixture", Homepage: "https://example.invalid", License: "MIT"}, Target{Type: "binary", Category: "app-misc"}, nil, map[string]string{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	stage(binaryProducer, f, data)
 	const source = "EAPI=8\nDESCRIPTION='Source fixture'\nHOMEPAGE='https://example.invalid'\nSRC_URI=\"{{.Target.SourceURL}} -> ${P}.tar.gz\"\nLICENSE='MIT'\nSLOT=0\nKEYWORDS='~amd64'\nBDEPEND='dev-build/cmake'\nsrc_configure() {\n\tcmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr || die\n}\nsrc_compile() {\n\tcmake --build build || die\n}\nsrc_install() {\n\tDESTDIR=\"${D}\" cmake --install build || die\n}\n"
-	f, data, err = gentooRecipe(ctx, gentooTestSupplier{}, sourceProducer, ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/pull-packager-source-smoke-1.0.0.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{})
+	f, data, err = gentooRecipe(ctx, gentooTestSupplier{}, sourceProducer, ReleaseInfo{Tag: "v1.0.0"}, Config{Name: "pull-packager-source-smoke", License: "MIT"}, Target{Type: "source", Category: "app-misc", SourceURL: "https://example.invalid/pull-packager-source-smoke-1.0.0.tar.gz"}, map[string][]byte{"ebuild-source/ebuild.tmpl": []byte(source)}, map[string]string{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

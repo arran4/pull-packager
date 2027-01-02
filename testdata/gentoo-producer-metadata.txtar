@@ -1,6 +1,21 @@
 Producer declaration and exact native metadata fixture, with a separate receiver policy.
 -- producer/config.json --
-{"name":"app","license":"MIT","gentoo-maintainers":[{"type":"person","email":"first-party@example.invalid","name":"A & B"}],"targets":{"ebuild-source":{"category":"app-misc"}}}
+{
+  "name": "app",
+  "license": "MIT",
+  "gentoo-maintainers": [
+    {
+      "type": "person",
+      "email": "first-party@example.invalid",
+      "name": "A & B"
+    }
+  ],
+  "targets": {
+    "ebuild-source": {
+      "category": "app-misc"
+    }
+  }
+}
 -- producer/ebuild-source/ebuild.tmpl --
 EAPI=8
 DESCRIPTION='Example'
@@ -10,7 +25,24 @@ LICENSE='MIT'
 SLOT=0
 KEYWORDS='~amd64'
 -- receiver/gentoo-metadata.json --
-{"fallbacks":[{"repository":"owner/app","maintainers":[{"type":"project","email":"legacy@example.invalid"}]},{"repository":"owner/app","package":"app-misc/app-bin","maintainers":[]}]}
+{
+  "fallbacks": [
+    {
+      "repository": "owner/app",
+      "maintainers": [
+        {
+          "type": "project",
+          "email": "legacy@example.invalid"
+        }
+      ]
+    },
+    {
+      "repository": "owner/app",
+      "package": "app-misc/app-bin",
+      "maintainers": []
+    }
+  ]
+}
 -- base/metadata/layout.conf --
 thin-manifests = false
 manifest-hashes = SHA512 BLAKE2B
@@ -27,13 +59,67 @@ manifest-hashes = SHA512 BLAKE2B
 	</upstream>
 </pkgmetadata>
 -- producer/config-inline.json --
-{"name":"app","license":"MIT","gentoo-metadata":{"maintainers":[{"type":"person","email":"first-party@example.invalid","name":"A & B"}]},"targets":{"ebuild-source":{"category":"app-misc"}}}
+{
+  "name": "app",
+  "license": "MIT",
+  "gentoo-metadata": {
+    "maintainers": [
+      {
+        "type": "person",
+        "email": "first-party@example.invalid",
+        "name": "A & B"
+      }
+    ]
+  },
+  "targets": {
+    "ebuild-source": {
+      "category": "app-misc"
+    }
+  }
+}
 -- producer/config-without-metadata.json --
-{"name":"app","license":"MIT","targets":{"ebuild-source":{"category":"app-misc"}}}
+{
+  "name": "app",
+  "license": "MIT",
+  "targets": {
+    "ebuild-source": {
+      "category": "app-misc"
+    }
+  }
+}
 -- producer/gentoo-metadata.json --
-{"maintainers":[{"type":"person","email":"first-party@example.invalid","name":"A & B"}]}
+{
+  "maintainers": [
+    {
+      "type": "person",
+      "email": "first-party@example.invalid",
+      "name": "A & B"
+    }
+  ]
+}
 -- receiver/config-inline.json --
-{"version":999,"targets":false,"gentoo-metadata":{"fallbacks":[{"repository":"owner/app","maintainers":[{"type":"project","email":"legacy@example.invalid"}]},{"repository":"owner/app","package":"app-misc/app-bin","maintainers":[]}]}}
+{
+  "version": 999,
+  "targets": false,
+  "gentoo-metadata": {
+    "fallbacks": [
+      {
+        "repository": "owner/app",
+        "maintainers": [
+          {
+            "type": "project",
+            "email": "legacy@example.invalid"
+          }
+        ]
+      },
+      {
+        "repository": "owner/app",
+        "package": "app-misc/app-bin",
+        "maintainers": []
+      }
+    ]
+  }
+}
 -- expected/fallback.xml --
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
@@ -46,12 +132,131 @@ manifest-hashes = SHA512 BLAKE2B
 	</upstream>
 </pkgmetadata>
 -- producer/config-inline-unmaintained.json --
-{"name":"app","license":"MIT","gentoo-metadata":{"maintainers":[]},"targets":{"ebuild-source":{"category":"app-misc"}}}
+{
+  "name": "app",
+  "license": "MIT",
+  "gentoo-metadata": {
+    "maintainers": []
+  },
+  "targets": {
+    "ebuild-source": {
+      "category": "app-misc"
+    }
+  }
+}
 -- producer/gentoo-metadata-unmaintained.json --
-{"maintainers":[]}
+{
+  "maintainers": []
+}
 -- producer/config-inline-unspecified.json --
-{"name":"app","license":"MIT","gentoo-metadata":{"maintainers":null},"targets":{"ebuild-source":{"category":"app-misc"}}}
+{
+  "name": "app",
+  "license": "MIT",
+  "gentoo-metadata": {
+    "maintainers": null
+  },
+  "targets": {
+    "ebuild-source": {
+      "category": "app-misc"
+    }
+  }
+}
 -- receiver/config-inline-packages.json --
-{"gentoo-metadata":{"fallbacks":[{"repository":"owner/app","packages":["app-misc/app-bin","app-misc/app"],"maintainers":[{"type":"project","email":"legacy@example.invalid"}]},{"repository":"owner/app","maintainers":[]}]}}
+{
+  "gentoo-metadata": {
+    "fallbacks": [
+      {
+        "repository": "owner/app",
+        "packages": [
+          "app-misc/app-bin",
+          "app-misc/app"
+        ],
+        "maintainers": [
+          {
+            "type": "project",
+            "email": "legacy@example.invalid"
+          }
+        ]
+      },
+      {
+        "repository": "owner/app",
+        "maintainers": []
+      }
+    ]
+  }
+}
 -- receiver/gentoo-metadata-packages-split.json --
-{"fallbacks":[{"repository":"OWNER/app","maintainers":[]},{"repository":"owner/app","package":"app-misc/app","maintainers":[{"type":"project","email":"legacy@example.invalid"}]},{"repository":"owner/app","package":"app-misc/app-bin","maintainers":[{"type":"project","email":"legacy@example.invalid"}]}]}
+{
+  "fallbacks": [
+    {
+      "repository": "OWNER/app",
+      "maintainers": []
+    },
+    {
+      "repository": "owner/app",
+      "package": "app-misc/app",
+      "maintainers": [
+        {
+          "type": "project",
+          "email": "legacy@example.invalid"
+        }
+      ]
+    },
+    {
+      "repository": "owner/app",
+      "package": "app-misc/app-bin",
+      "maintainers": [
+        {
+          "type": "project",
+          "email": "legacy@example.invalid"
+        }
+      ]
+    }
+  ]
+}
+-- receiver/multi-repository.json --
+{
+  "fallbacks": [
+    {
+      "repository": "example/tool",
+      "maintainers": [
+        {
+          "type": "person",
+          "email": "general@example.invalid",
+          "name": "Default Maintainer"
+        }
+      ]
+    },
+    {
+      "repository": "example/tool",
+      "packages": [
+        "app-misc/tool",
+        "app-misc/tool-bin"
+      ],
+      "maintainers": [
+        {
+          "type": "person",
+          "email": "tool@example.invalid",
+          "name": "Tool Maintainer"
+        }
+      ]
+    },
+    {
+      "repository": "example/tool",
+      "packages": [
+        "app-misc/tool-experimental"
+      ],
+      "maintainers": []
+    },
+    {
+      "repository": "other/app",
+      "maintainers": [
+        {
+          "type": "project",
+          "email": "app-team@example.invalid",
+          "name": "App Team"
+        }
+      ]
+    }
+  ]
+}
