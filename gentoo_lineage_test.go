@@ -84,6 +84,17 @@ func TestGentooProducerWorkflow(t *testing.T) {
 	}
 }
 
+func TestGentooHeaderIsInternalTemplate(t *testing.T) {
+	if _, err := defaults.ReadFile("defaults/internal/gentoo-header.tmpl"); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"gentoo-header", "internal/gentoo-header"} {
+		if err := HydratePackage(target); err == nil {
+			t.Fatalf("internal template unexpectedly hydratable as %q", target)
+		}
+	}
+}
+
 func TestGentooCompactHeader(t *testing.T) {
 	const repo, pkg = "owner/app", "app-misc/app-bin"
 	workflow := gentooWorkflowIdentity{Path: repo + "/.github/workflows/release.yml"}

@@ -2,7 +2,6 @@
 package pullpackager
 
 import (
-	_ "embed"
 	"fmt"
 	"os"
 	"regexp"
@@ -102,9 +101,9 @@ func gentooProducerWorkflow(repo string, getenv func(string) string) gentooWorkf
 	return workflow
 }
 
-//go:embed gentoo_header.tmpl
-var gentooHeaderTemplateText string
-var gentooHeaderTemplate = template.Must(template.New("gentoo-header").Parse(gentooHeaderTemplateText))
+// The trusted header shares the embedded defaults inventory, but is not a
+// producer-overridable package body or a hydratable package template.
+var gentooHeaderTemplate = template.Must(template.New("gentoo-header.tmpl").Option("missingkey=error").ParseFS(defaults, "defaults/internal/gentoo-header.tmpl"))
 
 type gentooHeaderData struct {
 	Generator, Ownership, UpstreamRelease, SourceCommit, Workflow, CustomTemplate string

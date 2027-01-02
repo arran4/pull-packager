@@ -371,7 +371,9 @@ writes this comment even for a custom template; the template must not emit it.
 The receiver reads it as data and checks it against the verified release index,
 the package path, and the source repository selected by the receiver.
 
-The compact generated header uses an embedded template. For example:
+The compact generated header uses the trusted internal template in the
+embedded defaults collection. It is not a producer-overridable package body
+or an exported hydration template. For example:
 
 ```sh
 # SPDX-License-Identifier: MIT
