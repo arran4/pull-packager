@@ -13,6 +13,8 @@ import (
 type goReleaserNFPM struct {
 	PackageName string      `yaml:"package_name"`
 	Contents    []yaml.Node `yaml:"contents"`
+	Maintainer  yaml.Node   `yaml:"maintainer"`
+	Overrides   yaml.Node   `yaml:"overrides"`
 }
 
 type declaredArchiveFile struct {

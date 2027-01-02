@@ -63,20 +63,37 @@ ebuild target/profile configuration:
 
 ```text
 -- config.json --
-{"name":"tool","gentoo-metadata":{"maintainers":[
-  {"type":"person","email":"maintainer@example.invalid","name":"Example Maintainer"}
-]}}
+{
+  "name": "tool",
+  "gentoo-metadata": {
+    "maintainers": [
+      {
+        "type": "person",
+        "email": "maintainer@example.invalid",
+        "name": "Example Maintainer"
+      }
+    ]
+  }
+}
 -- ebuild-binary-config.json --
-{"category":"app-misc"}
+{
+  "category": "app-misc"
+}
 ```
 
 The same object may instead live directly in the dedicated TXTAR member:
 
 ```text
 -- gentoo-metadata.json --
-{"maintainers":[
-  {"type":"person","email":"maintainer@example.invalid","name":"Example Maintainer"}
-]}
+{
+  "maintainers": [
+    {
+      "type": "person",
+      "email": "maintainer@example.invalid",
+      "name": "Example Maintainer"
+    }
+  ]
+}
 ```
 
 Either location supplies the common declaration. If both are present, their
@@ -87,16 +104,183 @@ the normal target configuration override order applies regardless of spelling.
 Receiver fallbacks are not valid producer settings.
 
 Contact types are `person` or `project`; do not use a repository owner as an
-implicit maintainer. The target field takes precedence over the common field.
-An omitted or null field inherits the common declaration or leaves producer
-metadata absent; an explicit `[]` means no maintainer, so the producer
-generates native `maintainer-needed` XML. The native XML companion asset is
-checksum-indexed with the ebuild and includes the actual producer repository
+implicit maintainer. The target manual list takes precedence over the common
+manual list. An omitted or null target list inherits the common declaration;
+if neither declares a
+list, the manual source is absent. An explicit `[]` declares intentionally
+unmaintained. When that list is selected, the producer generates native
+`maintainer-needed` XML. See the ordered discovery policy below if contacts
+should come from other packaging declarations first. The native XML companion
+asset is checksum-indexed with the ebuild and includes the actual producer repository
 as its upstream remote ID. Receivers verify and place it; an older receiver
 may ignore the companion and should be upgraded before relying on it.
 
 **Did you know?** A target-specific TXTAR configuration member can opt in to a target and override common settings without duplicating all metadata. See the [configuration reference](../reference/) for precedence and reset semantics.
 
+
+### Ordered maintainer sources
+
+A producer can choose an ordered list of maintainer sources, using
+`gentoo-metadata.maintainer-discovery.sources`:
+
+| Source | Meaning |
+| --- | --- |
+| `manual` | The effective explicit TXTAR `maintainers` list, including an intentional empty list. |
+| `goreleaser` | The literal maintainer of the exact matching GoReleaser nFPM package, from independently selected source files. |
+| `debian-control` | The literal maintainer of the exact matching `Source:` paragraph in `debian/control`. |
+
+**Default: manual first.** When `manual` is not mentioned in the list, it is
+implicitly prepended. With the following dedicated TXTAR member, the manually
+specified contact wins if available, then GoReleaser, then Debian:
+
+~~~text
+-- gentoo-metadata.json --
+{
+  "maintainers": [
+    {
+      "type": "person",
+      "email": "maintainer@example.invalid",
+      "name": "Example Maintainer"
+    }
+  ],
+  "maintainer-discovery": {
+    "sources": [
+      "goreleaser",
+      "debian-control"
+    ],
+    "type": "person"
+  }
+}
+~~~
+
+**Manual fallback:** explicitly place `manual` at the end to prefer native
+packaging declarations, using the manual list only if both are genuinely absent.
+The same object may be used inline in `config.json`.
+
+~~~json
+{
+  "name": "tool",
+  "gentoo-metadata": {
+    "maintainers": [
+      {
+        "type": "person",
+        "email": "fallback@example.invalid",
+        "name": "Fallback Maintainer"
+      }
+    ],
+    "maintainer-discovery": {
+      "sources": [
+        "goreleaser",
+        "debian-control",
+        "manual"
+      ],
+      "type": "person",
+      "goreleaser": {
+        "files": [
+          ".goreleaser.yaml",
+          "packaging/release.yml"
+        ],
+        "package": "tool"
+      }
+    }
+  },
+  "targets": {
+    "ebuild-binary": {
+      "category": "app-misc"
+    }
+  }
+}
+~~~
+
+**Target-specific override:** choose a different order, for example an explicit
+manual list first for the Gentoo binary target rather than the inherited order.
+A target/group/profile can supply a replacement discovery policy; omitted
+policy inherits common discovery. The effective manual list and discovery
+policy are resolved independently following the existing target/common
+configuration precedence.
+
+~~~json
+{
+  "gentoo-metadata": {
+    "maintainer-discovery": {
+      "sources": [
+        "goreleaser",
+        "manual"
+      ],
+      "type": "project"
+    }
+  },
+  "targets": {
+    "ebuild-binary": {
+      "category": "app-misc",
+      "gentoo-metadata": {
+        "maintainers": [
+          {
+            "type": "person",
+            "email": "override@example.invalid",
+            "name": "Binary Maintainer"
+          }
+        ],
+        "maintainer-discovery": {
+          "sources": [
+            "manual",
+            "goreleaser"
+          ],
+          "type": "project"
+        }
+      }
+    }
+  }
+}
+~~~
+
+A search stops at the first source with a valid declaration. A genuinely absent
+source falls through; different valid contacts in different sources do not
+need to agree. A selected manual list of `[]` is **intentional and terminal**,
+not missing. Its native metadata includes `maintainer-needed`. An omitted or
+null manual list is absent after inheritance and allows the next source.
+
+An empty `sources` array disables discovery and preserves the manual-only
+behavior (no companion if manual is also absent). Omitting the policy entirely
+does the same. An explicitly selected nonempty order for which every source
+is absent is an error: specify a contact or disable discovery. Unknown or
+repeated source names are errors. A manual-only order does not require a
+discovery `type`, since every manually declared contact already has its own.
+
+The ordered list consists only of source names. The explicit manual contact
+values belong in the separate `maintainers` list. GoReleaser-specific
+configuration is likewise a separate `goreleaser` object: omit `files` to
+discover one of the four standard root filenames (`.goreleaser.yaml`,
+`.goreleaser.yml`, `goreleaser.yaml`, `goreleaser.yml`), or provide a
+nonempty list of exact relative YAML paths. Only ordinary repository files
+at the release commit are read; no URL, symlink, absolute or traversal path.
+Multiple explicitly selected files may contain the same literal contact;
+conflicting contacts or malformed selected documents fail. Genuinely missing
+files are absent. More than one standard file requires explicit selection.
+These options never change unrelated binary/asset archive inference: releases
+requiring the ordinary GoReleaser binary hints still need an unambiguous
+standard configuration. The historical `nfpm` source spelling is supported
+for compatibility with the former single-file hint selection; its explicit
+`goreleaser` settings use the same independent reader.
+
+For GoReleaser and Debian, give discovery an explicit `type` of `person` or `project`;
+it is not inferred. The source package defaults to the selected target name
+(or common producer name); set `package` in the policy if the native source
+name differs, or put the GoReleaser-specific package selector under
+`goreleaser.package` without changing Debian selection. nFPM uses an exact literal matching package name (a sole
+unnamed nFPM may use its literal project name); Debian must match an exact
+`Source:` paragraph, not an unrelated binary `Package:` paragraph.
+A discovered contact must be a literal `Name <email>`. Malformed, ambiguous,
+conflicting declarations **within the selected source**, including templates,
+packager overrides or automated/noreply addresses, fail with a source-specific
+diagnostic. They never silently fall back to hide an invalid declaration.
+
+Source declarations use the release source ref; injected local fixtures are
+used only by suppliers without source-file support. The generation log
+identifies the selected source and ref. No Git author, repository owner, release
+author or public API contact is guessed. The selected contacts use the existing
+checksummed metadata companion; receiver ownership, scopes and existing
+human-maintained XML are unchanged.
 
 Use `arran4/pull-packager@latest` without an executable version input. Keep producer checks focused on application tests and successful package generation; recipe-specific regression assertions belong in Pull Packager, and native builds and linting belong in the receiver. Preserve release index and artifact-integrity gates before publishing.
 

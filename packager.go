@@ -415,9 +415,15 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 	if err != nil {
 		return err
 	}
-	hints, err := readGoReleaserHints(ctx, supplier, fsys, repo, sourceRef)
-	if err != nil {
-		return err
+	var hints goReleaserHints
+	// Where an explicitly named, source-only release uses independently
+	// selected GoReleaser maintainer files, general binary/archive hints
+	// are unnecessary. Never use that selection for other release assets.
+	if !usesOnlySourceMaintainerHints(c, targets) {
+		hints, err = readGoReleaserHints(ctx, supplier, fsys, repo, sourceRef)
+		if err != nil {
+			return err
+		}
 	}
 	if c.Name == "" {
 		c.Name = hints.Project
@@ -531,6 +537,10 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 		}
 		metadata := targetMetadata(c, cfg)
 		if target == "ebuild" {
+			maintainers, err := discoverGentooMaintainers(ctx, supplier, fsys, repo, sourceRef, c, cfg, hints)
+			if err != nil {
+				return err
+			}
 			verifiedSource := ""
 			if requestedRef != "" {
 				verifiedSource = sourceRef
@@ -550,7 +560,7 @@ func release(ctx context.Context, supplier Supplier, fsys fs.FS, repo, config, t
 			}
 			used[f.Asset] = true
 			index.Files = append(index.Files, f)
-			if maintainers := effectiveGentooMaintainers(c, cfg); maintainers != nil {
+			if maintainers != nil {
 				mf, body, err := gentooProducerMetadata(f, repo, *maintainers)
 				if err != nil {
 					return err
@@ -1063,7 +1073,7 @@ func readConfig(files map[string][]byte) (Config, error) {
 		if err != nil {
 			return c, err
 		}
-		if cfg.GentooMetadata != nil && cfg.GentooMetadata.Maintainers != nil && target != "ebuild" {
+		if cfg.GentooMetadata != nil && (cfg.GentooMetadata.Maintainers != nil || cfg.GentooMetadata.MaintainerDiscovery != nil) && target != "ebuild" {
 			return c, fmt.Errorf("%s: gentoo-metadata maintainers requires an ebuild target", key)
 		}
 		if err := cfg.GentooMetadata.validateProducer(); err != nil {

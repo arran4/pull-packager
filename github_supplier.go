@@ -4,6 +4,7 @@ package pullpackager
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -114,11 +115,114 @@ func (githubSupplier) License(ctx context.Context, repo, ref string) (string, er
 	return info.License.SPDXID, nil
 }
 
-func (githubSupplier) ReadFile(ctx context.Context, repo, ref, filename string) ([]byte, error) {
-	if !repoPattern.MatchString(repo) || !fs.ValidPath(filename) || filename == "." || strings.ContainsAny(filename, "/\\\\") {
-		return nil, fmt.Errorf("invalid repository or filename")
+// Source reads normally use root files. Debian maintainer discovery has one
+// explicitly supported nested path; do not widen arbitrary nested reads.
+func githubContentsEndpoint(repo, ref, filename string) (string, error) {
+	if !repoPattern.MatchString(repo) || !fs.ValidPath(filename) || filename == "." ||
+		strings.Contains(filename, "\\") || (strings.Contains(filename, "/") && filename != "debian/control") {
+		return "", fmt.Errorf("invalid repository or filename")
 	}
-	return githubAPI(ctx, "repos/"+repo+"/contents/"+url.PathEscape(filename)+"?ref="+url.QueryEscape(ref), true)
+	encodedName := url.PathEscape(filename)
+	if filename == "debian/control" {
+		encodedName = filename // The Contents API expects path separators.
+	}
+	return "repos/" + repo + "/contents/" + encodedName + "?ref=" + url.QueryEscape(ref), nil
+}
+
+func (githubSupplier) ReadFile(ctx context.Context, repo, ref, filename string) ([]byte, error) {
+	endpoint, err := githubContentsEndpoint(repo, ref, filename)
+	if err != nil {
+		return nil, err
+	}
+	return githubAPI(ctx, endpoint, true)
+}
+
+// ReadRegularSourceFile walks exact Git objects instead of the Contents API,
+// which may dereference symlinks. Only configured YAML paths are accepted.
+func (githubSupplier) ReadRegularSourceFile(ctx context.Context, repo, commit, filename string) ([]byte, error) {
+	return readGitHubRegularSourceFile(ctx, githubAPI, repo, commit, filename)
+}
+func readGitHubRegularSourceFile(ctx context.Context, api githubAPIReader, repo, commit, filename string) ([]byte, error) {
+	if !repoPattern.MatchString(repo) || !fullCommitSHA.MatchString(commit) || !validDiscoveryPath(filename) {
+		return nil, fmt.Errorf("invalid regular source file identity")
+	}
+	prefix := "repos/" + repo + "/git/"
+	raw, err := api(ctx, prefix+"commits/"+commit, false)
+	if err != nil {
+		return nil, fmt.Errorf("read source commit: %v", err)
+	}
+	var c struct {
+		SHA  string `json:"sha"`
+		Tree struct {
+			SHA string `json:"sha"`
+		} `json:"tree"`
+	}
+	if json.Unmarshal(raw, &c) != nil || c.SHA != commit || !fullCommitSHA.MatchString(c.Tree.SHA) {
+		return nil, fmt.Errorf("invalid source commit response")
+	}
+	tree := c.Tree.SHA
+	parts := strings.Split(filename, "/")
+	for i, part := range parts {
+		raw, err = api(ctx, prefix+"trees/"+tree, false)
+		if err != nil {
+			return nil, fmt.Errorf("read source tree: %v", err)
+		}
+		var listing struct {
+			SHA       string `json:"sha"`
+			Truncated bool   `json:"truncated"`
+			Entries   []struct {
+				Path string `json:"path"`
+				Mode string `json:"mode"`
+				Type string `json:"type"`
+				SHA  string `json:"sha"`
+			} `json:"tree"`
+		}
+		if json.Unmarshal(raw, &listing) != nil || listing.SHA != tree || listing.Truncated {
+			return nil, fmt.Errorf("invalid or truncated source tree")
+		}
+		found := false
+		for _, entry := range listing.Entries {
+			if entry.Path != part {
+				continue
+			}
+			if found || !fullCommitSHA.MatchString(entry.SHA) {
+				return nil, fmt.Errorf("ambiguous source tree entry")
+			}
+			found = true
+			if i < len(parts)-1 {
+				if entry.Type != "tree" || entry.Mode != "040000" {
+					return nil, fmt.Errorf("non-directory source path: %s", filename)
+				}
+				tree = entry.SHA
+			} else {
+				if entry.Type != "blob" || (entry.Mode != "100644" && entry.Mode != "100755") {
+					return nil, fmt.Errorf("not a regular source file: %s", filename)
+				}
+				raw, err = api(ctx, prefix+"blobs/"+entry.SHA, false)
+				if err != nil {
+					return nil, fmt.Errorf("read source blob: %v", err)
+				}
+				var blob struct {
+					SHA      string `json:"sha"`
+					Encoding string `json:"encoding"`
+					Content  string `json:"content"`
+					Size     int    `json:"size"`
+				}
+				if json.Unmarshal(raw, &blob) != nil || blob.SHA != entry.SHA || blob.Encoding != "base64" || blob.Size < 0 || blob.Size > 1<<20 {
+					return nil, fmt.Errorf("invalid or oversized source blob")
+				}
+				data, err := base64.StdEncoding.DecodeString(blob.Content)
+				if err != nil || len(data) != blob.Size {
+					return nil, fmt.Errorf("invalid source blob contents")
+				}
+				return data, nil
+			}
+		}
+		if !found {
+			return nil, fs.ErrNotExist
+		}
+	}
+	return nil, fmt.Errorf("invalid source path")
 }
 
 func (githubSupplier) SourceArchiveURL(repo, tag string) (string, error) {
