@@ -379,10 +379,13 @@ func gentooRecipe(ctx context.Context, supplier Supplier, repo string, rel Relea
 	}
 	// Keep the v1 ownership marker unchanged. Descriptive lineage is
 	// informational; the receiver verifies the entire indexed recipe.
-	if strings.Contains(string(data), gentooLineagePrefix) {
+	if containsGentooLineage(data) {
 		return fail(fmt.Errorf("template must not declare reserved Pull Packager lineage"))
 	}
-	provenance := gentooProvenanceLine(repo, path.Dir(dest)) + currentGentooLineageHeader(repo, rel.Tag, sourceCommit, renderer)
+	provenance, err := currentGentooLineageHeader(repo, path.Dir(dest), rel.Tag, sourceCommit, renderer)
+	if err != nil {
+		return fail(err)
+	}
 	if first, rest, ok := strings.Cut(string(data), "\n"); ok && strings.HasPrefix(first, "# SPDX-License-Identifier:") {
 		data = []byte(first + "\n" + provenance + rest)
 	} else {
