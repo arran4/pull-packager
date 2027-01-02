@@ -392,7 +392,9 @@ that producer (or repository-qualified for a different workflow repository);
 a verified independent workflow revision is appended when available. The
 workflow revision is not evidence of the release source commit. A selected
 custom template path is recorded; the default renderer is an implementation
-detail. Existing SPDX comments remain first. Custom templates must not emit
+detail; its redundant banner is replaced, not added to the generated header.
+Existing SPDX comments remain first; no licensing statement is invented when
+a renderer does not supply one. Custom templates must not emit
 the reserved header labels themselves. No timestamps, run IDs, tokens or
 local paths are included.
 
