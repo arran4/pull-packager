@@ -56,3 +56,20 @@ func TestGitHubSourceReference(t *testing.T) {
 		})
 	}
 }
+
+func TestGitHubContentsEndpointDebianMaintainer(t *testing.T) {
+	for file, want := range map[string]string{
+		"debian/control":   "repos/owner/app/contents/debian/control?ref=refs%2Ftags%2Fv1.2.3",
+		".goreleaser.yaml": "repos/owner/app/contents/.goreleaser.yaml?ref=refs%2Ftags%2Fv1.2.3",
+	} {
+		got, err := githubContentsEndpoint("owner/app", "refs/tags/v1.2.3", file)
+		if err != nil || got != want {
+			t.Fatal(got, err)
+		}
+	}
+	for _, file := range []string{"debian/../control", "debian//control", "debian/control/extra", "unrelated/path", "/debian/control", "debian\\control", "."} {
+		if _, err := githubContentsEndpoint("owner/app", "v1.2.3", file); err == nil {
+			t.Fatalf("unexpectedly allowed source path %q", file)
+		}
+	}
+}

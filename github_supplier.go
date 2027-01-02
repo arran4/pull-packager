@@ -114,11 +114,26 @@ func (githubSupplier) License(ctx context.Context, repo, ref string) (string, er
 	return info.License.SPDXID, nil
 }
 
-func (githubSupplier) ReadFile(ctx context.Context, repo, ref, filename string) ([]byte, error) {
-	if !repoPattern.MatchString(repo) || !fs.ValidPath(filename) || filename == "." || strings.ContainsAny(filename, "/\\\\") {
-		return nil, fmt.Errorf("invalid repository or filename")
+// Source reads normally use root files. Debian maintainer discovery has one
+// explicitly supported nested path; do not widen arbitrary nested reads.
+func githubContentsEndpoint(repo, ref, filename string) (string, error) {
+	if !repoPattern.MatchString(repo) || !fs.ValidPath(filename) || filename == "." ||
+		strings.Contains(filename, "\\") || (strings.Contains(filename, "/") && filename != "debian/control") {
+		return "", fmt.Errorf("invalid repository or filename")
 	}
-	return githubAPI(ctx, "repos/"+repo+"/contents/"+url.PathEscape(filename)+"?ref="+url.QueryEscape(ref), true)
+	encodedName := url.PathEscape(filename)
+	if filename == "debian/control" {
+		encodedName = filename // The Contents API expects path separators.
+	}
+	return "repos/" + repo + "/contents/" + encodedName + "?ref=" + url.QueryEscape(ref), nil
+}
+
+func (githubSupplier) ReadFile(ctx context.Context, repo, ref, filename string) ([]byte, error) {
+	endpoint, err := githubContentsEndpoint(repo, ref, filename)
+	if err != nil {
+		return nil, err
+	}
+	return githubAPI(ctx, endpoint, true)
 }
 
 func (githubSupplier) SourceArchiveURL(repo, tag string) (string, error) {
