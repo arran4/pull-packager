@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -20,10 +21,11 @@ type GentooMetadataConfig struct {
 }
 
 // GentooMetadataFallback applies only to a trusted producer repository,
-// optionally restricted to one category/package.
+// optionally restricted to one or more exact category/package identities.
 type GentooMetadataFallback struct {
 	Repository  string              `json:"repository"`
 	Package     string              `json:"package,omitempty"`
+	Packages    []string            `json:"packages,omitempty"`
 	Maintainers *[]GentooMaintainer `json:"maintainers"`
 }
 
@@ -34,7 +36,36 @@ func (c *GentooMetadataConfig) UnmarshalJSON(data []byte) error {
 
 func (f *GentooMetadataFallback) UnmarshalJSON(data []byte) error {
 	type fallback GentooMetadataFallback
-	return decodeGentooMetadataObject(data, (*fallback)(f))
+	fields, err := metadataConfigFields(data, true)
+	if err != nil {
+		return err
+	}
+	var singular, plural bool
+	for key := range fields {
+		singular = singular || strings.EqualFold(key, "package")
+		plural = plural || strings.EqualFold(key, "packages")
+	}
+	if singular && plural {
+		return fmt.Errorf("fallback cannot specify both package and packages")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var decoded fallback
+	if err := decoder.Decode(&decoded); err != nil {
+		return err
+	}
+	if singular && decoded.Package == "" {
+		return fmt.Errorf("fallback package must be an exact category/package")
+	}
+	if plural && len(decoded.Packages) == 0 {
+		return fmt.Errorf("fallback packages must be a nonempty array of exact category/package identities")
+	}
+	candidate := GentooMetadataFallback(decoded)
+	if err := candidate.validatePackageScopes(); err != nil {
+		return err
+	}
+	*f = candidate
+	return nil
 }
 
 // Reject duplicate keys in a metadata object. When reading the enclosing
@@ -104,7 +135,53 @@ func equalGentooMetadata(a, b *GentooMetadataConfig) bool {
 	if b == nil {
 		b = &zero
 	}
-	return reflect.DeepEqual(a, b)
+	return reflect.DeepEqual(canonicalGentooMetadata(*a), canonicalGentooMetadata(*b))
+}
+
+// packageScopes returns the same exact scopes for legacy and list forms.
+func (f GentooMetadataFallback) packageScopes() []string {
+	if f.Packages != nil {
+		return f.Packages
+	}
+	return []string{f.Package}
+}
+
+func (f GentooMetadataFallback) validatePackageScopes() error {
+	if f.Packages != nil && (f.Package != "" || len(f.Packages) == 0) {
+		return fmt.Errorf("fallback requires exactly one package selector or neither")
+	}
+	for _, pkg := range f.packageScopes() {
+		category, pn, ok := strings.Cut(pkg, "/")
+		if (pkg != "" || f.Packages != nil) && (!ok || !validGentooIdentity(category, pn)) {
+			return fmt.Errorf("invalid fallback package identity %q", pkg)
+		}
+	}
+	return nil
+}
+
+// Comparison treats fallback scopes as a set, not a declaration order or
+// grouping. Preserve nil vs explicit empty maintainers and maintainer order:
+// these represent distinct native metadata declarations.
+func canonicalGentooMetadata(c GentooMetadataConfig) GentooMetadataConfig {
+	if c.Fallbacks == nil {
+		return c
+	}
+	fallbacks := make([]GentooMetadataFallback, 0, len(c.Fallbacks))
+	for _, f := range c.Fallbacks {
+		for _, pkg := range f.packageScopes() {
+			fallbacks = append(fallbacks, GentooMetadataFallback{
+				Repository: strings.ToLower(f.Repository), Package: pkg, Maintainers: f.Maintainers,
+			})
+		}
+	}
+	slices.SortFunc(fallbacks, func(a, b GentooMetadataFallback) int {
+		if cmp := strings.Compare(a.Repository, b.Repository); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.Package, b.Package)
+	})
+	c.Fallbacks = fallbacks
+	return c
 }
 
 // Resolve the canonical nested object and the original producer list alias
@@ -195,15 +272,19 @@ func (c *GentooMetadataConfig) validateReceiver() error {
 	}
 	seen := map[string]bool{}
 	for _, f := range c.Fallbacks {
-		category, pn, ok := strings.Cut(f.Package, "/")
-		if !repoPattern.MatchString(f.Repository) || f.Package != "" && (!ok || !validGentooIdentity(category, pn)) || f.Maintainers == nil {
-			return fmt.Errorf("fallback requires a valid repository, optional category/package, and explicit maintainers")
+		if !repoPattern.MatchString(f.Repository) || f.Maintainers == nil {
+			return fmt.Errorf("fallback requires a valid repository and explicit maintainers")
 		}
-		key := strings.ToLower(f.Repository) + " " + f.Package
-		if seen[key] {
-			return fmt.Errorf("duplicate fallback scope %s", key)
+		if err := f.validatePackageScopes(); err != nil {
+			return err
 		}
-		seen[key] = true
+		for _, pkg := range f.packageScopes() {
+			key := strings.ToLower(f.Repository) + " " + pkg
+			if seen[key] {
+				return fmt.Errorf("duplicate fallback scope %s", key)
+			}
+			seen[key] = true
+		}
 		if err := validateGentooMaintainers(*f.Maintainers); err != nil {
 			return err
 		}

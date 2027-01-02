@@ -105,7 +105,7 @@ a scoped fallback in its TXTAR:
 ```text
 -- gentoo-metadata.json --
 {"fallbacks":[
-  {"repository":"example/tool","package":"app-misc/tool",
+  {"repository":"example/tool","packages":["app-misc/tool","app-misc/tool-bin"],
    "maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
 ]}
 ```
@@ -116,7 +116,7 @@ instead:
 ```text
 -- config.json --
 {"gentoo-metadata":{"fallbacks":[
-  {"repository":"example/tool","package":"app-misc/tool",
+  {"repository":"example/tool","packages":["app-misc/tool","app-misc/tool-bin"],
    "maintainers":[{"type":"person","email":"maintainer@example.invalid","name":"Overlay maintainer"}]}
 ]}}
 ```
@@ -126,9 +126,14 @@ agree; conflicting declarations fail. This is the same typed metadata object
 used by producers, but receivers may only declare scoped fallbacks, never
 global package contacts. Existing standalone configurations remain supported.
 
-Omit `package` for an intentional fallback covering that producer
-repository; a more specific package entry takes precedence. An explicit
-empty maintainer list is valid. Neither fallback replaces producer metadata
+Use `packages` for a nonempty list of exact category/package identities
+sharing one policy. The older singular `package` remains a supported spelling
+for one package. Omit both for an intentional fallback covering that producer
+repository; exact package entries always take precedence. Do not combine the
+two selector fields or use null, empty, duplicate, overlapping or invalid
+package scopes. Equivalent lists and singular entries compare by scope,
+regardless of their order or grouping. An explicitly empty `maintainers`
+list remains valid, but omitted or null maintainers are not. Neither fallback replaces producer metadata
 (including an explicit producer `maintainer-needed`), nor is a repository
 owner inferred to be its maintainer. Where no applicable declaration exists,
 legacy first registration generates minimal `maintainer-needed` XML.

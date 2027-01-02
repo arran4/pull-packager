@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/arran4/g2"
@@ -37,10 +38,10 @@ func (policy GentooMetadataConfig) fallback(pkg, repo string) []GentooMaintainer
 		if !strings.EqualFold(f.Repository, repo) {
 			continue
 		}
-		if f.Package == pkg {
+		if slices.Contains(f.packageScopes(), pkg) {
 			return *f.Maintainers
 		}
-		if f.Package == "" {
+		if f.Package == "" && f.Packages == nil {
 			repository = *f.Maintainers
 		}
 	}

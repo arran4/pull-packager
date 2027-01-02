@@ -51,3 +51,7 @@ manifest-hashes = SHA512 BLAKE2B
 {"maintainers":[]}
 -- producer/config-inline-unspecified.json --
 {"name":"app","license":"MIT","gentoo-metadata":{"maintainers":null},"targets":{"ebuild-source":{"category":"app-misc"}}}
+-- receiver/config-inline-packages.json --
+{"gentoo-metadata":{"fallbacks":[{"repository":"owner/app","packages":["app-misc/app-bin","app-misc/app"],"maintainers":[{"type":"project","email":"legacy@example.invalid"}]},{"repository":"owner/app","maintainers":[]}]}}
+-- receiver/gentoo-metadata-packages-split.json --
+{"fallbacks":[{"repository":"OWNER/app","maintainers":[]},{"repository":"owner/app","package":"app-misc/app","maintainers":[{"type":"project","email":"legacy@example.invalid"}]},{"repository":"owner/app","package":"app-misc/app-bin","maintainers":[{"type":"project","email":"legacy@example.invalid"}]}]}
