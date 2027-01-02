@@ -447,3 +447,17 @@ func TestGoReleaserDefaultMaintainerFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestGoReleaserMaintainerHintsOnlyForSelectedSourceTargets(t *testing.T) {
+	c := Config{Name: "app", GentooMetadata: &GentooMetadataConfig{MaintainerDiscovery: &GentooMaintainerDiscovery{Sources: []string{"goreleaser"}, Type: "person", GoReleaser: &GentooGoReleaserDiscovery{Files: []string{"packaging/app.yml"}}}}, Targets: map[string]Target{"ebuild-source": {}, "ebuild-binary": {}, "scoop": {}}}
+	for _, tc := range []struct {
+		targets string
+		want    bool
+	}{
+		{"", false}, {"ebuild-source", true}, {"ebuild-source, scoop", false}, {"ebuild-binary", false}, {"ebuild-source,ebuild-binary", false}, {",", false},
+	} {
+		if got := usesOnlySourceMaintainerHints(c, tc.targets); got != tc.want {
+			t.Fatalf("targets %q: %v want %v", tc.targets, got, tc.want)
+		}
+	}
+}

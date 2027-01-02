@@ -112,10 +112,33 @@ func (d *GentooMaintainerDiscovery) validate() error {
 }
 
 func usesOnlySourceMaintainerHints(c Config, targets string) bool {
-	if c.Name == "" || c.autoTargets || strings.TrimSpace(targets) != "" || len(c.Targets) == 0 {
+	if c.Name == "" {
 		return false
 	}
-	for k, t := range c.Targets {
+	selected := c.Targets
+	if strings.TrimSpace(targets) != "" {
+		selected = map[string]Target{}
+		for _, requested := range strings.Split(targets, ",") {
+			requested = strings.TrimSpace(requested)
+			if requested == "" {
+				continue
+			}
+			key, err := matchingTargetKey(c.Targets, requested)
+			if err != nil {
+				return false
+			}
+			if key == "" {
+				key = requested
+			}
+			selected[key] = c.Targets[key]
+		}
+	} else if c.autoTargets {
+		return false
+	}
+	if len(selected) == 0 {
+		return false
+	}
+	for k, t := range selected {
 		target, kind, err := targetVariant(k, t.Type)
 		if err != nil || target != "ebuild" || kind != "source" {
 			return false
